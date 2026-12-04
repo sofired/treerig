@@ -1464,13 +1464,12 @@ the harness waits for a store that is read back as state.
 
 Docs that quote changed commands or output change in the pull request that
 changes them: the README; getting-started, commands, worktrees, doctor,
-output-and-exit-codes, json-output, troubleshooting, host-routes,
-overview, teardown-pin, concepts,
-glossary, install, hooks, routing,
-shared-services, platforms, compose, settings, lock-recovery, trust-model,
-configuration, upgrading-to-1.0 and upgrading-from-a-pre-rename-build under
-`docs/`; `treerig.example.toml`, CHANGELOG.md, CONTRIBUTING.md and AGENTS.md. Design notes change
-where this design changes what they decide (locks, teardown, state), and each
-note that uses a replaced command name gets a one-line note that the names were
-replaced in 1.0. A final grep for every removed name comes back empty outside
-design notes and release notes.
+output-and-exit-codes, json-output, troubleshooting, host-routes, overview,
+teardown-pin, concepts, glossary, install, hooks, routing, shared-services,
+platforms, compose, settings, lock-recovery, trust-model, configuration,
+upgrading-to-1.0 and upgrading-from-a-pre-rename-build under `docs/`;
+`treerig.example.toml`, CHANGELOG.md, CONTRIBUTING.md and AGENTS.md. Design
+notes change where this design changes what they decide (locks, teardown,
+state), and each note that uses a replaced command name gets a one-line note
+that the names were replaced in 1.0. A final grep for every removed name comes
+back empty outside design notes and release notes.
