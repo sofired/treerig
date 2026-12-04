@@ -35,6 +35,11 @@ Size is decided before the code is written, not after:
     uses it.
   - One command or one behaviour goes in each pull request.
   - A change's tests, golden files and docs go with it, never in a later batch.
+  - Golden files count against the file limit and move in groups. The help
+    text of a global flag (`--progress`, `--verbose`, `--config`) is in about
+    100 of them, so a change to it goes in a pull request of its own; a
+    command's golden cases are renamed with the pull request that moves the
+    command.
 - **Stack only when a step needs the one before it**, and keep each pull
   request reviewable on its own. Merge from the bottom up.
 - **Stop when one grows.** A pull request heading past either limit is split
@@ -44,6 +49,35 @@ When a change cannot be split (a mechanical sweep that has to land at once),
 say so in the description, say how it was made, and say what was checked. It
 gets the review bot's partial review (CodeRabbit skips it past 100 files) and a
 maintainer's, nothing more.
+
+## Issues
+
+An issue says enough to implement it without asking:
+
+- a short description, and a link to the design section it builds, if any;
+- a task list;
+- **Docs and goldens:** the pages under `docs/` and the golden files it will
+  change;
+- **Size:** an estimate, and, when it will not fit in one pull request, its
+  pull-request steps, each with its scope (see "Pull request size");
+- **Done when:** outcomes a test or a reader can check.
+
+Name code by its symbol or its message, never by a line number, which goes
+stale with the next change.
+
+## User-visible changes
+
+A pull request that changes what a user or a script sees (a command, a flag,
+an output line, an exit code, a JSON key, a `doctor` check ID, stored state)
+adds its line to `docs/upgrading-to-1.0.md` and to the "Unreleased" section of
+`CHANGELOG.md` in the same pull request, or says "No user-visible change" in its
+description. The notes are written as the work lands, not at the end. #241 and
+#246 create the two files; until they land, put the line in the description.
+
+- A command's one-line help is written in its final form, from the design's
+  command table, by the pull request that changes the command.
+- A removed name stays only in design notes, the changelog, the upgrade notes,
+  the stubs' own tests and `docs/upgrading-from-a-pre-rename-build.md`.
 
 ## What we care about
 
