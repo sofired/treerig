@@ -15,6 +15,7 @@ import (
 	"github.com/sofired/treerig/internal/config"
 	"github.com/sofired/treerig/internal/progress"
 	"github.com/sofired/treerig/internal/registry"
+	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/worktree"
 )
@@ -242,7 +243,13 @@ func TestWorktreeDown(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				w := commandstest.New(t, "feature/login", acme)
-				w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+				ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+				// A route the worktree's running service is reached by: a
+				// down that changes nothing must leave it.
+				doc := router.NewFragmentDocument("r-api", "Host(`api.feature-login.acme.localhost`)", 30001)
+				if err := router.WriteFragment(w.RouterState, ref.RepositoryID, ref.WorktreeID, "api", doc); err != nil {
+					t.Fatal(err)
+				}
 				inner := w.Runner.Handler
 				w.Runner.Handler = func(ctx context.Context, spec run.Spec) (run.Result, error) {
 					if tc.probe(spec) {
@@ -259,6 +266,9 @@ func TestWorktreeDown(t *testing.T) {
 				}
 				if calls := downCalls(w); len(calls) != 0 {
 					t.Fatalf("ran compose down %d time(s) after the probe failed", len(calls))
+				}
+				if routed, err := router.RoutedWorktrees(w.RouterState); err != nil || routed != 1 {
+					t.Fatalf("routed worktrees = %d, %v: the timeout unrouted the worktree", routed, err)
 				}
 			})
 		}

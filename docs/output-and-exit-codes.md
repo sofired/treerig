@@ -72,7 +72,8 @@ worktree remains, `down` still runs `docker compose down` to remove it, and
 says nothing about it but that nothing was running, unless that takes more than
 ten seconds, when it says `still removing what is left of <host>` every ten
 seconds. If Docker doesn't answer within 30 seconds while `down` checks what is
-left, it stops there, says so, and exits 124; nothing is stopped or removed.
+left, it stops there, says so, and exits 124, before it changes anything: no
+route, shared-service connection or container is touched.
 `router down` says `Router
 stopped.`, and, when worktrees had route files, `Router stopped. 2 worktrees
 were routed through it; their URLs don't load until you run 'treerig up' in

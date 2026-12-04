@@ -252,7 +252,8 @@ at a time, within that one second.
   if that takes more than ten seconds it says `still removing what is left of
   <host>` every ten seconds, as any long step does. If Docker doesn't answer
   within 30 seconds while `down` checks what is left, it stops there, says so,
-  and exits 124; nothing is stopped or removed.
+  and exits 124, before it changes anything: no route, shared-service connection
+  or container is touched.
   Docker Compose's own output is shown only with `-v`
   ([Output and exit codes](output-and-exit-codes.md#verbose-output)).
 - **`doctor`** warns about a registration Git no longer lists, as `directory

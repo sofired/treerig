@@ -163,6 +163,19 @@ func DownWithContext(ctx context.Context, cctx *CommandContext) error {
 	runtime = runtime.Observing(latest.Set)
 	wasRunning := false
 	if err := cctx.mutate(ctx, ref, host, false, func(ctx context.Context) error {
+		// Asked first, before anything is changed or announced: a Docker that
+		// does not answer in time ends down with nothing unrouted,
+		// disconnected or stopped, and "Stopping" is said only when something
+		// runs. The question has a deadline of its own, and neither step below
+		// changes its answer.
+		left, err := runtime.Leftover(ctx, ref)
+		if errors.Is(err, backend.ErrLeftoverTimeout) {
+			return clierr.WithCode(fmt.Sprintf("Docker didn't answer within %s while checking what is left of %s. Run '%s doctor' to see why.",
+				runtime.ProbeTimeout(), host, cctx.CommandName), 124)
+		}
+		if err != nil {
+			return err
+		}
 		// Unroutes before the worktree's own teardown, unconditionally —
 		// see unrouteWorktree's own comment for why.
 		if err := unrouteWorktree(cctx, ref); err != nil {
@@ -172,16 +185,6 @@ func DownWithContext(ctx context.Context, cctx *CommandContext) error {
 		// network that something is attached to (decision 22). This needs the
 		// operation lock held here and no other.
 		if err := disconnectShared(ctx, cctx, ref, cctx.Loaded.Config.LabelNamespace(), cctx.Loaded.Config.LabelNamespace()); err != nil {
-			return err
-		}
-		// Asked before anything is announced: "Stopping" is said only when
-		// something runs. The question has a deadline of its own.
-		left, err := runtime.Leftover(ctx, ref)
-		if errors.Is(err, backend.ErrLeftoverTimeout) {
-			return clierr.WithCode(fmt.Sprintf("Docker didn't answer within %s while checking what is left of %s. Run '%s doctor' to see why.",
-				runtime.ProbeTimeout(), host, cctx.CommandName), 124)
-		}
-		if err != nil {
 			return err
 		}
 		switch {

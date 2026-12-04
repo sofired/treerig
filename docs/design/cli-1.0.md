@@ -582,15 +582,17 @@ As built (#205):
   command; `Recording` has a `Verbose` field for tests. A hook run with `-v`
   adds `The prepare hook exited 0 after 3s.`.
 - **Hook output** is `TeeToStderr` for every stage; `hooks.OutputMode` is gone.
-  `backup` writes the path of the bundle on stdout, through `text.Printable`.
-- **`down`** asks Docker what is left first (`Compose.Leftover`: one listing of
+  `backup` writes the path of the bundle on stdout as it is, and refuses up
+  front a directory whose path `text.Printable` would change.
+- **`down`** asks Docker what is left first, before it unroutes the worktree or
+  disconnects shared services, so a timeout changes nothing (`Compose.Leftover`: one listing of
   the project's containers with their states, one of its networks, under a
   deadline of its own; past it, `Docker didn't answer within 30s while checking
   what is left of <host>. Run 'treerig doctor' to see why.`, exit 124), and
   opens the `Stopping` phase only when something runs. Nothing left is `<host>
   is not running. Nothing to stop.` with no `compose down`; stopped containers
-  or a network left are removed by `compose down` without a phase (`-v` says
-  so) and reported the same way; a running worktree is stopped as before. A
+  or a network left are removed by `compose down` in a quiet phase, with no
+  opening line but a heartbeat when slow (`-v` says so), and reported the same way; a running worktree is stopped as before. A
   worktree that is not registered is `This worktree is not registered.
   Nothing to stop.`, exit 0. `docker.IsNoResourceWarning` matches Compose's `No
   resource found to remove` line whole, in the logfmt form of Compose 2.2x and
