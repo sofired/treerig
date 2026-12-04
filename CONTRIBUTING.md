@@ -42,7 +42,8 @@ Size is decided before the code is written, not after:
 
 When a change cannot be split (a mechanical sweep that has to land at once),
 say so in the description, say how it was made, and say what was checked. It
-gets the bot's partial review and a maintainer's, nothing more.
+gets the review bot's partial review (CodeRabbit skips it past 100 files) and a
+maintainer's, nothing more.
 
 ## What we care about
 
