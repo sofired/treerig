@@ -1434,15 +1434,15 @@ independent, unless a dependency is named.
   the prompts that exist, before #211 writes `remove`'s); #207's first step
   (`logs`); #209 (the route wait, which shares `doctor`'s route probe); #262
   (CI records Docker and Compose versions and covers Compose 2.21).
-- **Wave 2:** #206 (the `up` failure summary, needing `logs`); #207's `up -f`
-  with `dev` a stub and locks.md; #208 (live progress); #210's first three
+- **Wave 2:** #206 (the `up` failure summary, needing `logs`); #266 (`up -f`, with
+  `dev` a stub and locks.md); #208 (live progress); #210's first three
   steps (teardown.md, `teardown run` and `--contract`, the 0.1.x fallback);
   #215's first step (`causedBy` and `fix`, after #253); #261 (the upgrade
   test, after #227).
 - **Wave 3, one at a time,** since each moves a command, its completions and
   its goldens in `internal/cli`: #211 (`remove`, after #240, #250, #253,
   #259, #214's first step and #210's first three); #213 (`unlock`); #212
-  (`rename`, after #227 and `up -f`); #256 (`down [worktree]`); #214's
+  (`rename`, after #227 and #266); #256 (`down [worktree]`); #214's
   `restore` step; #210's release-smoke legs with #243, and #260.
 - **Wave 4:** #215's remaining steps (the runtime checks after #209, the
   `checkout.*` → `worktree.*` ID rename, the verdict-first output, the exit
@@ -1453,8 +1453,8 @@ independent, unless a dependency is named.
   #218 ("checkout" removed: the `internal/style` test with an allow-list
   first, then the areas, landed back to back, each shrinking the list); #241
   and #246 checked against [What changes for existing
-  users](#what-changes-for-existing-users); #192 (the agent guide, after #207
-  and #215); #264 (the real-machine checklist, on the release candidate);
+  users](#what-changes-for-existing-users); #192 (the agent guide, after #207,
+  #266 and #215); #264 (the real-machine checklist, on the release candidate);
   #242.
 
 Then 1.0. A release later, #219 removes the stubs. After 1.0: #29, the
