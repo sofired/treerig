@@ -132,15 +132,22 @@ break them are not merged.
 - Conventional commits: `feat(runtime): …`, `fix(locks): …`, `docs: …`,
   `test(registry): …`. Reference an issue when one exists.
 - One concern per pull request. Say in the description what you ran.
+- **Small pull requests.** Each stays under 1,500 changed lines and 100 files,
+  tests, goldens and docs included: past those the review bot cannot approve
+  it and CodeRabbit skips it. Size an issue before writing code; if it will
+  not fit, propose a split into pull-request-sized steps and agree it first,
+  and stop to split a pull request that grows past the limits. The policy is
+  `CONTRIBUTING.md`, "Pull request size".
 - Update the README, the pages under `docs/` (`docs/hooks.md` among them) or
   `CONTRIBUTING.md` in the same pull request when the behaviour they describe
   changes.
 - CI (`go.yml`) runs only on pull requests and on pushes to
   `main`. A pushed branch without a pull request gets no CI run.
-- CodeRabbit reviews every pull request. Before marking one ready, answer
-  each of its findings with a fix or a reasoned reply on the pull request,
-  and bring the branch up to date with `main`. When a pull request merges,
-  check whether other open ones now need updating or retargeting.
+- CodeRabbit reviews every pull request under its 100-file limit. Before
+  marking one ready, answer each of its findings with a fix or a reasoned
+  reply on the pull request, and bring the branch up to date with `main`.
+  When a pull request merges, check whether other open ones now need
+  updating or retargeting.
 - Pull requests are usually squash-merged, and GitHub deletes the head
   branch on merge. Delete your local branch and its worktree yourself, and
   run `git fetch --prune` to drop the remote-tracking ref. `git branch
