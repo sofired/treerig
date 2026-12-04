@@ -1434,8 +1434,8 @@ independent, unless a dependency is named.
   the prompts that exist, before #211 writes `remove`'s); #207's first step
   (`logs`); #209 (the route wait, which shares `doctor`'s route probe); #262
   (CI records Docker and Compose versions and covers Compose 2.21).
-- **Wave 2:** #206 (the `up` failure summary, needing `logs`); #266 (`up -f`, with
-  `dev` a stub and locks.md); #208 (live progress); #210's first three
+- **Wave 2:** #206 (the `up` failure summary, needing `logs`); #266 (`up
+  -f`, with `dev` a stub and locks.md); #208 (live progress); #210's first three
   steps (teardown.md, `teardown run` and `--contract`, the 0.1.x fallback);
   #215's first step (`causedBy` and `fix`, after #253); #261 (the upgrade
   test, after #227).
