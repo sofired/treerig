@@ -137,7 +137,16 @@ break them are not merged.
   it and CodeRabbit skips it. Size an issue before writing code; if it will
   not fit, propose a split into pull-request-sized steps and agree it first,
   and stop to split a pull request that grows past the limits. The policy is
-  `CONTRIBUTING.md`, "Pull request size".
+  `CONTRIBUTING.md`, "Pull request size". The help text of a global flag is
+  in about 100 goldens: change it only in a pull request of its own.
+- **Issues** have a description and design link, a task list, the docs and
+  goldens they change, a size with their pull-request steps, and a testable
+  "Done when" (`CONTRIBUTING.md`, "Issues"). Name code by symbol or message,
+  not by line number.
+- **User-visible changes** add their line to the upgrade notes and the
+  changelog in the same pull request, or the description says "No
+  user-visible change" (`CONTRIBUTING.md`, "User-visible changes"). A
+  command's one-line help is written final when the command changes.
 - Update the README, the pages under `docs/` (`docs/hooks.md` among them) or
   `CONTRIBUTING.md` in the same pull request when the behaviour they describe
   changes.
