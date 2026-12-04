@@ -13,6 +13,37 @@ Report security vulnerabilities privately through GitHub (see
 Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 Report conduct problems to conduct@sofired.io.
 
+## Pull request size
+
+Keep each pull request small enough to review in one sitting: **under 1,500
+changed lines and under 100 files**, counting tests, golden files and docs. The
+two numbers are where review stops working here. The review bot does not
+approve a pull request past 1,500 changed lines, and on a large diff it reads
+only part of it; CodeRabbit skips a pull request past 100 files. Past either
+limit, a maintainer is left to review the whole change alone, which is not a
+meaningful review either.
+
+Size is decided before the code is written, not after:
+
+- **Split the issue first.** When an issue will not fit in one pull request,
+  break it into steps that each will, as sub-issues or a task list on the
+  issue, and agree the split before starting.
+- **Split along seams that review well.**
+  - A pure rename or sweep goes in a pull request of its own, with no other
+    change in it.
+  - Plumbing (a new interface or option) can land before the behaviour that
+    uses it.
+  - One command or one behaviour goes in each pull request.
+  - A change's tests, golden files and docs go with it, never in a later batch.
+- **Stack only when a step needs the one before it**, and keep each pull
+  request reviewable on its own. Merge from the bottom up.
+- **Stop when one grows.** A pull request heading past either limit is split
+  before it is finished, not after it is opened.
+
+When a change cannot be split (a mechanical sweep that has to land at once),
+say so in the description, say how it was made, and say what was checked. It
+gets the bot's partial review and a maintainer's, nothing more.
+
 ## What we care about
 
 **Ownership is a safety property, not a feature.** Anything that removes a
