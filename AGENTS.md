@@ -139,10 +139,10 @@ break them are not merged.
   and stop to split a pull request that grows past the limits. The policy is
   `CONTRIBUTING.md`, "Pull request size". The help text of a global flag is
   in about 100 goldens: change it only in a pull request of its own.
-- **Issues** have a description and design link, a task list, the docs and
-  goldens they change, a size with their pull-request steps, and a testable
-  "Done when" (`CONTRIBUTING.md`, "Issues"). Name code by symbol or message,
-  not by line number.
+- **Issues** have a description (with a design link, if there is one), a
+  task list, the docs and goldens they change, a size (with pull-request steps
+  when it won't fit in one), and a testable "Done when" (`CONTRIBUTING.md`,
+  "Issues"). Name code by symbol or message, not by line number.
 - **User-visible changes** add their line to the upgrade notes and the
   changelog in the same pull request, or the description says "No
   user-visible change" (`CONTRIBUTING.md`, "User-visible changes"). A
