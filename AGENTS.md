@@ -144,9 +144,10 @@ break them are not merged.
   when it won't fit in one), and a testable "Done when" (`CONTRIBUTING.md`,
   "Issues"). Name code by symbol or message, not by line number.
 - **User-visible changes** add their line to the upgrade notes and the
-  changelog in the same pull request, or the description says "No
-  user-visible change" (`CONTRIBUTING.md`, "User-visible changes"). A
-  command's one-line help is written final when the command changes.
+  changelog in the same pull request (until #241 and #246 create them, to
+  the description), or the description says "No user-visible change"
+  (`CONTRIBUTING.md`, "User-visible changes"). A command's one-line help is
+  written final when the command changes.
 - Update the README, the pages under `docs/` (`docs/hooks.md` among them) or
   `CONTRIBUTING.md` in the same pull request when the behaviour they describe
   changes.
