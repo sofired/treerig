@@ -1,8 +1,9 @@
 # The command line for 1.0
 
 **Status.** Decided by the owner on 2026-10-23 and being built, in the order
-of work, tracked in #220. Built so far: plain notices without the prefix
-(#198).
+of work, tracked in #220. Built so far: steps 2 to 9 (#221 to #226, #228,
+#229, and the overview rename, #254); the rest is in waves (see [Order of
+work](#order-of-work)).
 
 **Basis.** Two usability reviews of v0.1.0, by a CLI interface designer and a
 usability specialist, each run against a live stack on a release build in
@@ -119,13 +120,15 @@ output this design rewrites anyway, so the order is:
 - From now on, new code, tests, docs and design notes don't use it, and each
   pull request in the order of work removes it from the strings, docs and
   goldens it rewrites. Two renames land with the steps that rework them: the
-  `checkout.*` doctor check IDs become `worktree.*` (step 19), and
-  `internal/checkoutindex` and `docs/checkout-index.md` become
-  `internal/overview` and `docs/overview.md` (step 8).
-- Once the redesign has landed, one pull request removes what is left
-  (identifiers, comments, test names, docs), before 1.0, while no other pull
-  request is in flight. It adds a test in `internal/style` that fails on the
-  word anywhere in the repository, so it can't come back. Its allow-list is
+  `checkout.*` doctor check IDs become `worktree.*` (#215), and
+  `internal/checkoutindex` and `docs/checkout-index.md` became
+  `internal/overview` and `docs/overview.md` (#254).
+- Once the redesign has landed, a few pull requests landed back to back
+  remove what is left (identifiers, comments, test names, docs), before 1.0;
+  one would be past the size limit. The first adds a test in `internal/style`
+  that fails on the word anywhere in the repository, with the paths not yet
+  swept on its allow-list; each later one sweeps an area and takes it off the
+  list, so the word can't come back in between. In the end the allow-list is
   explicit and short: Git's own commands (`git checkout`, `actions/checkout`);
   design notes under `docs/design/`, which keep their history; release notes;
   the sentences in CONTRIBUTING.md and AGENTS.md that state this rule; and the
@@ -361,7 +364,7 @@ with a short budget.
 - **Where it is computed.** A pure `Classify` function in `internal/worktree`
   maps plain inputs to these words. A new `internal/worktreestate` package
   gathers the inputs (the registration, `git worktree list`, and one `docker ps
-  -a` per label namespace, as `internal/checkoutindex` does today) and is what
+  -a` per label namespace, as `internal/overview` does) and is what
   `status`, `list`, `doctor` and the index page call. Across worktrees the
   inputs come from `docker ps`'s `State` and the health suffix of its `Status`,
   parsed against a table of Docker's wordings; for one worktree (`status`,
@@ -1367,7 +1370,7 @@ Decided by the owner on 2026-10-23, as recommended.
    keeping dirty, detached, locked, submodule and main directories and the branch,
    all inside the pinned binary. This widens what the pin is trusted to do: it
    decides the prompt and deletes the directory, not only treerig's own
-   resources, and [teardown.md](teardown.md) says so (step 14). The alternative
+   resources, and [teardown.md](teardown.md) says so (#210). The alternative
    is a Git step in the invoking build, which runs unpinned code on the user's
    files. Decided: yes.
 2. **`[commands]` stay shell-free**, with a warning for `$VAR`, not an error.
@@ -1389,63 +1392,90 @@ Decided by the owner on 2026-10-23, as recommended.
 
 ## Order of work
 
-One concern per pull request. Each pull request changes the docs, goldens,
-integration tests, completion goldens and `.github/scripts/release-smoke.sh`
-that its behaviour touches, and lists the deleted and rewritten fixtures in its
-description. `release-smoke.sh` picks its expectations from the release under
-test, because it runs from `main` against older tags, and a release-smoke leg
-runs a new build with the previous release pinned.
+One concern per pull request, and each under 1,500 changed lines and 100 files,
+tests, golden files and docs included ([CONTRIBUTING.md](../../CONTRIBUTING.md),
+"Pull request size"). An issue that will not fit in one lists its pull-request
+steps; each is sized before it is written. Each pull request changes the docs,
+goldens, integration tests, completion goldens and
+`.github/scripts/release-smoke.sh` that its behaviour touches, adds its line to
+the upgrade notes and the changelog when a user or a script sees the change,
+and lists the deleted and rewritten fixtures in its description.
+`release-smoke.sh` picks its expectations from the release under test, because
+it runs from `main` against older tags.
 
-1. **This design**, merged and decided (#197).
-2. **Prefix** (decision 5): plain notices lose `[treerig]`. Mechanical.
-3. **Help mechanism**: groups, `help --all`, `--config` per command, `-v` (a
-   no-op at first), `--progress`, hidden flags. Wording unchanged.
-4. **Config-free context** for `list`, `unlock`, `remove <worktree>` and
-   completion.
-5. **Name resolver** in `internal/registry`, used by completion.
-6. **State**: `Classify` in `internal/worktree`, gathering in
-   `internal/worktreestate`, the `removing` marker, and the new words in
-   `status`, `list`, the index page and JSON.
-7. **`status`** with URLs and the router's state; `urls` becomes a stub.
-8. **`list`** at top level, outside repositories, `--all`, `--refresh`;
-   `worktree list` and `index` become stubs; `internal/checkoutindex` becomes
-   `internal/overview` and `docs/checkout-index.md` becomes `docs/overview.md`.
-9. **Quiet output and `-v`**: the backend's output mode, redaction, hook output
-   to stderr, `backup`'s path on stdout, `down`, `shared` and `router down`
-   wording, the `Progress` interface with the plain writer.
-10. **`up` failure summary**: exit codes from `ps`, `logs --tail`, the build
-    ring buffer, the evidence budget, the failure table.
-11. **`logs`**, then **`up -f`** with `dev` as a stub, and the locks.md update.
-12. **Live progress writer.**
-13. **Route wait** for `up` and `route add`.
-14. **Teardown gate contract**: [teardown.md](teardown.md) first (`teardown
-    run`, the probe for older pins, the steps, the Git step's scope and
-    environment variables), then the code and the release-smoke leg.
-15. **`remove`** at top level with `--domain` gone, its prompt and preflight,
-    then the directory step, then `--gone`.
-16. **`rename`** restarting, with locks.md first.
-17. **`unlock`** at top level with `--list`, `--domain` gone.
-18. **Confirmations**: `[y/N]` in `internal/commands/prompt.go` for every
-    prompt, and `restore`'s new prompt and plan.
-19. **`doctor`**: `causedBy` and `fix`, then the runtime checks, then the new
-    default and the `checkout.*` check IDs renamed to `worktree.*`, then the
-    exit rule.
-20. **The rest**: `route list|remove`, `init` validation, `open`, `backup`'s
-    default, the `$` warning, `--label-namespace` gone from `remove`.
-21. **First-screen wording** and one-line descriptions, once the set is final.
-22. **"Checkout" removed** from everything still using it, with the
-    `internal/style` test that keeps it out (see [Words](#words)), before 1.0.
-23. **Stub removal**, a release later.
+**Built.**
+
+1. This design, merged and decided (#197).
+2. Plain notices lose `[treerig]` (#198, #221).
+3. Grouped help, `help --all`, flags only where they apply (#199, #222).
+4. Commands that don't need a `treerig.toml` (#200, #223).
+5. Naming a worktree by UUID, host, path or slug (#201, #224).
+6. One set of state words (#202, #225); its review's follow-ups are #253.
+7. `status` with URLs and the router's state; `urls` a stub (#203, #226).
+8. `list` at top level; `worktree list` and `index` stubs (#204, #228), after
+   the overview rename `internal/checkoutindex` → `internal/overview` landed
+   on its own (#254).
+9. Quiet output and `-v`, hook output on stderr, the plain progress writer
+   (#205, #229).
+
+**What remains, in waves.** A wave starts once the one before it has merged,
+except where an issue says otherwise. Within a wave the issues are
+independent, unless a dependency is named.
+
+- **Wave 0, small and independent:** #253 (step 6's follow-ups); #240
+  (`treerig.toml` discovery stops at the repository, before #210, whose gate
+  uses discovery); #259 (the minimum Git version); #189; #243 (the old-pin leg
+  pins v0.1.0); #250 (`backup`'s default directory, a stored-state change that
+  #211's plan and #214's `restore` read); #241 and #246 seeded with steps 2
+  to 9; #247 (`route list|remove`); #248 (`init` validates); #249 (`open`);
+  #258 (`status -v` names the Compose project); #251's `config validate` half.
+- **Wave 1:** #227 (the card records every declared service, with a reader
+  for the previous card version); #214's first step (the `[y/N]` prompt and
+  the prompts that exist, before #211 writes `remove`'s); #207's first step
+  (`logs`); #209 (the route wait, which shares `doctor`'s route probe); #262
+  (CI records Docker and Compose versions and covers Compose 2.21).
+- **Wave 2:** #206 (the `up` failure summary, needing `logs`); #266 (`up
+  -f`, with `dev` a stub and locks.md); #208 (live progress); #210's first three
+  steps (teardown.md, `teardown run` and `--contract`, the 0.1.x fallback);
+  #215's first step (`causedBy` and `fix`, after #253); #261 (the upgrade
+  test, after #227).
+- **Wave 3, one at a time,** since each moves a command, its completions and
+  its goldens in `internal/cli`: #211 (`remove`, after #240, #250, #253,
+  #259, #214's first step and #210's first three); #213 (`unlock`); #212
+  (`rename`, after #227 and #266); #256 (`down [worktree]`); #214's
+  `restore` step; #210's release-smoke legs with #243, and #260.
+- **Wave 4:** #215's remaining steps (the runtime checks after #209, the
+  `checkout.*` → `worktree.*` ID rename, the verdict-first output, the exit
+  rule); #257 (`router up` and `router status` as stubs, after #215's checks);
+  #251's `doctor` half.
+- **Wave 5, finishing:** #217 (first-screen wording and one-line
+  descriptions; the global flags' help text in a pull request of its own);
+  #218 ("checkout" removed: the `internal/style` test with an allow-list
+  first, then the areas, landed back to back, each shrinking the list); #241
+  and #246 checked against [What changes for existing
+  users](#what-changes-for-existing-users); #192 (the agent guide, after #207,
+  #266 and #215); #264 (the real-machine checklist, on the release candidate);
+  #242.
+
+Then 1.0. A release later, #219 removes the stubs. After 1.0: #29, the
+migration harness. The only stored format 1.0 changes is the index card, which
+every `up` rewrites; a reader for the previous version (#227) covers it, so
+the harness waits for a store that is read back as state.
 
 Docs that quote changed commands or output change in the pull request that
 changes them: the README; getting-started, commands, worktrees, doctor,
-output-and-exit-codes, json-output, troubleshooting, host-routes,
-overview (today's checkout-index, renamed in step 8), teardown-pin, concepts,
-glossary, install, hooks, routing,
-shared-services, platforms, compose, settings, lock-recovery, trust-model,
-configuration and upgrading-from-a-pre-rename-build under `docs/`;
-`treerig.example.toml`, CONTRIBUTING.md and AGENTS.md. Design notes change
-where this design changes what they decide (locks, teardown, state), and each
-note that uses a replaced command name gets a one-line note that the names were
-replaced in 1.0. A final grep for every removed name comes back empty outside
-design notes and release notes.
+output-and-exit-codes, json-output, troubleshooting, host-routes, overview,
+teardown-pin, concepts, glossary, install, hooks, routing, shared-services,
+platforms, compose, settings, lock-recovery, trust-model, configuration,
+upgrading-from-a-pre-rename-build under `docs/`; `treerig.example.toml`,
+CONTRIBUTING.md and AGENTS.md; and, once #241 and #246 create them,
+`docs/upgrading-to-1.0.md` and CHANGELOG.md. Design notes change where this
+design changes what they decide (locks, teardown, state), and each note that
+uses a replaced command name gets a one-line note that the names were replaced
+in 1.0. A grep for every removed name comes back empty except in: design notes;
+release notes, the changelog and the upgrade notes (both upgrading pages); what
+still talks to a 0.1.x release, which knows only the old names (the teardown
+gate's fallback for a 0.1.x pin, and release-smoke's legs for older tags); and
+the stubs with their own tests. That is the check before 1.0 (wave 5). Once #219
+removes the stubs, a release later, the same grep passes without that last
+exception.
