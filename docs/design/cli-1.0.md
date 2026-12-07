@@ -1472,7 +1472,10 @@ CONTRIBUTING.md and AGENTS.md; and, once #241 and #246 create them,
 `docs/upgrading-to-1.0.md` and CHANGELOG.md. Design notes change where this
 design changes what they decide (locks, teardown, state), and each note that
 uses a replaced command name gets a one-line note that the names were replaced
-in 1.0. A grep for every removed name comes back empty outside design notes,
-release notes, the changelog, the upgrade notes, and the stubs with their own
-tests: that is the check before 1.0 (wave 5). Once #219 removes the stubs, a
-release later, it comes back empty outside the notes alone.
+in 1.0. A grep for every removed name comes back empty except in: design notes;
+release notes, the changelog and the upgrade notes (both upgrading pages); what
+still talks to a 0.1.x release, which knows only the old names (the teardown
+gate's fallback for a 0.1.x pin, and release-smoke's legs for older tags); and
+the stubs with their own tests. That is the check before 1.0 (wave 5). Once #219
+removes the stubs, a release later, the same grep passes without that last
+exception.
