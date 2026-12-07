@@ -77,10 +77,12 @@ description. The notes are written as the work lands, not at the end. #241 and
 - A command's one-line help is written in its final form, from the design's
   command table, by the pull request that changes the command.
 - A removed name stays only in design notes, release notes, the changelog and
-  both upgrading pages; in what still talks to a 0.1.x release, which knows only
-  the old names (the teardown gate's fallback for a 0.1.x pin, release-smoke's
-  legs for older tags); and, until #219 removes them, the stubs with their own
-  tests. The design's order of work has the check that holds this.
+  the two upgrading pages (`docs/upgrading-to-1.0.md` and
+  `docs/upgrading-from-a-pre-rename-build.md`); in what still talks to a 0.1.x
+  release, which knows only the old names (the teardown gate's fallback for a
+  0.1.x pin, release-smoke's legs for older tags); and, until #219 removes them,
+  the stubs with their own tests. The design's order of work has the check that
+  holds this.
 
 ## What we care about
 
