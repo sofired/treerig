@@ -364,7 +364,7 @@ with a short budget.
 - **Where it is computed.** A pure `Classify` function in `internal/worktree`
   maps plain inputs to these words. A new `internal/worktreestate` package
   gathers the inputs (the registration, `git worktree list`, and one `docker ps
-  -a` per label namespace, as `internal/checkoutindex` does today) and is what
+  -a` per label namespace, as `internal/overview` does) and is what
   `status`, `list`, `doctor` and the index page call. Across worktrees the
   inputs come from `docker ps`'s `State` and the health suffix of its `Status`,
   parsed against a table of Docker's wordings; for one worktree (`status`,
@@ -1467,9 +1467,12 @@ changes them: the README; getting-started, commands, worktrees, doctor,
 output-and-exit-codes, json-output, troubleshooting, host-routes, overview,
 teardown-pin, concepts, glossary, install, hooks, routing, shared-services,
 platforms, compose, settings, lock-recovery, trust-model, configuration,
-upgrading-to-1.0 and upgrading-from-a-pre-rename-build under `docs/`;
-`treerig.example.toml`, CHANGELOG.md, CONTRIBUTING.md and AGENTS.md. Design
-notes change where this design changes what they decide (locks, teardown,
-state), and each note that uses a replaced command name gets a one-line note
-that the names were replaced in 1.0. A final grep for every removed name comes
-back empty outside design notes and release notes.
+upgrading-from-a-pre-rename-build under `docs/`; `treerig.example.toml`,
+CONTRIBUTING.md and AGENTS.md; and, once #241 and #246 create them,
+`docs/upgrading-to-1.0.md` and CHANGELOG.md. Design notes change where this
+design changes what they decide (locks, teardown, state), and each note that
+uses a replaced command name gets a one-line note that the names were replaced
+in 1.0. A grep for every removed name comes back empty outside design notes,
+release notes, the changelog, the upgrade notes, and the stubs with their own
+tests: that is the check before 1.0 (wave 5). Once #219 removes the stubs, a
+release later, it comes back empty outside the notes alone.
