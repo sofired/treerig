@@ -39,7 +39,7 @@ Size is decided before the code is written, not after:
     text of a global flag (`--progress`, `--verbose`, `--config`) is in about
     100 of them, so a change to it goes in a pull request of its own; a
     command's golden cases are renamed with the pull request that moves the
-    command, unless that would pass 100 files: then the renames go in pull
+    command, unless that would reach 100 files: then the renames go in pull
     requests of their own that only rename, each under the limit.
 - **Stack only when a step needs the one before it**, and keep each pull
   request reviewable on its own. Merge from the bottom up.
