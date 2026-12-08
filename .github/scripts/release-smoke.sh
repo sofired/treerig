@@ -109,12 +109,13 @@ TABLE
 }
 
 # The v0.1.0 archives' SHA-256, copied from that release's checksums.txt
-# (https://github.com/sofired/treerig/releases/download/v0.1.0/checksums.txt,
-# signed by release.yml for v0.1.0). To regenerate: download that file and its
-# .sigstore.json, `cosign verify-blob` it as release-smoke.sh fetch does, and
-# copy the line of treerig_0.1.0_<os>_<arch>.tar.gz. linux_amd64 was checked
-# against a real download; the others fail closed if mistyped (the check then
-# refuses a good archive, it never accepts a bad one).
+# (https://github.com/sofired/treerig/releases/download/v0.1.0/checksums.txt).
+# Each value was checked against its archive downloaded from the release
+# (2026-12-08); the file's cosign signature was not checked when they were
+# copied. To regenerate: download checksums.txt and its .sigstore.json,
+# `cosign verify-blob` it as release-smoke.sh fetch does, and copy the line of
+# treerig_0.1.0_<os>_<arch>.tar.gz. A mistyped value fails closed: the check
+# then refuses a good archive, and never accepts a bad one.
 old_version=0.1.0
 old_sha256() {
   case $1 in
