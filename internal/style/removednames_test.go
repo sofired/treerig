@@ -22,8 +22,9 @@ import (
 // The check sees a name after "treerig", "trig" or a Go message's "%s" for
 // the program's name. It does not see one run as bare arguments, such as
 // release-smoke.sh's "$binary" worktree remove, which talks to old releases,
-// and it holds no flags: a removed flag is held by the upgrade page and the
-// tests of the command it belonged to.
+// and it holds no removed flags: a removed flag is held by the upgrade page and
+// the tests of the command it belonged to. Global flags before the command
+// (-v, --progress, --config) are matched.
 type removedName struct {
 	typed   string
 	instead string
@@ -98,6 +99,10 @@ const (
 	// wordGap joins two words across spaces, or across a line break that a
 	// Markdown blockquote, a Go comment or a shell comment continues.
 	wordGap = `(?:[ \t]+|[ \t]*\r?\n[ \t]*(?:(?:>|//|#)[ \t]*)?)`
+	// globalFlag is a flag every command takes, which a user may write
+	// between the program's name and the command: -v, --verbose, and
+	// --progress or --config with their value.
+	globalFlag = `(?:-v|--verbose|--(?:progress|config)(?:=|[ \t]+)[^\s\x60'"]+)`
 	// nameEnd ends a name: anything but a word character, a dot or a
 	// hyphen; a dot that ends a sentence or a code span; or the end of the
 	// text. So "index.html" and "index-page" are other words.
@@ -114,7 +119,7 @@ func removedNamesCheck(names []removedName, allowed []allowedPath) nameCheck {
 			words[i] = regexp.QuoteMeta(w)
 		}
 		check.rules = append(check.rules, nameRule{
-			pattern: regexp.MustCompile(programName + wordGap + strings.Join(words, wordGap) + nameEnd),
+			pattern: regexp.MustCompile(programName + `(?:` + wordGap + globalFlag + `)*` + wordGap + strings.Join(words, wordGap) + nameEnd),
 			name:    "treerig " + n.typed,
 			instead: "treerig " + n.instead,
 		})
@@ -234,7 +239,7 @@ func TestRemovedNamesInUpgradeNotes(t *testing.T) {
 
 // TestNameCheckDetector proves the check finds what it looks for: across a
 // wrapped line (plain, in a blockquote, a Go comment or a shell comment),
-// under either program name and in a Go message's "%s", in a path as well as
+// under either program name, after global flags and in a Go message's "%s", in a path as well as
 // in content. It also proves the check leaves allowed paths, longer words and
 // skipped hits alone, and reports a stale allow-list entry. The program's
 // name is joined on at run time, so this file never spells a removed name.
@@ -258,6 +263,7 @@ func TestNameCheckDetector(t *testing.T) {
 		"docs/" + program + " urls/page.md": "a page under a directory named after the removed command\n",
 		"docs/other.md":                     "The " + program + " urlsx tool, " + program + " worktree lister, " + program + " urls.html and " + program + " urls-page are other words.\n",
 		"docs/skipped.md":                   "We keep " + program + " urls here.\n",
+		"docs/flags.md":                     "Run " + program + " -v --config x.toml worktree list.\n",
 		"docs/span.md":                      "Run `" + program + " urls.` or (" + alias + " urls.)\n",
 		"internal/x/read.go":                "f(\"could not read %" + "s urls: %v\", name, err)\n",
 		"docs/design/cli.md":                "`" + program + " urls` was removed.\n",
@@ -267,6 +273,7 @@ func TestNameCheckDetector(t *testing.T) {
 	keep := ", or, if this place must keep it, add it to removedNameAllowed"
 	want := []string{
 		"README.md:1: " + list + keep,
+		"docs/flags.md:1: " + list + keep,
 		"docs/guide.md:2: " + list + keep,
 		"docs/quote.md:1: " + list + keep,
 		"docs/span.md:1: " + urls + keep,
