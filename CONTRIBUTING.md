@@ -72,8 +72,7 @@ A pull request that changes what a user or a script sees (a command, a flag,
 an output line, an exit code, a JSON key, a `doctor` check ID, stored state)
 adds its line to `docs/upgrading-to-1.0.md` and to the "Unreleased" section of
 `CHANGELOG.md` in the same pull request, or says "No user-visible change" in its
-description. The notes are written as the work lands, not at the end. #241 and
-#246 create the two files; until they land, put the line in the description.
+description. The notes are written as the work lands, not at the end.
 
 - A command's one-line help is written in its final form by the pull request
   that changes the command: the line the design's first screen or `help --all`

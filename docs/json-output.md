@@ -55,9 +55,10 @@ unless it is given `--refresh`; `status` and `doctor` never take one.
 >   used to exit 0 with `unknown` rows (or, for `worktree list`, without asking
 >   Docker); `list`, which replaces them, exits 1.
 > - `urls` is gone, and `urls --json` with it: the command is a hidden stub
->   that prints `'treerig urls' is now 'treerig status'.` on stderr and exits 1,
->   with nothing on stdout, for one release. Read `status --json` instead. Its
->   `services` array has every entry of the old array that was a service or a
+>   that prints `[treerig] ERROR: 'treerig urls' is now 'treerig status'.` on
+>   stderr and exits 1, with nothing on stdout, for one release. Read `status
+>   --json` instead. Its `services` array has every entry of the old array
+>   that was a service or a
 >   host route (the same `service` and `port` keys, and `"hostRoute": true`
 >   on a host route), each with its `url` while it can load. It has no
 >   `label` or `purpose` (they described the overview's links; `list --json`

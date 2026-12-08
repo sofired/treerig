@@ -111,9 +111,9 @@ and exit 0. When something is routed and the router is the reason no URL loads
 (its container is stopped, runs on another port, belongs to another treerig
 root or could not be read), `status` says which on stderr and shows `-` for
 every URL. It fetches nothing over HTTP. The command it replaced, `urls`, is a
-hidden stub that prints `'treerig urls' is now 'treerig status'.` on stderr and
-exits 1 for one release, whatever flags it is given (`help urls` prints the same
-text on stdout, exit 0).
+hidden stub that prints `[treerig] ERROR: 'treerig urls' is now 'treerig
+status'.` on stderr and exits 1 for one release, whatever flags it is given
+(`help urls` prints the pointer on stdout, exit 0).
 
 `router status` has a vocabulary of its own, about the shared router rather than
 any worktree: `running on <address>, <mode> mode`, `not running (would use
