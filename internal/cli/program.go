@@ -673,8 +673,8 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	root.PersistentFlags().BoolP(verboseFlag, "v", false, "Show what treerig runs, and every detail")
 	progress := progressValue(commands.ProgressAuto)
 	root.PersistentFlags().Var(&progress, progressFlag, "'plain' prints one line per change and never redraws")
-	// pflag quotes a default only for a "string" flag, and this one is named
-	// "mode" in help, so the default is written in the usage instead.
+	// The default is left off the page, as on the design's first screen:
+	// pflag would add "(default auto)" to the usage otherwise.
 	root.PersistentFlags().Lookup(progressFlag).DefValue = ""
 	_ = root.RegisterFlagCompletionFunc(progressFlag, cobra.FixedCompletions([]cobra.Completion{
 		// TODO(#208): "redraw on a terminal", once the live writer does.
