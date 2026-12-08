@@ -5,7 +5,7 @@ package cli_test
 // The streams contract: the CLI as a real process, because which stream a
 // line lands on is only a contract if it survives the entry point — a unit
 // test can prove a logger method was called, only a real pipe can prove
-// nothing else wrote to it. CI runs this as part of "Integration tests"
+// nothing else wrote to it. CI runs this as part of "Tests"
 // (go.yml), against a binary this package builds itself (buildBinary, in
 // signal_integration_test.go).
 
