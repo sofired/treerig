@@ -1,0 +1,77 @@
+<!--
+A pull request that changes what a user or a script sees adds one line to
+"Unreleased" (CONTRIBUTING.md, "User-visible changes"): under Breaking if it can
+break a script or a habit, otherwise under Added, Changed or Fixed, in pull
+request order. The line links the pull request and, when breaking, its section
+of docs/upgrading-to-1.0.md. A release renames "Unreleased" to its version and
+date, starts a new one, and adds its compare link. On a merge conflict, keep
+both sides' lines.
+-->
+
+# Changelog
+
+Notable changes to treerig, newest first. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and treerig uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html): until 1.0 any
+release may change commands, output and exit codes. [Upgrading to
+1.0](docs/upgrading-to-1.0.md) says what to do instead.
+
+## [Unreleased]
+
+### Breaking
+
+- Plain notices lose the `[treerig]` prefix; errors and warnings keep it
+  ([#221](https://github.com/sofired/treerig/pull/221);
+  [upgrading](docs/upgrading-to-1.0.md#output)).
+- `--config` is refused by a command that reads no `treerig.toml`, and `-V`
+  works only before a command; help is grouped, with `help --all` for the rest, and
+  `-v` and `--progress` are on every command
+  ([#222](https://github.com/sofired/treerig/pull/222);
+  [upgrading](docs/upgrading-to-1.0.md#flags)).
+- `worktree remove <worktree>`, `worktree unlock` and the completion of worktree
+  names work without a `treerig.toml` (`worktree remove` run by a 0.1.x
+  teardown pin still needs one), and a `--config` naming a file that isn't
+  there is an error for every command
+  ([#223](https://github.com/sofired/treerig/pull/223); upgrading:
+  [flags](docs/upgrading-to-1.0.md#flags),
+  [teardown pin](docs/upgrading-to-1.0.md#teardown-pin)).
+- One set of state words in text and JSON, with `removing` for a worktree being
+  removed ([#225](https://github.com/sofired/treerig/pull/225);
+  [upgrading](docs/upgrading-to-1.0.md#state-words)).
+- `status` shows each service's URL and the router's state, and takes a
+  worktree; `urls` is a stub that exits 1, and a `treerig.toml` must be a
+  regular file ([#226](https://github.com/sofired/treerig/pull/226);
+  upgrading: [commands](docs/upgrading-to-1.0.md#if-you-ran-x-run-y),
+  [flags](docs/upgrading-to-1.0.md#flags)).
+- `list` replaces `worktree list` and `index`, across every repository with
+  `--all` and as one `--json` document; the old commands are stubs that exit 1,
+  `list` exits 1 when Docker doesn't answer, and treerig's own Git reads ignore
+  `GIT_DIR` and the like ([#228](https://github.com/sofired/treerig/pull/228);
+  upgrading: [commands](docs/upgrading-to-1.0.md#if-you-ran-x-run-y),
+  [exit codes](docs/upgrading-to-1.0.md#exit-codes),
+  [Git](docs/upgrading-to-1.0.md#git)).
+- Output is quiet by default: Docker Compose's progress shows with `-v`, every
+  hook's output goes to stderr, `backup` prints its bundle's path on stdout,
+  and `down` exits 0 in a worktree that isn't registered and 124 when Docker
+  doesn't answer ([#229](https://github.com/sofired/treerig/pull/229);
+  upgrading: [output](docs/upgrading-to-1.0.md#output),
+  [exit codes](docs/upgrading-to-1.0.md#exit-codes)).
+
+### Added
+
+- Name a worktree by its UUID, host, path or slug (`worktree remove` run by a
+  0.1.x teardown pin takes only a slug or UUID); completion offers the shortest
+  unique name ([#224](https://github.com/sofired/treerig/pull/224)).
+
+### Fixed
+
+- A pinned port that another process holds says what the check saw
+  ([#237](https://github.com/sofired/treerig/pull/237)).
+
+## [0.1.0] - 2026-10-21
+
+The first release. Its notes are on the
+[release page](https://github.com/sofired/treerig/releases/tag/v0.1.0).
+
+[Unreleased]: https://github.com/sofired/treerig/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/sofired/treerig/releases/tag/v0.1.0
