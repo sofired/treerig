@@ -36,7 +36,7 @@ A route from a worktree's hostname to a process on your machine, such as a dev s
 
 ## Index card
 
-What `up` records about a worktree in its home: its project, host, branch and label namespace, the services it routed and the directory it saw it in. `list`, the overview, naming a worktree and `worktree remove` read it. Every `up` rewrites it, and a card in any other format reads as no card until the next `up`. See [Stored state](design/state.md).
+What `up` records about a worktree in its home: its project, host, branch and label namespace, the services it routed and the directory it saw it in. `list`, the overview, naming a worktree and `worktree remove` read it. Every `up` rewrites it, and a card in any other format reads as no card until the next `up`, though `worktree remove` still reads the label namespace it records. See [Stored state](design/state.md).
 
 ## Label namespace
 

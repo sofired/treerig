@@ -24,15 +24,17 @@ release may change commands, output and exit codes. [Upgrading to
   ([#221](https://github.com/sofired/treerig/pull/221);
   [upgrading](docs/upgrading-to-1.0.md#output)).
 - `--config` is refused by a command that reads no `treerig.toml`, and `-V`
-  works only on its own; help is grouped, with `help --all` for the rest, and
+  works only before a command; help is grouped, with `help --all` for the rest, and
   `-v` and `--progress` are on every command
   ([#222](https://github.com/sofired/treerig/pull/222);
   [upgrading](docs/upgrading-to-1.0.md#flags)).
 - `worktree remove <worktree>`, `worktree unlock` and the completion of worktree
-  names work without a `treerig.toml`, and a `--config` naming a file that
-  isn't there is an error for every command
-  ([#223](https://github.com/sofired/treerig/pull/223);
-  [upgrading](docs/upgrading-to-1.0.md#flags)).
+  names work without a `treerig.toml` (`worktree remove` run by a 0.1.x
+  teardown pin still needs one), and a `--config` naming a file that isn't
+  there is an error for every command
+  ([#223](https://github.com/sofired/treerig/pull/223); upgrading:
+  [flags](docs/upgrading-to-1.0.md#flags),
+  [teardown pin](docs/upgrading-to-1.0.md#teardown-pin)).
 - One set of state words in text and JSON, with `removing` for a worktree being
   removed ([#225](https://github.com/sofired/treerig/pull/225);
   [upgrading](docs/upgrading-to-1.0.md#state-words)).
@@ -57,8 +59,9 @@ release may change commands, output and exit codes. [Upgrading to
 
 ### Added
 
-- Name a worktree by its UUID, host, path or slug; completion offers the
-  shortest unique name ([#224](https://github.com/sofired/treerig/pull/224)).
+- Name a worktree by its UUID, host, path or slug (`worktree remove` run by a
+  0.1.x teardown pin takes only a slug or UUID); completion offers the shortest
+  unique name ([#224](https://github.com/sofired/treerig/pull/224)).
 
 ### Fixed
 

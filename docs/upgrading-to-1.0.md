@@ -24,7 +24,7 @@ line for each pull request that changed what you see.
 | `treerig worktree list --all` | `treerig list --all` |
 | `treerig worktree list --json` | `treerig list --json` |
 | `treerig index` | `treerig list --all`; add `--refresh` to rebuild the overview page (0.1.0's index page) |
-| `treerig index --json` | `treerig list --all --json` |
+| `treerig index --json` | `treerig list --all --json`; add `--refresh` to rebuild the overview page, as `index --json` did |
 | `treerig urls` | `treerig status` |
 | `treerig urls --json` | `treerig status --json` |
 
@@ -104,9 +104,11 @@ script:
 - A `--config` naming a file that isn't there is an error for every command;
   `shared down` and `worktree unlock --shared` used to warn and carry on.
 - A `treerig.toml`, found or named with `--config`, must be a regular file of
-  at most 1 MiB, so `--config <(…)` is refused.
-- `-V` and `--version` work on their own (`treerig -V`); after a command they
-  are an error.
+  at most 1 MiB, so `--config <(…)` is refused. `list`, `shared down`,
+  `worktree remove <worktree>` and `worktree unlock` warn about such a file and
+  go on without it.
+- `-V` and `--version` work before a command (`treerig -V`, `treerig -vV`);
+  after a command they are an error.
 
 ## Teardown pin
 
