@@ -1,0 +1,131 @@
+<!--
+A pull request that changes what a user or a script sees adds its lines here in
+the same pull request (CONTRIBUTING.md, "User-visible changes"): a row for a
+moved command, a bullet in the section it belongs to, or a new section.
+CHANGELOG.md links these headings and internal/style's link test fails on a
+broken anchor, so rename a heading only together with its links. On a merge
+conflict, keep both sides' lines.
+-->
+
+# Upgrading to 1.0
+
+What changes for someone coming from treerig 0.1.x, and what to do instead.
+1.0 isn't released yet: what this page describes is in builds from `main`, not
+in 0.1.0, so change a script when you move it to such a build. The page grows
+as each change lands, and until 1.0 anything on it can still change. It lists
+what can break a script or a habit; the [changelog](../CHANGELOG.md) has a
+line for each pull request that changed what you see.
+
+## If you ran X, run Y
+
+| If you ran | Run instead |
+|---|---|
+| `treerig worktree list` | `treerig list` |
+| `treerig worktree list --all` | `treerig list --all` |
+| `treerig worktree list --json` | `treerig list --json` |
+| `treerig index` | `treerig list --all`; add `--refresh` to rebuild the overview page (0.1.0's index page) |
+| `treerig index --json` | `treerig list --all --json` |
+| `treerig urls` | `treerig status` |
+| `treerig urls --json` | `treerig status --json` |
+
+Each old command stays for one release as a hidden stub. It prints, for
+example, `[treerig] ERROR: 'treerig urls' is now 'treerig status'.` on stderr,
+nothing on stdout, and exits 1, with or without `--json`. A pipeline such as
+`treerig urls --json | jq …` still exits 0 unless the shell has `set -o
+pipefail`.
+
+## Output
+
+- Plain notices lose the `[treerig]` prefix (`Stopping
+  feature-login.acme.localhost.`). Errors, warnings and the detail lines `-v`
+  adds keep it (`[treerig] ERROR: …`, or `[trig] ERROR: …` when run as `trig`). A
+  script that matched `[treerig]` on stderr matches `[treerig] ERROR:` or
+  `[treerig] WARNING:` instead.
+- `up`, `dev`, `down`, `router down`, `shared up`, `worktree remove` and
+  `worktree rename` no longer print Docker Compose's own progress: pass `-v` to
+  see it, on stderr ([Verbose output](output-and-exit-codes.md#verbose-output)).
+  A failure still quotes the last 50 lines of it.
+- Every hook's output goes to stderr, whichever stream the hook wrote it on,
+  and `backup` prints the bundle's path, alone, on stdout, so `dir=$(treerig
+  backup)` gets the path. A script that read a hook's output from stdout adds
+  `2>&1` ([Hooks](hooks.md#output-and-exit-codes)).
+- `status` prints a header line, then each service with its state and URL.
+  `list` prints WORKTREE, STATE, URL and DIRECTORY columns (REPOSITORY too, with
+  `--all`) where `worktree list` printed HOST, STATE, BRANCH and ROOT. A script
+  that cut these columns reads `--json` instead.
+- `down` in a worktree with nothing running says `<host> is not running.
+  Nothing to stop.`; it says `<host> is down.` only when it stopped something.
+
+## State words
+
+One set of [state words](commands.md) replaces the three vocabularies of
+0.1.0, in text and in JSON. A worktree is `running`, `starting`, `partly
+running`, `failed`, `stopped`, `not started`, `removing`, `directory missing` or
+`unknown`; JSON writes the same words with underscores (`partly_running`). The
+[Older builds](commands.md#older-builds) table maps each old word to its new
+one.
+
+## JSON
+
+[Machine-readable output](json-output.md) lists every change. These break a
+script:
+
+- `worktree list --json` printed an array and `index --json` an object; both
+  are now `list --json` (`list --all --json` for every repository), one object
+  with `index`'s `entries[].status` renamed `entries[].state`, `current`, `urls`
+  and `router` added, and the entries in the overview's order; `worktree list`'s
+  rows are its `entries`, without `labelNamespace`. `list --json` doesn't rebuild the overview page; `--refresh` does.
+- A worktree's `state` was `ready`, `pending` or `missing`; it is one of the
+  [state words](#state-words). In `index`'s entries, `partial` is
+  `partly_running` and `missing` is `directory_missing`.
+- A service's `state` `absent` is `not_created`; a running service with
+  `detail` `unhealthy` is `unhealthy`; a restarting one is `restarting`, not
+  `starting`; an exited one has `exitCode`.
+- `status --json` gains a top-level `state` and `hint`, and each of its
+  `services` has the `url` `urls --json` printed, while it would load.
+
+## Exit codes
+
+- `list` exits 1 when Docker doesn't answer, after printing its document with
+  `unknown` states; `worktree list` and `index` exited 0. `status` already
+  exited 1 then, and now prints its document first.
+- `down` in a worktree that isn't registered exits 0 (`This worktree is not
+  registered. Nothing to stop.`); it exited 1. While it checks what is left of
+  a worktree it gives up with exit 124 when Docker doesn't answer within 30
+  seconds, where it waited without a limit ([Output and exit
+  codes](output-and-exit-codes.md)).
+
+## Flags
+
+- `--config` is accepted only by a command that reads a `treerig.toml`.
+  Elsewhere it is refused, with exit 1 (`'treerig router down' reads no
+  treerig.toml, so it does not take --config.`), where it used to be ignored
+  (`init` refused it already).
+- A `--config` naming a file that isn't there is an error for every command;
+  `shared down` and `worktree unlock --shared` used to warn and carry on.
+- A `treerig.toml`, found or named with `--config`, must be a regular file of
+  at most 1 MiB, so `--config <(…)` is refused.
+- `-V` and `--version` work on their own (`treerig -V`); after a command they
+  are an error.
+
+## Teardown pin
+
+If you pinned a 0.1.x release ([Teardown pin](teardown-pin.md)), `worktree
+remove` runs that release, which behaves as 0.1.0 does: its own output, a
+worktree named only by its slug or UUID, and a `treerig.toml` needed. Pin a
+newer release once there is one.
+
+## Git
+
+treerig's own Git reads no longer inherit `GIT_DIR`, `GIT_WORK_TREE` or the
+other `GIT_*` variables, except those that say where your Git configuration
+lives (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM`) and how
+far up Git looks for a repository (`GIT_CEILING_DIRECTORIES`,
+`GIT_DISCOVERY_ACROSS_FILESYSTEM`). Run treerig from inside the worktree, or
+name the worktree, rather than pointing Git at it with `GIT_DIR`.
+
+## Stored state
+
+Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal
+marker while `worktree remove` runs; a 0.1.x pin writes none, which is harmless
+([Older builds](commands.md#older-builds)).

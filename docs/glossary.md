@@ -34,6 +34,10 @@ An executable you name in the `[hooks]` table of `treerig.toml`. treerig runs it
 
 A route from a worktree's hostname to a process on your machine, such as a dev server, rather than to a Compose service. You add one with `treerig route add`. See [Host routes](host-routes.md).
 
+## Index card
+
+What `up` records about a worktree in its home: its project, host, branch and label namespace, the services it routed and the directory it saw it in. `list`, the overview, naming a worktree and `worktree remove` read it. Every `up` rewrites it, and a card in any other format reads as no card until the next `up`. See [Stored state](design/state.md).
+
 ## Label namespace
 
 The prefix of the Docker labels treerig puts on what it creates: `dev.treerig` by default, so `dev.treerig.managed` and so on. The `project.label-namespace` key exists only to adopt resources that a predecessor tool created. See [Ownership labels](concepts.md#ownership-labels).

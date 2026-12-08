@@ -247,6 +247,8 @@ vulnerability, see [SECURITY.md](SECURITY.md).
 | [Lock recovery](docs/lock-recovery.md) | How `worktree unlock` decides a lock is safe to clear |
 | [Trust model](docs/trust-model.md) | What `up` trusts, and what treerig guarantees |
 | [Glossary](docs/glossary.md) | Plain definitions of the terms the docs use |
+| [Upgrading to 1.0](docs/upgrading-to-1.0.md) | What changes from 0.1.x in 1.0, which isn't released yet, and what to do instead |
+| [Changelog](CHANGELOG.md) | Every user-visible change, newest first |
 | [Coming from an older build](docs/upgrading-from-a-pre-rename-build.md) | Cleanup for a machine that ran a build from before the rename |
 
 The design notes explain the reasoning behind

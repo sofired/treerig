@@ -12,6 +12,8 @@ treerig is a single static binary for Linux and macOS, on amd64 and arm64
 time; `treerig doctor` checks all three once it is on PATH. Homebrew and the
 install script install the latest release, which is never a pre-release (see
 [Pre-releases](#pre-releases)); the packages and archives are per release.
+Moving from 0.1.x to a build from `main`? [Upgrading to 1.0](upgrading-to-1.0.md)
+says what changes and what to do instead.
 Coming from a build before the rename? See [Switching from a build before the rename](upgrading-from-a-pre-rename-build.md)
 first.
 
