@@ -36,19 +36,19 @@ jobs:
           go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
           go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags integration ./...
 
-      - name: Unit tests
-        run: go test -race -count=1 ./...
-
       - name: Build
         run: go build -o dist/treerig ./cmd/treerig
 
-      # Real git, real processes and signals (flock inheritance, group kills,
-      # death by the re-raised signal), and the streams contract
-      # (TestStreamsContract, against a binary it builds itself). The macOS
-      # leg is the one that proves the lock layer on APFS and the kern.proc
-      # sysctls. Tests that need a real Docker daemon run in the docker job,
-      # alongside this one.
-      - name: Integration tests
+      # Every test, once: the integration build compiles every file the plain
+      # build does (no file says !integration, which internal/style's
+      # TestNoFileExcludesTheIntegrationBuild checks), so this run is also the
+      # unit run. The integration tests add real git, real processes and
+      # signals (flock inheritance, group kills, death by the re-raised
+      # signal), and the streams contract (TestStreamsContract, against a
+      # binary it builds itself). The macOS leg is the one that proves the lock
+      # layer on APFS and the kern.proc sysctls. Tests that need a real Docker
+      # daemon run in the docker job, alongside this one.
+      - name: Tests
         env:
           TREERIG_TEST_SKIP_DOCKER: '1'
         run: go test -race -count=1 -tags integration ./...
@@ -57,13 +57,12 @@ jobs:
       # the race detector needs it, and os/user pulls it in on Linux. cgo
       # changes how a Go program runs. Its extra thread, for one, stops Go's
       # deadlock check from ever firing, which once hid a macOS-only failure.
+      # As above, the integration build covers the plain one.
       - name: Tests without cgo, as released
         env:
           CGO_ENABLED: '0'
           TREERIG_TEST_SKIP_DOCKER: '1'
-        run: |
-          go test -count=1 ./...
-          go test -count=1 -tags integration ./...
+        run: go test -count=1 -tags integration ./...
 
   # The integration suite against the runner's real Docker daemon, in its own
   # job so it runs in parallel with the rest. It runs the whole suite, not a

@@ -52,8 +52,10 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # As released: without cgo (go.yml's "Tests without cgo, as released"
-      # leg runs the integration tests too, on every push to main).
+      # As released: without cgo. go.yml's "Tests without cgo, as released"
+      # runs every test with -tags integration on every pull request and push to
+      # main; this is the only run of the plain build's tests, which compile no
+      # file the tagged build leaves out (internal/style checks that).
       - name: Unit tests
         env:
           CGO_ENABLED: '0'
