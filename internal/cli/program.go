@@ -669,10 +669,10 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	)
 	// -V is the root's alone, so no other page lists it; -v is the verbose
 	// flag of every command. pflag tells them apart by case.
-	root.Flags().BoolP("version", "V", false, "output the version number")
-	root.PersistentFlags().BoolP(verboseFlag, "v", false, "show what treerig runs, and every detail")
+	root.Flags().BoolP("version", "V", false, "Print the version")
+	root.PersistentFlags().BoolP(verboseFlag, "v", false, "Show what treerig runs, and every detail")
 	progress := progressValue(commands.ProgressAuto)
-	root.PersistentFlags().Var(&progress, progressFlag, "how to show progress: auto or plain (one line per change) (default \"auto\")")
+	root.PersistentFlags().Var(&progress, progressFlag, "'plain' prints one line per change and never redraws")
 	// pflag quotes a default only for a "string" flag, and this one is named
 	// "mode" in help, so the default is written in the usage instead.
 	root.PersistentFlags().Lookup(progressFlag).DefValue = ""
@@ -1354,6 +1354,17 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	// call here ahead of those would leave --domain's own completion
 	// clobbered by the blanket default instead of the other way around.
 	addCompletion(root, p)
+	// Every page's -h says the same, as the design's first screen does,
+	// rather than cobra's "help for <name>". After addCompletion, so the
+	// completion commands' pages say it too, and with the help command
+	// added now rather than when cobra executes, so its page says it as well.
+	root.InitDefaultHelpCmd()
+	visitCommands(root, func(cmd *cobra.Command) {
+		cmd.InitDefaultHelpFlag()
+		if help := cmd.Flags().Lookup("help"); help != nil {
+			help.Usage = "Show help"
+		}
+	})
 
 	return root
 }

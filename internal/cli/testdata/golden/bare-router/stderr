@@ -11,11 +11,10 @@ Available Commands:
               longer routed
 
 Flags:
-  -h, --help   help for router
+  -h, --help   Show help
 
 Global Flags:
-      --progress mode   how to show progress: auto or plain (one line per
-                        change) (default "auto")
-  -v, --verbose         show what treerig runs, and every detail
+      --progress mode   'plain' prints one line per change and never redraws
+  -v, --verbose         Show what treerig runs, and every detail
 
 Use "treerig router [command] --help" for more information about a command.

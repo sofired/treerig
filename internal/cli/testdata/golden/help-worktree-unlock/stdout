@@ -13,7 +13,7 @@ Flags:
                               if any)
       --domain string         narrow a slug registered under more than one
                               domain
-  -h, --help                  help for unlock
+  -h, --help                  Show help
       --holder-unverifiable   accept a holder this machine cannot check (another
                               machine or container, or no record), once you have
                               made sure it is gone
@@ -25,6 +25,5 @@ Flags:
                               repository instead of the worktree's own locks
 
 Global Flags:
-      --progress mode   how to show progress: auto or plain (one line per
-                        change) (default "auto")
-  -v, --verbose         show what treerig runs, and every detail
+      --progress mode   'plain' prints one line per change and never redraws
+  -v, --verbose         Show what treerig runs, and every detail
