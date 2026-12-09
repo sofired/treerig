@@ -214,7 +214,9 @@ func retiredWordCheck(allowed []allowedPath, unswept map[string][]string) nameCh
 			check.allowed = append(check.allowed, allowedPath{prefix: p, why: step + " sweeps it", exact: true})
 		}
 	}
-	gitOwn := regexp.MustCompile(`(?i)(?:\bgit(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+|\bgit-|\bactions/|\bsparse[\s-]+)$`)
+	// An option and its value end at a quote or a code delimiter, so text
+	// after a closed span ("`git --version`.") is never read as Git's.
+	gitOwn := regexp.MustCompile("(?i)(?:\\bgit(?:\\s+-[^\\s`'\"]+(?:\\s+[^-\\s`'\"][^\\s`'\"]*)?)*\\s+|\\bgit-|\\bactions/|\\bsparse[\\s-]+)$")
 	quoted := regexp.MustCompile(`^(?:"[^"]*"|\*[^*]*\*)$`)
 	check.rules = []nameRule{{
 		pattern: regexp.MustCompile(`(?i)` + retiredWord),
@@ -266,6 +268,7 @@ func TestRetiredWordDetector(t *testing.T) {
 		"docs/quoted.md":               "Not the \"" + w + "\" page.\n",
 		"AGENTS.md":                    "No new \"" + w + "\". *" + title + "* goes. **" + w + "**.\n",
 		"docs/git.md":                  "Use `git " + w + "`, `actions/" + w + "@v7`, Git " + w + ", `git -C dir " + w + "`,\n`git\n" + w + "` and git-" + w + ".\n",
+		"docs/after-span.md":           "Run `git --version`.\n" + title + " the directory.\n",
 		"internal/x.go":                "f := new" + title + "Fixture()\nx := \"" + w + "\"\n",
 		"internal/ends.go":             w,
 		"scripts/s.sh":                 "git " + w + " -q -b main\n# a sparse " + w + ", a sparse-" + w + "\n",
@@ -280,6 +283,7 @@ func TestRetiredWordDetector(t *testing.T) {
 		`retiredWordAllowed in internal/style/retiredword_test.go (retiredWordUnswept is #218's list, not for new files)`
 	want := []string{
 		"README.md:1: \"" + w + "\"" + keep,
+		"docs/after-span.md:2: \"" + w + "\"" + keep,
 		"docs/quoted.md:1: \"" + w + "\"" + keep,
 		"internal/a.go.orig:1: \"" + w + "\"" + keep,
 		"internal/ends.go:1: \"" + w + "\"" + keep,
