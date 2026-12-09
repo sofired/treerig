@@ -2219,7 +2219,9 @@ func TestFindCheckoutInternal(t *testing.T) {
 			t.Fatalf("got %+v", got)
 		}
 
-		project := t.TempDir()
+		// The loaded root is a resolved path, so the expected one is too (macOS
+		// temp directories sit behind the /var symlink).
+		project := registrytest.TempDir(t)
 		markRepository(t, project)
 		if err := os.WriteFile(filepath.Join(project, brand.ConfigFile),
 			[]byte("[project]\nname = \"acme\"\ndomain = \"acme.localhost\"\n[compose]\nfile = \"compose.yaml\"\n"), 0o600); err != nil {
