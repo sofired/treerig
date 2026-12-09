@@ -80,18 +80,16 @@ func newerHint(commandName string, pin teardown.Pin, version string) string {
 		text.Printable(version), text.Printable(pin.Release), pinCommandFor(commandName, version))
 }
 
-// findConfigFile is config.FindConfigFile, which walks from a directory up to
-// the filesystem root. The tests replace it, since what is above their
-// temporary directories is the machine's.
-var findConfigFile = config.FindConfigFile
-
 // needsConfigHint is the sentence that goes with the notice of a run through a
 // pinned release older than the running build, when there is no treerig.toml
-// to find from here (no --config, none above the working directory). This
+// to find from here (no --config, none in the working directory's repository). This
 // build removes a named worktree from anywhere, but an older pin (0.1.x)
 // reads a treerig.toml first, knows only a slug or a UUID, and stops with "No
-// treerig.toml found", which would read as if the worktree needed one. All treerig knows is
-// that the pin is older, so it says "may", and gives the two ways that work
+// treerig.toml found", which would read as if the worktree needed one. It also
+// still walks up to the filesystem root, where this build stops at the
+// repository's, so it may use a file above the repository that this build does
+// not find. All treerig knows is that the pin is older, so it says "may", says
+// of the walk only what holds under both, and gives the two ways that work
 // with every pin. A file pin is the caller's own binary, a pin that is not
 // older than the running build is as capable as it is, and a development build
 // is older than no release, so none of them gets the hint; "" when there is
@@ -103,10 +101,10 @@ func needsConfigHint(env *Env, version string, pin teardown.Pin) string {
 	if pin.IsFile() || !semver.Newer(version, pin.Release) || env.ConfigPath != "" {
 		return ""
 	}
-	if _, found, err := findConfigFile(env.Cwd); err != nil || found {
+	if _, found, err := config.FindConfigFile(env.Cwd); err != nil || found {
 		return ""
 	}
-	return fmt.Sprintf("This pin (%s) may need a %s: if it stops with \"No %s found\", run the removal from inside the worktree's repository, or pass --config <that repository's %s>.",
+	return fmt.Sprintf("This pin (%s) may need a %s: it looks for one from the working directory up to the filesystem root, so it may use a file above this repository or stop with \"No %s found\". Pass --config <that repository's %s>, or run the removal from inside the worktree's repository.",
 		text.Printable(pin.Release), brand.ConfigFile, brand.ConfigFile, brand.ConfigFile)
 }
 

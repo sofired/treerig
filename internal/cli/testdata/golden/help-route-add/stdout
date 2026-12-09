@@ -9,7 +9,8 @@ Usage:
   treerig route add <name> --port <port> [flags]
 
 Flags:
-      --config string      path to treerig.toml (default: nearest above cwd)
+      --config string      path to treerig.toml (default: nearest in the
+                           repository)
   -h, --help               Show help
       --path string        route only this URL path prefix, which must start
                            with /

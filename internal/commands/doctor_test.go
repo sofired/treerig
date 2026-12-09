@@ -82,11 +82,18 @@ func withDoctorDocker(w *commandstest.World, engineVersion, composeVersion strin
 }
 
 // writeCheckoutConfig writes a minimal real treerig.toml to root — doctor
-// reads the checkout's config straight from disk (findConfigFile/config.Load),
-// unlike every other command's tests, which build a commandstest.World's
-// config.Loaded by hand and never touch the file findConfigFile would find.
+// reads the worktree's config straight from disk (config.FindConfigFile and
+// config.Load), unlike every other command's tests, which build a
+// commandstest.World's config.Loaded by hand and never touch the file
+// FindConfigFile would find. It also gives root a .git entry when it has none,
+// since discovery stops at the repository's root.
 func writeCheckoutConfig(t *testing.T, root, domain, verify string) {
 	t.Helper()
+	if _, err := os.Lstat(filepath.Join(root, ".git")); errors.Is(err, os.ErrNotExist) {
+		if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	name := strings.TrimSuffix(domain, ".localhost")
 	hooks := ""
 	if verify != "" {
@@ -215,7 +222,23 @@ func TestDoctor(t *testing.T) {
 		env := doctorEnv(t, w, outside)
 
 		_, report, _ := runDoctor(t, env)
-		want := "none in " + outside + " or above; run 'treerig doctor' in a checkout to check it and its verify hook"
+		want := "this directory is not in a Git repository, so none is searched for"
+		if !strings.Contains(report, want) {
+			t.Fatalf("report = %s, want to contain %q", report, want)
+		}
+	})
+
+	t.Run("says the repository has none, and where to run doctor, inside a repository without a treerig.toml", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		withDoctorDocker(w, "24.0.0", "2.24.0")
+		repository := registrytest.TempDir(t)
+		if err := os.Mkdir(filepath.Join(repository, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		env := doctorEnv(t, w, repository)
+
+		_, report, _ := runDoctor(t, env)
+		want := "none in this repository; run 'treerig doctor' in a worktree to check it and its verify hook"
 		if !strings.Contains(report, want) {
 			t.Fatalf("report = %s, want to contain %q", report, want)
 		}

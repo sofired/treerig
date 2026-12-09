@@ -125,6 +125,12 @@ func writeStreamsProject(t *testing.T, config string) string {
 	if err := os.WriteFile(filepath.Join(dir, "treerig.toml"), []byte(config), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The search for treerig.toml stops at a directory with a .git entry, so
+	// the project is a repository root as far as it can tell; a test that
+	// wants real Git runs gitInitCommit over it.
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 
@@ -232,24 +238,32 @@ backup  = "./backup.sh"
 	})
 
 	t.Run("keeps a failure, and what it names, off stdout", func(t *testing.T) {
-		cwd := registrytest.TempDir(t) // no treerig.toml anywhere above this directory
+		for _, tc := range []struct {
+			name string
+			cwd  string
+			want string
+		}{
+			{"outside a repository", registrytest.TempDir(t),
+				"This directory is not in a Git repository, so no treerig.toml is searched for. Run 'treerig init' in a repository, or pass --config <path>."},
+			{"in a repository without one", func() string {
+				dir := registrytest.TempDir(t)
+				if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			}(), "No treerig.toml in this repository. Run 'treerig init' at its root, or pass --config <path>."},
+		} {
+			result := runTreerig(t, binary, tc.cwd, []string{"config", "validate"}, treerigOptions{})
 
-		result := runTreerig(t, binary, cwd, []string{"config", "validate"}, treerigOptions{})
-
-		if result.Code != 1 {
-			t.Errorf("exit code = %d, want 1", result.Code)
-		}
-		if result.Stdout != "" {
-			t.Errorf("stdout = %q, want empty", result.Stdout)
-		}
-		if !strings.Contains(result.Stderr, "No treerig.toml found") {
-			t.Errorf("stderr = %q, want it to contain %q", result.Stderr, "No treerig.toml found")
-		}
-		if !strings.Contains(result.Stderr, "treerig.example.toml") {
-			t.Errorf("stderr = %q, want it to point at treerig.example.toml", result.Stderr)
-		}
-		if !strings.Contains(result.Stderr, "Run 'treerig init' at the root of the repository") {
-			t.Errorf("stderr = %q, want it to suggest treerig init", result.Stderr)
+			if result.Code != 1 {
+				t.Errorf("%s: exit code = %d, want 1", tc.name, result.Code)
+			}
+			if result.Stdout != "" {
+				t.Errorf("%s: stdout = %q, want empty", tc.name, result.Stdout)
+			}
+			if want := "[treerig] ERROR: " + tc.want + "\n"; result.Stderr != want {
+				t.Errorf("%s: stderr = %q, want %q", tc.name, result.Stderr, want)
+			}
 		}
 	})
 

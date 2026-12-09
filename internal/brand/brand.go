@@ -21,9 +21,9 @@ import (
 const (
 	// Name is the lower-case product name; every storage identifier derives from it.
 	Name = "treerig"
-	// ConfigFile is the committed per-repository configuration, searched upward from cwd.
+	// ConfigFile is the committed per-repository configuration, searched upward from cwd to the repository root.
 	ConfigFile = "treerig.toml"
-	// ExampleFile is the annotated copy in this repository, which the missing-config error points at.
+	// ExampleFile is the annotated copy in this repository, which the starter file points at.
 	ExampleFile = "treerig.example.toml"
 	// SettingsFile is the machine-wide, per-treerig-root settings file (#79):
 	// unlike ConfigFile, it is not committed to any repository, and it does

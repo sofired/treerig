@@ -108,8 +108,46 @@ script:
   `shared down`, `worktree remove <worktree>` and `worktree unlock` warn about
   such a file and go on without it (`status <worktree>` still reads the named
   worktree's own `treerig.toml`).
+- The `treerig.toml` a command finds is the one of the repository you run it
+  in. See [Where `treerig.toml` is found](#where-treerigtoml-is-found).
 - `-V` and `--version` work before a command (`treerig -V`, `treerig -vV`);
   after a command they are an error.
+
+## Where `treerig.toml` is found
+
+A command that reads a `treerig.toml` looked for one in the working directory
+and every directory above it, as far as the root of the file system. It now
+stops at the root of the repository it runs in: the nearest directory with a
+`.git` entry, a directory or a file, so a linked worktree and a submodule stop
+at their own root. Each directory is checked for a `treerig.toml` before the
+stop, so the file at the repository root is found from any directory below it.
+Git is not asked, so `GIT_DIR` and `GIT_CEILING_DIRECTORIES` change nothing,
+and the file must be a regular file.
+
+- A `treerig.toml` in a directory above several repositories is no longer
+  found. Give each repository its own file (`treerig init` at its root), or
+  pass `--config <path>`.
+- A nested repository (a vendored clone, a submodule) or a linked worktree
+  stops the walk, even when an outer repository's root holds the file, so it
+  no longer uses an outer project's file. It gets `No treerig.toml
+  in this repository. Run 'treerig init' at its root, or pass --config
+  <path>.`
+- Outside any repository nothing is found, so `config validate` and `config
+  show` need `--config` there. Commands that already work without a
+  `treerig.toml` (`list`, `worktree unlock`, `worktree remove <worktree>`)
+  are unaffected.
+- A source tree with no `.git` (a tarball, a `git archive`, a container mount)
+  now finds nothing, even with a `treerig.toml`: run `git init` in it, or pass
+  `--config`.
+- A bare repository has no `.git` entry, so it counts as no repository unless
+  a directory above it has one.
+- A directory named `treerig.toml` is skipped, not an error.
+- The error no longer repeats the working directory, and no longer points at
+  the annotated example file (`treerig.example.toml`, also at
+  <https://github.com/sofired/treerig/blob/main/treerig.example.toml>).
+- A working directory reached through a symbolic link is judged, and the paths
+  treerig reports and passes on are, physical: the project root that hooks see
+  (`TREERIG_PROJECT_ROOT`) no longer carries the link's spelling.
 
 ## Teardown pin
 

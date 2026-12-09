@@ -35,6 +35,28 @@ have no effect. Other `COMPOSE_*` keys there still reach Compose — in
 particular `COMPOSE_IGNORE_ORPHANS`, which defeats the `--remove-orphans` that
 `up` and `down` rely on. Do not set it.
 
+## Where treerig finds it
+
+Without `--config`, treerig looks for `treerig.toml` in the working directory
+and each directory above it, and stops at the root of the repository: the
+nearest directory with a `.git` entry (a directory, or a file as a linked
+worktree and a submodule have). That directory is checked before the stop, so
+the file at the repository root is found from any directory below it, and the
+nearest file wins. A file above the repository is never used, and outside any
+repository nothing is found: pass `--config <path>`, which `config validate`
+and `config show` need there. The search reads the file system and does not
+ask Git, so `GIT_DIR` and `GIT_CEILING_DIRECTORIES` do not change it. A
+nested repository, such as a vendored clone or a submodule, stops the search
+even when an outer root holds the file. A bare repository has no `.git` entry,
+so it counts as no repository unless a directory above it has one, and a
+directory named `treerig.toml` is skipped. A working directory reached through
+a symbolic link is judged by where it leads, and the paths treerig reports are
+physical. Give each repository its own file; a file shared above several
+repositories, or in a source tree with no `.git`, is not found. For a worked
+example of a file, see [`treerig.example.toml`](../treerig.example.toml), also
+at <https://github.com/sofired/treerig/blob/main/treerig.example.toml>, which
+a binary-only install can reach.
+
 ## Editor support
 
 `treerig config schema` prints a [JSON Schema](https://json-schema.org)

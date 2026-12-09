@@ -15,20 +15,52 @@ import (
 	"github.com/sofired/treerig/internal/shape"
 )
 
-// FindConfigFile walks upward from startDir looking for treerig.toml, stopping
-// at the filesystem root. It reports false rather than failing, so callers
-// can give a command-specific hint.
+// FindConfigFile looks for the treerig.toml of the repository startDir is in.
+// It walks up from startDir, checking each directory for a regular file named
+// treerig.toml, and stops at the nearest directory that has a .git entry, a
+// directory or a file, so a linked worktree and a submodule stop at their own
+// root. A file in the stop directory counts; one above it never does. Outside
+// any repository nothing is found. It reads the file system only, never asks
+// Git, and so ignores GIT_DIR and GIT_CEILING_DIRECTORIES. It reports false
+// rather than failing, so callers can give a command-specific hint.
 func FindConfigFile(startDir string) (string, bool, error) {
+	file, _, err := Discover(startDir)
+	return file, file != "", err
+}
+
+// Discover is FindConfigFile's walk, for a caller that also needs to know why
+// nothing was found. inRepository says whether it reached a directory with a
+// .git entry, which is what tells the two kinds of "found nothing" apart: no
+// file in the repository, or no repository at all. file is the nearest
+// treerig.toml at or below that directory, "" when there is none.
+func Discover(startDir string) (file string, inRepository bool, err error) {
 	current, err := layout.Resolve(startDir)
 	if err != nil {
 		return "", false, err
 	}
+	// Walk the physical path, so that a symbolic link to a directory is
+	// judged by where it leads and not by the directory that holds the link. A
+	// directory that is not there is walked as spelled.
+	if physical, evalErr := filepath.EvalSymlinks(current); evalErr == nil {
+		current = physical
+	} else if !errors.Is(evalErr, os.ErrNotExist) {
+		return "", false, evalErr
+	}
 	for {
-		candidate := filepath.Join(current, brand.ConfigFile)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate, true, nil
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return "", false, err
+		if file == "" {
+			candidate := filepath.Join(current, brand.ConfigFile)
+			switch info, statErr := os.Stat(candidate); {
+			case statErr == nil && info.Mode().IsRegular():
+				file = candidate
+			case statErr == nil || errors.Is(statErr, os.ErrNotExist) || errors.Is(statErr, syscall.ENOTDIR):
+			default:
+				return "", false, statErr
+			}
+		}
+		if _, gitErr := os.Lstat(filepath.Join(current, ".git")); gitErr == nil {
+			return file, true, nil
+		} else if !errors.Is(gitErr, os.ErrNotExist) && !errors.Is(gitErr, syscall.ENOTDIR) {
+			return "", false, gitErr
 		}
 		parent := filepath.Dir(current)
 		if parent == current {
@@ -164,25 +196,31 @@ func Load(file string) (*Loaded, error) {
 	return &Loaded{Config: cfg, File: resolved, Root: filepath.Dir(resolved)}, nil
 }
 
-// exampleFileURL is where the missing-config hint points for the annotated
-// example: a released binary carries no source tree of its own, so the hint
-// names something a binary-only install still has access to.
+// exampleFileURL is where the starter file and the missing-config error point
+// for the annotated example: a released binary carries no source tree of its
+// own, so they name something a binary-only install still has access to.
 const exampleFileURL = "https://github.com/" + brand.Repository + "/blob/main/" + brand.ExampleFile
 
-// LoadNearest loads the nearest treerig.toml above startDir, or fails with a
-// hint that names something that exists. The hint names the tool by brand.Name,
-// not by the name it was invoked as: this package is not handed one.
+// LoadNearest loads the treerig.toml of the repository startDir is in
+// (FindConfigFile), or fails with one sentence that says which case applies:
+// the repository has none, or startDir is in no repository at all. It names the
+// tool by brand.Name, not by the name it was invoked as: this package is not
+// handed one.
 func LoadNearest(startDir string) (*Loaded, error) {
-	file, found, err := FindConfigFile(startDir)
+	file, inRepository, err := Discover(startDir)
 	if err != nil {
 		return nil, err
 	}
-	if !found {
+	if file == "" {
+		if !inRepository {
+			return nil, clierr.Newf(
+				"This directory is not in a Git repository, so no %s is searched for. Run '%s init' in a repository, or pass --config <path>.",
+				brand.ConfigFile, brand.Name,
+			)
+		}
 		return nil, clierr.Newf(
-			"No %s found in %s or any parent directory. "+
-				"Run '%s init' at the root of the repository you want to manage to write one, or point at an existing one with --config <path>. "+
-				"For reference, the annotated version, %s, is at %s.",
-			brand.ConfigFile, startDir, brand.Name, brand.ExampleFile, exampleFileURL,
+			"No %s in this repository. Run '%s init' at its root, or pass --config <path>.",
+			brand.ConfigFile, brand.Name,
 		)
 	}
 	return Load(file)

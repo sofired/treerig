@@ -35,6 +35,15 @@ release may change commands, output and exit codes. [Upgrading to
   ([#223](https://github.com/sofired/treerig/pull/223); upgrading:
   [flags](docs/upgrading-to-1.0.md#flags),
   [teardown pin](docs/upgrading-to-1.0.md#teardown-pin)).
+- A `treerig.toml` is found only inside the repository you run in: discovery
+  stops at the nearest directory with a `.git` entry, so one in a directory
+  above several repositories is no longer found, nor is one in a source tree
+  with no `.git` (a tarball, a `git archive`) or past a nested repository, and
+  `config validate` and `config show` outside a repository need `--config`;
+  paths are now physical when the working directory is reached through a
+  symbolic link (hooks' `TREERIG_PROJECT_ROOT`)
+  ([#240](https://github.com/sofired/treerig/issues/240);
+  [upgrading](docs/upgrading-to-1.0.md#where-treerigtoml-is-found)).
 - One set of state words in text and JSON, with `removing` for a worktree being
   removed ([#225](https://github.com/sofired/treerig/pull/225);
   [upgrading](docs/upgrading-to-1.0.md#state-words)).

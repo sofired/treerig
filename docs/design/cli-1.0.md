@@ -1270,8 +1270,11 @@ a yes-or-no question whose default is No.
 - **`init`** validates what it wrote and says what to do next.
 - **`shared`** messages name services (`mail`), never containers.
 - **The missing-config error** is one sentence: `No treerig.toml in this
-  directory or above it. Run 'treerig init' in your repository, or pass
-  --config <path>.`
+  repository. Run 'treerig init' at its root, or pass --config <path>.`
+  Outside a repository the sentence says so instead. Discovery walks up from
+  the working directory and stops at the nearest directory with a `.git` entry
+  (a directory or a file), checking each directory first; it reads the file
+  system, not Git, and outside a repository `--config` is the only way.
 - **`--dev-teardown`** stays a flag on `remove`, hidden from help. It is never
   a setting or an environment variable (`internal/style` checks), and the
   refusal on a development build names it.
