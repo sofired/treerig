@@ -26,7 +26,7 @@ var previousNameAllowed = map[string]string{}
 
 // TestNoPreviousName fails when a tracked file's path or contents still carry
 // the retired product name in any letter case. It lists files with git ls-files,
-// not a directory walk, because a checkout also holds untracked local notes
+// not a directory walk, because a working tree also holds untracked local notes
 // that may mention the name. The allowlist may name Markdown files only.
 func TestNoPreviousName(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))

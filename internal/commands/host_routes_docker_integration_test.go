@@ -199,8 +199,15 @@ func TestHostRouteAnswersAtTheWorktreeHostnameOnARealDaemon(t *testing.T) {
 func TestHostRouteToAnIPv6OnlyListenerOnARealDaemon(t *testing.T) {
 	w := newRoutesWalk(t)
 	const webHost = "app.feature-route.routes.localhost"
-	server := startHostServer(t, "tcp6", "[::1]:0", "hello from ::1\n")
 	w.up(t)
+	// The walk's router port is a free 127.0.0.1 port (freePort), so an
+	// ephemeral port on ::1 can have the same number, which route add refuses
+	// as a loop.
+	server := startHostServer(t, "tcp6", "[::1]:0", "hello from ::1\n")
+	for server.port == w.context(t).RouterPort {
+		server.Close()
+		server = startHostServer(t, "tcp6", "[::1]:0", "hello from ::1\n")
+	}
 
 	if err := commands.RouteAddWithContext(context.Background(), w.context(t), w.svc, commands.RouteAddOptions{Name: "web", Port: server.port, Subdomain: "app"}); err != nil {
 		t.Fatal(err)

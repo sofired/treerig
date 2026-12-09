@@ -121,9 +121,15 @@ refusal, and how a migration is added.
 files on disk) and *environment* (what treerig adds: containers, networks,
 volumes, data and the URL); [docs/design/cli-1.0.md](docs/design/cli-1.0.md#words)
 sets them. *Checkout* goes from the repository by 1.0 (owner decision, 2026-10-22):
-new code, tests, docs and design notes don't use it, a change removes it from
-what it rewrites, and a last pull request removes the rest and adds a test
-that keeps it out. Git's own `git checkout` and `actions/checkout` stay.
+new code, tests, docs and design notes don't use it, and a change removes it
+from what it rewrites. `TestRetiredWord` (`internal/style/retiredword_test.go`)
+fails on it in a tracked file's content or path, in any letter case: write
+*worktree*, *directory* or *environment* instead. Git's own words stay and pass
+(`git checkout`, `actions/checkout`, sparse-checkout), and so does the word
+quoted or in italics in the files that state this rule. `retiredWordUnswept`
+names the files #218 has not swept yet; it is not for new files, and a file
+that no longer has the word must leave it. `docs/design/` is allowed whole, so
+the test cannot hold design notes to this rule; review does.
 
 The pre-release rename (owner decision, 2026-10-15) changed every storage name
 without a migration because nothing had shipped. From the first pre-release
