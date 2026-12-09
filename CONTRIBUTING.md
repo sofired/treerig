@@ -426,6 +426,22 @@ runner:
 - at a stable tag that is the latest release, also checks
   `releases/latest/download/checksums.txt` and `teardown pin --latest`.
 
+**What each leg expects** is chosen by probing the binary, never by its version
+(a snapshot reports `0.0.0-dev+<commit>`): if `BIN help remove` succeeds the
+top-level `remove` exists, and the legs use the `remove` row of the table;
+otherwise they need `help worktree remove` to succeed and use that row. The
+table has no `remove` row yet, so a binary with the command stops the script
+until #211 adds one. The commands and lines for each case are
+one table, `cap_table`, near the top of `release-smoke.sh`. A PR that moves or
+rewords a command changes its row there, and its own snapshot job passes.
+`release-smoke.sh selftest` table-tests that switch against fake binaries (it
+checks the shipped table's shape, not its words, so the row is the only edit) and
+the checksum check against a corrupted file, with no network or Docker;
+go.yml's release snapshot job runs it before the legs, and you can run it
+locally. The script also commits the SHA-256 of each v0.1.0 archive (from that
+release's `checksums.txt`) for the old-pin leg (#210); `fetch-old --dir DIR`
+downloads one, checks it against that hash and fails, never skips, on any error.
+
 **Running it again.** Use Actions, "Release smoke", Run workflow ("Use workflow
 from: main"), and give the tag with its `v`, as `v0.1.0-rc.3` (`validate-tag.sh`
 checks it, and a tag without the `v` is refused). The workflow starts only when

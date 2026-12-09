@@ -10,6 +10,8 @@
 #                           [--pin release|file] [--dev-build] [--keep]
 #                           [--ci-snapshot]
 #   release-smoke.sh latest --tag vX.Y.Z --binary BIN --dir DIR [--base-url URL]
+#   release-smoke.sh fetch-old --dir DIR
+#   release-smoke.sh selftest
 #   release-smoke.sh help
 #
 # fetch   Downloads checksums.txt, its Sigstore bundle and this platform's
@@ -43,6 +45,17 @@
 #         `teardown pin --latest` pins that release. A prerelease, or a tag that
 #         is not (any longer) the latest, is skipped with a notice.
 #
+# fetch-old  Downloads the v0.1.0 archive of this platform from the release's
+#         download URL, checks it against the SHA-256 committed below (never
+#         against anything it downloaded alongside), and extracts
+#         DIR/bin/treerig. A download or checksum failure fails; nothing skips.
+#         The old-pin leg (#210) pins this binary; it is not written yet.
+# selftest  Table-tests the capability switch and the checksum check with fake
+#         binaries and files, with no network and no treerig.
+#
+# What a leg runs and expects comes from the capability table below, chosen by
+# probing the binary, never by its version.
+#
 # --base-url (default https://github.com/sofired/treerig/releases),
 # --no-signature-check, --no-packages, --pin file and --dev-build exist to try
 # this script before a release exists: against a local server, or a GoReleaser
@@ -72,6 +85,48 @@ default_base=https://github.com/sofired/treerig/releases
 identity_prefix=https://github.com/sofired/treerig/.github/workflows/release.yml@refs/tags/
 issuer=https://token.actions.githubusercontent.com
 
+# The capability table: one row per shape of the remove command. The legs probe
+# the binary (`BIN help remove` succeeding means the top-level `remove` exists;
+# a snapshot's version says nothing) and use the row that matches. A PR that
+# moves or rewords a command changes its row here, and its own snapshot job
+# passes. Fields, separated by '|' (so none may contain one):
+#   row | the remove command | the `teardown status` line | the line that ends
+#   the run (not a registered worktree) | the parent's pinned-binary line (a
+#   prefix) | what ends the parent's line, after the pin's path and release |
+#   the child's pinned-binary line (a prefix) | the development-build refusal |
+#   the gate's refusal prefix (a refused run says it; a passed gate never does)
+# What no row holds, because the command's name is not in it: the gate's
+# "has sha256 …, not the pinned …" refusal, "Docker is not available" and the
+# `teardown status --json` fields.
+# There is no `remove` row yet: until #211 adds the top-level command, a binary
+# that has it makes the script stop, so #211 must write its row here.
+# TODO(#211): add the `remove` row (all eight fields) to the table.
+cap_table() {
+  if [ -n "${cap_table_file:-}" ]; then cat "$cap_table_file"; return; fi
+  cat <<'TABLE'
+worktree-remove|worktree remove|worktree remove: will run this binary|not registered; nothing to remove|Running the pinned teardown binary | to remove this worktree.|Running as the pinned teardown binary|Refusing to remove this worktree: this is a development build|Refusing
+TABLE
+}
+
+# The v0.1.0 archives' SHA-256, copied from that release's checksums.txt
+# (https://github.com/sofired/treerig/releases/download/v0.1.0/checksums.txt).
+# Each value was checked against its archive downloaded from the release
+# (2026-12-08); the file's cosign signature was not checked when they were
+# copied. To regenerate: download checksums.txt and its .sigstore.json,
+# `cosign verify-blob` it as release-smoke.sh fetch does, and copy the line of
+# treerig_0.1.0_<os>_<arch>.tar.gz. A mistyped value fails closed: the check
+# then refuses a good archive, and never accepts a bad one.
+old_version=0.1.0
+old_sha256() {
+  case $1 in
+    linux_amd64) echo 21c70514e8da0b64d6275f99f0f1cd186081fc587244f0de270e4b1e08d3fae1 ;;
+    linux_arm64) echo 2bd3e960c88ed63720a1432cfb253ad5e2bd9f1521beb2f5802a3baced2632d5 ;;
+    darwin_amd64) echo 73d1b0ac9cea151e461a2f9a0c5c67995dab1cb8d69d58c761b1603c3eb93342 ;;
+    darwin_arm64) echo 50103095219c05d68e28002e7bef00836337732953a4b8dc0474b7ad3d71c84c ;;
+    *) return 1 ;;
+  esac
+}
+
 # annotate <message>: a GitHub Actions error annotation, in Actions only.
 annotate() {
   if [ -n "${GITHUB_ACTIONS:-}" ]; then printf '::error::%s\n' "$1" >&2; fi
@@ -88,6 +143,8 @@ print_usage() {
 usage: release-smoke.sh fetch  --tag vX.Y.Z --dir DIR [--base-url URL] [--no-signature-check] [--no-packages]
        release-smoke.sh legs   --binary BIN --version X.Y.Z [--pin release|file] [--dev-build] [--keep] [--ci-snapshot]
        release-smoke.sh latest --tag vX.Y.Z --binary BIN --dir DIR [--base-url URL]
+       release-smoke.sh fetch-old --dir DIR
+       release-smoke.sh selftest
        release-smoke.sh help
 (the header of this script says what each does)
 USAGE
@@ -154,6 +211,38 @@ download() {
     die "could not download $1 (is the release published, and its assets uploaded? A failed run of this job can be re-run.)"
 }
 
+# verify_archive <file> <want sha256>: dies unless the file is that archive.
+verify_archive() {
+  is_sha256 "$2" || die "no valid committed sha256 for $(basename "$1")"
+  got=$(sha256_of "$1") || die "could not hash $1"
+  [ "$got" = "$2" ] || die "$(basename "$1") has sha256 $got, not the committed $2; do not trust it"
+}
+
+# detect_caps <scratch dir>: probes $binary and sets cap_row, cap_cmd,
+# cap_status, cap_stop, cap_parent, cap_tail, cap_child, cap_devrefuse and
+# cap_gate from the table. The probe only prints help; it runs with no TREERIG_*
+# variable and under a scratch home, like everything else. It dies when the
+# binary has the top-level `remove` (no row yet) or answers neither probe.
+detect_caps() {
+  probe_dir=$1
+  mkdir -p "$probe_dir"
+  probe_env=$(env | sed -n 's/^\(TREERIG_[A-Za-z0-9_]*\)=.*/-u \1/p' | tr '\n' ' ')
+  # shellcheck disable=SC2086 # option words, by construction
+  probe() { env $probe_env TREERIG_HOME="$probe_dir" TREERIG_CONTROL_HOME="$probe_dir" "$binary" "$@" >/dev/null 2>"$probe_dir/probe.err" </dev/null; }
+  if probe help remove; then
+    cap_row=remove
+  elif probe help worktree remove; then
+    cap_row=worktree-remove
+  else
+    die "binary answers neither 'help remove' nor 'help worktree remove': $(tail -n 5 "$probe_dir/probe.err" | tr '\n' ' ')"
+  fi
+  row=$(cap_table | grep "^$cap_row|") ||
+    die "the binary has the top-level 'remove', but the capability table in release-smoke.sh has no '$cap_row' row; add it (#211)"
+  IFS='|' read -r _ cap_cmd cap_status cap_stop cap_parent cap_tail cap_child cap_devrefuse cap_gate <<ROW
+$row
+ROW
+}
+
 # platform sets os, arch and rpm_arch (the rpm and apk spelling) for this machine.
 platform() {
   case "$(uname -s)" in
@@ -192,6 +281,43 @@ versions() {
 }
 
 # ---------------------------------------------------------------- fetch
+
+# fetch_old_release <dir>: v0.1.0's archive for this platform, checked against
+# the committed SHA-256 and extracted to $dir/bin/treerig (also $old_binary). A
+# file already in $dir/dl (an actions/cache hit) is used when it matches; a
+# download or checksum failure dies.
+fetch_old_release() {
+  platform
+  command -v curl >/dev/null 2>&1 || die "curl is required"
+  want=$(old_sha256 "${os}_${arch}") || die "no committed sha256 for ${os}_${arch}"
+  archive=treerig_${old_version}_${os}_${arch}.tar.gz
+  mkdir -p "$1/dl" "$1/bin"
+  if [ ! -f "$1/dl/$archive" ] || [ "$(sha256_of "$1/dl/$archive")" != "$want" ]; then
+    # Into a temp file, moved in only when whole, so a killed run caches nothing.
+    rm -f "$1/dl/$archive.part"
+    download "$default_base/download/v$old_version/$archive" "$1/dl/$archive.part"
+    mv "$1/dl/$archive.part" "$1/dl/$archive"
+  fi
+  verify_archive "$1/dl/$archive" "$want"
+  tar xzf "$1/dl/$archive" -C "$1/bin" treerig || die "no treerig at the root of $archive"
+  chmod 755 "$1/bin/treerig"
+  old_binary=$1/bin/treerig
+  echo "old release: $archive ok (sha256 $want)"
+}
+
+cmd_fetch_old() {
+  dir=''
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --dir) need_value "$@"; dir=$2; shift 2 ;;
+      -h | --help) print_usage; exit 0 ;;
+      *) usage_error "unknown option '$1'" ;;
+    esac
+  done
+  if [ -z "$dir" ]; then usage_error "fetch-old needs --dir"; fi
+  fetch_old_release "$dir"
+  echo "binary: $old_binary"
+}
 
 # package_binary_sha <package file>: the sha256 of its /usr/bin/treerig. The
 # tools' stderr goes to a file in $work, and the last of it is in the failure.
@@ -378,19 +504,19 @@ pin_binary() {
     fail_leg "the pin did not store the binary at $TREERIG_CONTROL_HOME/teardown/$digest"
 }
 
-# downstream_stop: `worktree remove` got past the gate and stopped for the only
+# downstream_stop: the remove command got past the gate and stopped for the only
 # reason the smoke test accepts: this checkout is not a registered worktree
 # (resolveRemoveTarget says so before Docker is asked anything). On macOS, where
 # the runner has no Docker, "Docker is not available" is accepted too, in case
 # that order changes.
 downstream_stop() {
   expect_nonzero
-  [ ! -s "$leg/remove.stdout" ] || fail_leg "worktree remove wrote to stdout"
-  has remove stderr 'Refusing' && fail_leg "worktree remove was refused by the gate"
-  if has remove stderr 'not registered; nothing to remove'; then :
+  [ ! -s "$leg/remove.stdout" ] || fail_leg "$cap_cmd wrote to stdout"
+  has remove stderr "$cap_gate" && fail_leg "$cap_cmd was refused by the gate"
+  if has remove stderr "$cap_stop"; then :
   elif [ "$(uname -s)" = Darwin ] && has remove stderr 'Docker is not available'; then :
   else
-    fail_leg "worktree remove did not end at 'not registered; nothing to remove'"
+    fail_leg "$cap_cmd did not end at '$cap_stop'"
   fi
   [ -f "$leg/checkout/treerig.toml" ] || fail_leg "the checkout is gone"
 }
@@ -401,16 +527,17 @@ leg_pin() {
   run status "$binary" teardown status
   expect_rc 0
   has status stdout "release $version" || fail_leg "teardown status does not name release $version"
-  has status stdout 'worktree remove: will run this binary' || fail_leg "teardown status does not say worktree remove will run the pinned binary"
-  run remove "$binary" worktree remove
-  parent="/teardown/$digest (release $version) to remove this worktree."
-  grep -F 'Running the pinned teardown binary ' "$leg/remove.stderr" | grep -qF -e "$parent" ||
-    fail_leg "the parent did not say 'Running the pinned teardown binary …$parent'"
-  has remove stderr "Running as the pinned teardown binary (version $version)." ||
-    fail_leg "the child did not say 'Running as the pinned teardown binary (version $version).'"
+  has status stdout "$cap_status" || fail_leg "teardown status does not say '$cap_status'"
+  # shellcheck disable=SC2086 # the table's command is words
+  run remove "$binary" $cap_cmd
+  parent="/teardown/$digest (release $version)$cap_tail"
+  grep -F "$cap_parent" "$leg/remove.stderr" | grep -qF -e "$parent" ||
+    fail_leg "the parent did not say '$cap_parent…$parent'"
+  has remove stderr "$cap_child (version $version)." ||
+    fail_leg "the child did not say '$cap_child (version $version).'"
   # The parent's line comes first: the child only exists because of it.
-  first=$(grep -nF 'Running the pinned teardown binary ' "$leg/remove.stderr" | head -n 1 | cut -d: -f1)
-  second=$(grep -nF 'Running as the pinned teardown binary' "$leg/remove.stderr" | head -n 1 | cut -d: -f1)
+  first=$(grep -nF "$cap_parent" "$leg/remove.stderr" | head -n 1 | cut -d: -f1)
+  second=$(grep -nF "$cap_child" "$leg/remove.stderr" | head -n 1 | cut -d: -f1)
   [ "$first" -lt "$second" ] || fail_leg "the pinned-binary lines are out of order"
   downstream_stop
   echo "leg pin: ok"
@@ -418,12 +545,13 @@ leg_pin() {
 
 leg_nopin() {
   new_leg no-pin
-  run remove "$binary" worktree remove
-  has remove stderr 'Running the pinned teardown binary' && fail_leg "a pinned-binary line appeared with no pin"
-  has remove stderr 'Running as the pinned teardown binary' && fail_leg "a pinned-binary line appeared with no pin"
+  # shellcheck disable=SC2086 # the table's command is words
+  run remove "$binary" $cap_cmd
+  has remove stderr "$cap_parent" && fail_leg "a pinned-binary line appeared with no pin"
+  has remove stderr "$cap_child" && fail_leg "a pinned-binary line appeared with no pin"
   if [ "$dev_build" = 1 ]; then
     expect_rc 1
-    has remove stderr 'Refusing to remove this worktree: this is a development build' ||
+    has remove stderr "$cap_devrefuse" ||
       fail_leg "a development build with no pin was not refused for being one"
     run status "$binary" teardown status --json
     expect_rc 1
@@ -443,11 +571,12 @@ leg_corrupt() {
   stored=$TREERIG_CONTROL_HOME/teardown/$digest
   chmod u+w "$stored"
   printf 'overwritten by release-smoke\n' >"$stored"
-  run remove "$binary" worktree remove
+  # shellcheck disable=SC2086 # the table's command is words
+  run remove "$binary" $cap_cmd
   expect_rc 1
   grep -Eq "has sha256 [0-9a-f]{64}, not the pinned $digest" "$leg/remove.stderr" ||
     fail_leg "the gate did not refuse with 'has sha256 …, not the pinned $digest'"
-  has remove stderr 'Running as the pinned teardown binary' && fail_leg "the overwritten binary ran"
+  has remove stderr "$cap_child" && fail_leg "the overwritten binary ran"
   [ -f "$leg/checkout/treerig.toml" ] || fail_leg "the checkout is gone"
   echo "leg corrupt: ok"
 }
@@ -492,6 +621,8 @@ cmd_legs() {
 
   root=$(mktemp -d "${TMPDIR:-/tmp}/release-smoke.XXXXXX")
   printf 'scratch directory: %s\nbinary: %s (version %s, sha256 %s)\n' "$root" "$binary" "$version" "$digest"
+  detect_caps "$root/probe"
+  echo "capabilities: $cap_row (remove runs as '$cap_cmd')"
   if [ "$dev_build" = 1 ]; then echo "mode: development build (the no-pin leg expects the gate's refusal)"; fi
 
   # A subshell each: the legs set TREERIG_HOME and the like for themselves and
@@ -566,6 +697,87 @@ cmd_latest() {
   )
 }
 
+# ------------------------------------------------------------- selftest
+
+# selftest_expect <what> <want> <got>
+selftest_expect() {
+  if [ "$2" = "$3" ]; then echo "  ok: $1"; else
+    printf '  FAILED: %s: want [%s], got [%s]\n' "$1" "$2" "$3" >&2
+    selftest_failed=1
+  fi
+}
+
+cmd_selftest() {
+  selftest_failed=0
+  work=$(mktemp -d "${TMPDIR:-/tmp}/release-smoke-selftest.XXXXXX")
+  echo "capability switch:"
+  # A fake treerig whose `help remove` succeeds, one where only `help worktree
+  # remove` does, and one that answers neither; and a throwaway table, since the
+  # shipped one has no `remove` row.
+  printf '#!/bin/sh\n[ "$*" = "help remove" ]\n' >"$work/has-remove"
+  printf '#!/bin/sh\n[ "$*" = "help worktree remove" ]\n' >"$work/worktree-only"
+  printf '#!/bin/sh\necho nothing here >&2\nexit 1\n' >"$work/neither"
+  chmod 755 "$work/has-remove" "$work/worktree-only" "$work/neither"
+  printf 'remove|rm-cmd|s|e|p|t|c|d|g\nworktree-remove|wt-cmd|s2|e2|p2|t2|c2|d2|g2\n' >"$work/table"
+  cap_table_file=$work/table
+  binary=$work/has-remove
+  detect_caps "$work/probe"
+  selftest_expect "help remove: row" remove "$cap_row"
+  selftest_expect "help remove: command" rm-cmd "$cap_cmd"
+  selftest_expect "help remove: last field" g "$cap_gate"
+  binary=$work/worktree-only
+  detect_caps "$work/probe"
+  selftest_expect "worktree only: row" worktree-remove "$cap_row"
+  selftest_expect "worktree only: command" wt-cmd "$cap_cmd"
+  selftest_expect "worktree only: last field" g2 "$cap_gate"
+  binary=$work/neither
+  if (GITHUB_ACTIONS='' detect_caps "$work/probe") >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+  selftest_expect "neither probe: fails" 1 "$rc"
+  selftest_expect "neither probe: says why" 1 "$(grep -c "neither 'help remove' nor 'help worktree remove'.*nothing here" "$work/out" || true)"
+  # The shipped table, by its shape, not its words, so that a rename is one line
+  # of the table and nothing here: the snapshot legs check the words against a
+  # real binary. Today's binary gets a worktree-remove row with every field
+  # filled; a binary with `remove` gets the remove row, or stops while the table
+  # has none.
+  cap_table_file=''
+  binary=$work/worktree-only
+  detect_caps "$work/probe"
+  selftest_expect "shipped table: worktree-remove row" worktree-remove "$cap_row"
+  empty=0
+  for field in "$cap_cmd" "$cap_status" "$cap_stop" "$cap_parent" "$cap_tail" "$cap_child" "$cap_devrefuse" "$cap_gate"; do
+    [ -n "$field" ] || empty=$((empty + 1))
+  done
+  selftest_expect "shipped table: worktree-remove row has every field" 0 "$empty"
+  binary=$work/has-remove
+  if cap_table | grep -q '^remove|'; then
+    detect_caps "$work/probe"
+    selftest_expect "shipped table: remove row" remove "$cap_row"
+  else
+    if (GITHUB_ACTIONS='' detect_caps "$work/probe") >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+    selftest_expect "remove with no row: fails" 1 "$rc"
+    selftest_expect "remove with no row: names the table" 1 "$(grep -c "capability table" "$work/out" || true)"
+  fi
+
+  echo "checksums:"
+  printf 'an archive\n' >"$work/archive"
+  good=$(sha256_of "$work/archive")
+  # die annotates in Actions; a failure expected here must not.
+  if (GITHUB_ACTIONS='' verify_archive "$work/archive" "$good") >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  selftest_expect "matching checksum passes" 0 "$rc"
+  wrong=$(printf '%s' "$good" | tr '0-9a-f' '1-9a-f0')
+  if (GITHUB_ACTIONS='' verify_archive "$work/archive" "$wrong") >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+  selftest_expect "wrong checksum fails" 1 "$rc"
+  selftest_expect "wrong checksum says so" 1 "$(grep -c 'not the committed' "$work/out" || true)"
+  if (GITHUB_ACTIONS='' verify_archive "$work/archive" "not-a-sha") >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  selftest_expect "malformed checksum fails" 1 "$rc"
+  for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+    if is_sha256 "$(old_sha256 "$target")"; then rc=0; else rc=1; fi
+    selftest_expect "v$old_version $target has a committed sha256" 0 "$rc"
+  done
+  [ "$selftest_failed" = 0 ] || die "selftest failed"
+  echo "release-smoke: selftest passed"
+}
+
 # EXIT cleans up; the signals only exit (the EXIT trap then runs), so a Ctrl-C
 # or a runner cancel ends the script instead of carrying on after the cleanup.
 trap cleanup EXIT
@@ -580,6 +792,8 @@ case $sub in
   fetch) cmd_fetch "$@" ;;
   legs) cmd_legs "$@" ;;
   latest) cmd_latest "$@" ;;
+  fetch-old) cmd_fetch_old "$@" ;;
+  selftest) cmd_selftest "$@" ;;
   help | -h | --help) print_usage ;;
   *) usage_error "unknown command '$sub'" ;;
 esac
