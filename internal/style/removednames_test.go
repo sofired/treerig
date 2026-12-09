@@ -43,23 +43,23 @@ var removedNames = []removedName{
 // removal split across pull requests lists the places it has not swept yet,
 // naming the pull request that will.
 var removedNameAllowed = []allowedPath{
-	{"docs/design/", "design notes record what was decided"},
-	{"docs/upgrading-to-1.0.md", "the upgrade page says what to run instead"},
-	{"docs/json-output.md", "describes the stubs, until #219 removes them"},
-	{"docs/output-and-exit-codes.md", "describes the stubs, until #219 removes them"},
-	{"docs/overview.md", "describes the index stub, until #219 removes it"},
-	{"internal/cli/json_wiring_test.go", "tests the stubs, until #219"},
-	{"internal/cli/testdata/golden/urls-stub", "the urls stub's goldens, until #219"},
-	{"internal/cli/testdata/golden/index-stub", "the index stub's goldens, until #219"},
-	{"internal/cli/testdata/golden/help-cmd-index/", "the index stub's help golden, until #219"},
-	{"internal/cli/testdata/golden/worktree-list-stub", "the worktree list stub's goldens, until #219"},
-	{"internal/cli/testdata/golden/help-cmd-worktree-list/", "the worktree list stub's help golden, until #219"},
-	{"internal/cli/testdata/output/urls/", "the urls stub's output, until #219"},
-	{"internal/cli/testdata/output/urls --json/", "the urls stub's output, until #219"},
-	{"internal/cli/testdata/output/index, a stub/", "the index stub's output, until #219"},
-	{"internal/cli/testdata/output/index --json, a stub/", "the index stub's output, until #219"},
-	{"internal/cli/testdata/output/worktree list, a stub/", "the worktree list stub's output, until #219"},
-	{"internal/cli/testdata/output/worktree list --json, a stub/", "the worktree list stub's output, until #219"},
+	{prefix: "docs/design/", why: "design notes record what was decided"},
+	{prefix: "docs/upgrading-to-1.0.md", why: "the upgrade page says what to run instead"},
+	{prefix: "docs/json-output.md", why: "describes the stubs, until #219 removes them"},
+	{prefix: "docs/output-and-exit-codes.md", why: "describes the stubs, until #219 removes them"},
+	{prefix: "docs/overview.md", why: "describes the index stub, until #219 removes it"},
+	{prefix: "internal/cli/json_wiring_test.go", why: "tests the stubs, until #219"},
+	{prefix: "internal/cli/testdata/golden/urls-stub", why: "the urls stub's goldens, until #219"},
+	{prefix: "internal/cli/testdata/golden/index-stub", why: "the index stub's goldens, until #219"},
+	{prefix: "internal/cli/testdata/golden/help-cmd-index/", why: "the index stub's help golden, until #219"},
+	{prefix: "internal/cli/testdata/golden/worktree-list-stub", why: "the worktree list stub's goldens, until #219"},
+	{prefix: "internal/cli/testdata/golden/help-cmd-worktree-list/", why: "the worktree list stub's help golden, until #219"},
+	{prefix: "internal/cli/testdata/output/urls/", why: "the urls stub's output, until #219"},
+	{prefix: "internal/cli/testdata/output/urls --json/", why: "the urls stub's output, until #219"},
+	{prefix: "internal/cli/testdata/output/index, a stub/", why: "the index stub's output, until #219"},
+	{prefix: "internal/cli/testdata/output/index --json, a stub/", why: "the index stub's output, until #219"},
+	{prefix: "internal/cli/testdata/output/worktree list, a stub/", why: "the worktree list stub's output, until #219"},
+	{prefix: "internal/cli/testdata/output/worktree list --json, a stub/", why: "the worktree list stub's output, until #219"},
 }
 
 // allowedPath is a file, or with a trailing slash every file under a
@@ -67,9 +67,14 @@ var removedNameAllowed = []allowedPath{
 // path that is not a directory also matches as a prefix of a file name, so
 // one entry covers a family of golden directories ("urls-stub",
 // "urls-stub-json").
+//
+// exact, when set, makes the entry match its own path only, for a list that
+// names single files and must not cover a file named after one
+// ("env.go.orig").
 type allowedPath struct {
 	prefix string
 	why    string
+	exact  bool
 }
 
 // nameRule is one thing a nameCheck forbids: the pattern that finds it, in
@@ -142,7 +147,7 @@ func (c nameCheck) problems(files map[string]string) []string {
 	for path, text := range files {
 		var allowedBy []int
 		for i, a := range c.allowed {
-			if strings.HasPrefix(path, a.prefix) {
+			if path == a.prefix || !a.exact && strings.HasPrefix(path, a.prefix) {
 				allowedBy = append(allowedBy, i)
 			}
 		}
@@ -277,7 +282,7 @@ func TestNameCheckDetector(t *testing.T) {
 	const program, alias = "tree" + "rig", "t" + "rig"
 	check := removedNamesCheck(
 		[]removedName{{typed: "worktree list", instead: "list"}, {typed: "urls", instead: "status"}},
-		[]allowedPath{{"docs/design/", "design"}, {"golden/urls-stub", "stub"}, {"unused.md", "nothing here"}},
+		[]allowedPath{{prefix: "docs/design/", why: "design"}, {prefix: "golden/urls-stub", why: "stub"}, {prefix: "unused.md", why: "nothing here"}},
 	)
 	// A rule that skips one hit, as the retired-word check skips Git's own words.
 	check.rules[1].skip = func(_, text string, loc []int) bool {

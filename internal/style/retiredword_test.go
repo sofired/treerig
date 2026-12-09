@@ -20,7 +20,7 @@ const retiredWord = "check" + "out"
 // that first quotes one there adds its entry, since an entry that matches
 // nothing fails the check.
 var retiredWordAllowed = []allowedPath{
-	{"docs/design/", "design notes record what was decided"},
+	{prefix: "docs/design/", why: "design notes record what was decided"},
 }
 
 // retiredWordUnswept are the files #218's steps 2 to 4 have not swept yet,
@@ -211,7 +211,7 @@ func retiredWordCheck(allowed []allowedPath, unswept map[string][]string) nameCh
 	}
 	for step, paths := range unswept {
 		for _, p := range paths {
-			check.allowed = append(check.allowed, allowedPath{p, step + " sweeps it"})
+			check.allowed = append(check.allowed, allowedPath{prefix: p, why: step + " sweeps it", exact: true})
 		}
 	}
 	gitOwn := regexp.MustCompile(`(?i)(?:\bgit(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+|\bgit-|\bactions/|\bsparse[\s-]+)$`)
@@ -252,12 +252,13 @@ func TestRetiredWord(t *testing.T) {
 // TestRetiredWordDetector proves the check finds the word in any case,
 // inside an identifier, at either end of a file and in a path; skips Git's
 // own words in content and in paths, and the word quoted or in italics in
-// the rule's own files only; leaves allowed and unswept files alone; and
+// the rule's own files only; leaves allowed and unswept files alone, but
+// not a file named after an unswept one; and
 // reports a stale entry.
 func TestRetiredWordDetector(t *testing.T) {
 	w, title := retiredWord, "Check"+"out"
 	check := retiredWordCheck(
-		[]allowedPath{{"docs/design/", "design"}},
+		[]allowedPath{{prefix: "docs/design/", why: "design"}},
 		map[string][]string{"#218 step 2": {"internal/a.go", "internal/gone.go"}},
 	)
 	files := map[string]string{
@@ -272,6 +273,7 @@ func TestRetiredWordDetector(t *testing.T) {
 		"docs/git-sparse-" + w + ".md": "",
 		"docs/design/cli.md":           "The " + w + " goes.\n",
 		"internal/a.go":                "// a " + w + "\n",
+		"internal/a.go.orig":           "// a " + w + "\n",
 		"internal/gone.go":             "// swept\n",
 	}
 	keep := `; write "worktree, directory or environment" instead, or, if this place must keep it, add it to ` +
@@ -279,6 +281,7 @@ func TestRetiredWordDetector(t *testing.T) {
 	want := []string{
 		"README.md:1: \"" + w + "\"" + keep,
 		"docs/quoted.md:1: \"" + w + "\"" + keep,
+		"internal/a.go.orig:1: \"" + w + "\"" + keep,
 		"internal/ends.go:1: \"" + w + "\"" + keep,
 		"internal/x.go:1: \"" + w + "\"" + keep,
 		"internal/x.go:2: \"" + w + "\"" + keep,
