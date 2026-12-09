@@ -196,9 +196,9 @@ func Load(file string) (*Loaded, error) {
 	return &Loaded{Config: cfg, File: resolved, Root: filepath.Dir(resolved)}, nil
 }
 
-// exampleFileURL is where the starter file and the missing-config error point
-// for the annotated example: a released binary carries no source tree of its
-// own, so they name something a binary-only install still has access to.
+// exampleFileURL is where the starter file points for the annotated example:
+// a released binary carries no source tree of its own, so it names something a
+// binary-only install still has access to.
 const exampleFileURL = "https://github.com/" + brand.Repository + "/blob/main/" + brand.ExampleFile
 
 // LoadNearest loads the treerig.toml of the repository startDir is in
