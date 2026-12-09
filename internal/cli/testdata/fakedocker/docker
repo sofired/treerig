@@ -1,0 +1,106 @@
+#!/bin/sh
+# The shell fake Docker of the state corpus (internal/cli/testdata/v0.1.0 and
+# TestV010StateCorpus): a daemon that holds one worktree's `api` container and
+# a healthy router, answering from files in $FAKE_STATE and from the
+# environment it is run in (TREERIG_HOME, FAKE_ROUTER_PORT). It is the fake
+# docker of output_integration_test.go and up_integration_test.go in one
+# script, so the v0.1.0 build and the new one both talk to the same daemon.
+#
+# The worktree's identity is read from its markers ($FAKE_WORKTREE/.git/treerig),
+# as the labels of the container it holds. The Compose project name is the one
+# in $FAKE_STATE/project, or else the first one a call names. Other files in
+# $FAKE_STATE: argv (every call), c1 (the container, until removed), fail-down
+# and fail-rm (a call that fails), hang-up (`compose up` parks until killed).
+# FAKE_LABEL_FORMAT is the value of the dev.treerig.format label on what the
+# daemon holds (default 1).
+#
+# The argv log is appended to without a lock: the callers run one command at a
+# time, so two calls never race for it.
+state=${FAKE_STATE:?FAKE_STATE is not set}
+echo "$*" >> "$state/argv"
+LABEL=${FAKE_LABEL_FORMAT:-1}
+markers=${FAKE_WORKTREE:?FAKE_WORKTREE is not set}/.git/treerig
+REPO=$(tail -n 1 "$markers/repository-id" 2>/dev/null)
+WT=$(tail -n 1 "$markers/worktree-id" 2>/dev/null)
+if [ ! -s "$state/project" ]; then
+  sed -n 's/.*--project-name \(treerig-[0-9a-f]\{24\}\) .*/\1/p' <<EOT | head -n 1 > "$state/project"
+$*
+EOT
+fi
+PROJECT=$(cat "$state/project")
+SHARED=$(sed -n 's/.*--project-name \(treerig-shared-[0-9a-f]\{24\}\) .*/\1/p' <<EOT | head -n 1
+$*
+EOT
+)
+[ -n "$SHARED" ] && echo "$SHARED" > "$state/shared-project"
+SHARED=$(cat "$state/shared-project" 2>/dev/null)
+port=${FAKE_ROUTER_PORT:-80}
+router_labels() {
+  printf '"com.docker.compose.project":"treerig-router","com.docker.compose.service":"%s","dev.treerig.component":"%s","dev.treerig.router-protocol":"%s","dev.treerig.router-home":"%s"' \
+    "$1" "$1" "${FAKE_ROUTER_PROTOCOL:-6}" "$TREERIG_HOME"
+}
+case " $* " in
+  *" --project-name treerig-router "*" up "*) exit 0 ;;
+  *" --project-name treerig-router ps "*)
+    for last; do :; done
+    case "$last" in router) echo router-1 ;; index) echo index-1 ;; esac; exit 0 ;;
+  *" inspect router-1 "*)
+    printf '[{"State":{"Status":"running","Health":{"Status":"healthy"}},"HostConfig":{"NetworkMode":"host"},"Config":{"Cmd":["--entrypoints.web.address=127.0.0.1:%s"],"Labels":{%s,"dev.treerig.router-mode":"host","dev.treerig.router-port":"%s"}}}]\n' "$port" "$(router_labels router)" "$port"; exit 0 ;;
+  *" inspect index-1 "*)
+    printf '[{"State":{"Status":"running","Health":{"Status":"healthy"}},"Config":{"Labels":{%s}}}]\n' "$(router_labels index)"; exit 0 ;;
+  *" --project-name treerig-shared-"*" config "*) echo '{"name":"x","services":{"mailpit":{"image":"axllent/mailpit:v1.31.3"}}}'; exit 0 ;;
+  *" compose "*" config "*) echo '{"name":"x","services":{"api":{"image":"busybox"},"mail":{"image":"busybox"}}}'; exit 0 ;;
+  *" --project-name treerig-shared-"*" up "*) touch "$state/s1"; exit 0 ;;
+  *" compose "*" up "*)
+    while [ -e "$state/hang-up" ]; do sleep 1; done
+    touch "$state/c1"; exit 0 ;;
+  *" compose "*" ps "*) [ -e "$state/c1" ] && echo '{"Service":"api","State":"running","Health":""}'; exit 0 ;;
+  *" compose "*" down "*)
+    [ -e "$state/fail-down" ] && { echo "Error response from daemon: fake daemon, down refused" >&2; exit 1; }
+    rm -f "$state/c1"; exit 0 ;;
+esac
+case "$*" in
+  "version --format {{.Server.Version}}") echo 27.0.0; exit 0 ;;
+  "compose version --short") echo 2.30.0; exit 0 ;;
+  "container inspect s1")
+    printf '[{"Id":"s1","Name":"/mailpit-1","State":{"Status":"running"},"Config":{"Labels":{"dev.treerig.managed":"true","dev.treerig.shared":"true","dev.treerig.format":"%s","dev.treerig.repository-uuid":"%s","com.docker.compose.project":"%s","com.docker.compose.service":"mailpit"}},"Mounts":[],"NetworkSettings":{"Networks":{},"Ports":{}}}]\n' "$LABEL" "$REPO" "$SHARED"; exit 0 ;;
+  "container inspect c1")
+    printf '[{"Id":"c1","Name":"/api-1","State":{"Status":"running"},"Config":{"Labels":{"dev.treerig.managed":"true","dev.treerig.format":"%s","dev.treerig.repository-uuid":"%s","dev.treerig.worktree-uuid":"%s","com.docker.compose.project":"%s","com.docker.compose.service":"api"}},"Mounts":[],"NetworkSettings":{"Networks":{},"Ports":{}}}]\n' "$LABEL" "$REPO" "$WT" "$PROJECT"; exit 0 ;;
+esac
+case "$1" in
+  info) echo '{"OSType":"linux","OperatingSystem":"Ubuntu 24.04 LTS","Name":"fake","SecurityOptions":["name=seccomp"]}'; exit 0 ;;
+  context) echo "unix:///var/run/docker.sock"; exit 0 ;;
+esac
+case " $* " in
+  *" --filter "*)
+    case "$1" in
+      ps)
+        case " $* " in
+          # No shared service runs, and none is in use.
+          *"label=dev.treerig.shared=true"*'{{.ID}}'*) [ -e "$state/s1" ] && printf 's1\t%s\n' "$LABEL" ;;
+          *"label=dev.treerig.shared=true"*) [ -e "$state/s1" ] && echo s1 ;;
+          *"label=dev.treerig.shared-use."*) ;;
+          # One line per container: the old build's has six columns, the new
+          # one's adds the ID.
+          *'{{.State}}'*'{{.ID}}'*) [ -e "$state/c1" ] && printf 'running\tUp 5 minutes\t%s\t%s\tapi\t\tc1\n' "$REPO" "$WT" ;;
+          *'{{.State}}'*) [ -e "$state/c1" ] && printf 'running\tUp 5 minutes\t%s\t%s\tapi\t\n' "$REPO" "$WT" ;;
+          *'{{.ID}}'*'dev.treerig.format'*) [ -e "$state/c1" ] && printf 'c1\t%s\n' "$LABEL" ;;
+          *) [ -e "$state/c1" ] && echo c1 ;;
+        esac ;;
+    esac
+    exit 0 ;;
+  *" --format "*)
+    # The last argument is the container's ID: indirect expansion of $<argc>,
+    # since a POSIX sh has no ${@: -1}.
+    id=$(eval echo "\${$#}")
+    case "$id" in
+      c1) printf 'true\t%s\t%s\t%s\tapi\t%s\n' "$PROJECT" "$REPO" "$WT" "$LABEL" ;;
+      s1) printf 'true\ttreerig-shared\t%s\t\tmailpit\t%s\n' "$REPO" "$LABEL" ;;
+      *) echo "Error: No such object: $id" >&2; exit 1 ;;
+    esac
+    exit 0 ;;
+  *" rm "*)
+    [ -e "$state/fail-rm" ] && { echo "Error response from daemon: fake daemon, rm refused" >&2; exit 1; }
+    id=$(eval echo "\${$#}"); rm -f "$state/$id"; exit 0 ;;
+esac
+exit 0

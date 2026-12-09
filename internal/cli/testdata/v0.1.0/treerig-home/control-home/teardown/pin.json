@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "release": "0.1.0",
+  "source": "file:FIXTURE/pinned-teardown",
+  "signer": "",
+  "checksums_sha256": "",
+  "pinned_at": "2026-01-01T00:00:00Z",
+  "platforms": {
+    "linux_amd64": {
+      "archive_sha256": "",
+      "binary_sha256": "51224867e5fb13d0c6052397c9f4959c7c87bb8bc7d750c91429728a18b507d9"
+    }
+  }
+}
