@@ -61,7 +61,7 @@ These were raised before and rejected for good reasons.
   daemons and versions and has rejected confident but wrong claims. Include such a finding only when the repository
   shows the behaviour, such as an integration test, a comment that cites a version, or a design note. A claim with
   security impact (symlinks, permissions, escaping a directory) may still be raised as a lower-confidence question.
-- **The CLI's message conventions.** Commands in messages are quoted with single quotes (`Run 'treerig urls'`), as
+- **The CLI's message conventions.** Commands in messages are quoted with single quotes (`Run 'treerig status'`), as
   `docs/design/cli-1.0.md` ("Streams") sets.
 - **Hand-maintained goldens** (`internal/cli/testdata/golden`, `internal/cli/testdata/output`). A changed fixture is
   intended output. Review whether the output is right, not that the fixture changed; where the output is
