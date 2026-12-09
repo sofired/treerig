@@ -83,8 +83,15 @@ description. The notes are written as the work lands, not at the end.
   `docs/upgrading-from-a-pre-rename-build.md`); in what still talks to a 0.1.x
   release, which knows only the old names (the teardown gate's fallback for a
   0.1.x pin, release-smoke's legs for older tags); and, until #219 removes them,
-  the stubs with their own tests. The design's order of work has the check that
-  holds this.
+  the stubs, their own tests and the docs that describe them.
+  `TestRemovedNames` in `internal/style/removednames_test.go` checks this for a
+  command typed after `treerig` or `trig`, or after the `%s` that stands for the
+  program's name in a Go format string. A pull request
+  that removes a command adds it to `removedNames`, rewrites each place that
+  tells a reader to run it, and lists each place that must keep it in
+  `removedNameAllowed`, with its reason; a removal split across pull requests
+  lists there the places it has not swept yet, with the pull request that
+  will. An entry that names nothing fails the test.
 
 ## What we care about
 
