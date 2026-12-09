@@ -47,7 +47,7 @@ unchanged, that is today's gate.
 | 9 | `--yes` is allowed on `teardown pin`. |
 | 10 | The gate fails closed for development builds and for anyone who pinned, not for everyone. A usable pin wins for every build; with no pin, a release build (`semver.IsPublishedRelease`) removes with itself, relocated through `bin/` as before the gate, and a development build refuses unless `--dev-teardown`. This reverses the first design ("fail closed for everyone", which made every user pin, in practice by installing cosign 3 or typing a `--file`/`--sha256` command, before their first removal). The reason is usability with the risk where it is: a release is already the code the user chose to trust (they installed it, from a signed release or a package they chose), and branch code runs in development builds, so the gate that stops it needs to stand there. The accepted limit: a version stamped by any means other than a release tag reads as a release and, with no pin, removes with itself: stamped by hand (`-X …/brand.Version=1.2.3`), by `-ldflags` or `GOFLAGS` from an environment a branch controls (direnv, mise, a devcontainer), or by a build wrapper. This is consistent with decision 5, since a hostile process of the same user could equally replace the binary; the consequence is that the build is trusted as a release, and the mitigation is to pin, because a usable pin overrides it for every build. Nothing in this repository stamps a release-looking version on a non-release build (GoReleaser takes the tag's, a snapshot stamps `0.0.0-dev+<sha>`, Homebrew stamps the tag's, a plain build keeps `0.0.0-dev`), and the rule additionally rejects `+build` metadata, `0.0.0` in any form and `git describe`'s `-N-g<hash>` tail (with or without `-dirty`/`-broken`, or a bare one). |
 | 11 | (Target, #210.) The pinned binary does the whole removal (it resolves, asks, tears down and removes the directory) through a stable hidden `teardown run`, whose arguments the gate builds from the parsed options, never from what the user typed. The contract is numbered and frozen once `remove` is final (#210; "The `teardown run` contract (#210)"). This is owner decision 1 of the 1.0 command line. |
-| 12 | (Target, #210.) The gate asks the pin its contract number before the exec, and only a clean, non-matching exit 1 is a 0.1.x release, which gets `worktree remove <uuid>` from the target's main worktree. A pin whose answer starts `treerig-teardown-run ` and is not the exact contract-1 line is refused as newer than this treerig, never run through the 0.1.x path; any other answer (another exit code, a signal, a crash, a timeout, a failure to start) is refused. "The probe" has the table. |
+| 12 | (Target, #210.) The gate asks the pin its contract number before the exec, and only a clean, non-matching exit 1 is a 0.1.x release, which gets `worktree remove <uuid>` from the target's main worktree. A pin that answers a contract number above 1 is refused as newer than this treerig; any other answer that is not the clean contract-1 line (that line with an error exit, another exit code, a signal, a crash, a timeout, a failure to start) is refused as not recognised. Neither is ever run through the 0.1.x path. "The probe" has the table. |
 
 **The pin command**, in every message below, is `treerig teardown pin --latest`:
 the newest release that is not a pre-release. A development or source build gets
@@ -1025,9 +1025,9 @@ The outcome is decided by the child's stdout and how it ended, and nothing else:
 | What the probe gave | The gate |
 | --- | --- |
 | Stdout exactly `treerig-teardown-run 1` and a newline, exit 0 | Contract 1: the stable form. |
-| Stdout starting `treerig-teardown-run ` and anything else (N above 1, extra lines, an N that is not a positive integer), from a probe that exited by itself, whatever the exit code | Refuses: the pin is newer than this treerig (below). Never the 0.1.x path. |
+| Stdout whose first line is `treerig-teardown-run <N>` with N an integer above 1, from a probe that exited by itself, whatever the exit code or the lines after it | Refuses: the pin is newer than this treerig (below). Never the 0.1.x path. |
 | A clean exit 1 (not a signal, not a timeout) and stdout without that prefix | The pin has no stable form: the 0.1.x path (below). |
-| Anything else: another exit code, death by a signal, a crash, a timeout, output past the cap, a failure to start | Refuses, removing nothing. |
+| Anything else: the contract-1 line with another exit code or more lines, the prefix with an N that is not an integer above 1, another exit code, death by a signal, a crash, a timeout, output past the cap, a failure to start | Refuses as not recognised (or with the timeout or could-not-run text), removing nothing. Never the 0.1.x path. |
 
 The rows do not overlap: a probe that timed out, died by a signal or passed the
 output cap takes the fourth row whatever it printed, so each outcome has one
@@ -1054,8 +1054,14 @@ Refusing to remove <target>: the pinned teardown binary <path> did not answer `t
 Refusing to remove <target>: the pinned teardown binary <path> gave an answer to `teardown run --contract` that treerig does not recognise (<how it ended>). Pin it again with <re-pin command>. Nothing was removed.
 ```
 
-`<N>` reads "unreadable" when the line after the prefix is not an integer. The
-message does not suggest `--latest`, which cannot select an older release.
+`<N>` is always an integer above 1: a prefix with anything else is the
+not-recognised message. The newer-pin message names neither `<pin command>`
+(`--latest`, which cannot select an older release) nor `<re-pin command>`
+(which pins the same newer release again). It gives `teardown pin --release
+<version>`, the existing flag ("Flags" above), with `<version>` printed as is
+for the user to fill in, since this build cannot know which older release
+they want. The other two messages use `<re-pin command>`, as the gate's other
+refusals do.
 A probe that cannot be started reuses the exec's refusals: the `EACCES` or
 `ENOEXEC` row (remount with exec), the Linux `ENOENT` row (`/proc`), and the
 generic "could not run the pinned teardown binary" row for the rest, so there is
