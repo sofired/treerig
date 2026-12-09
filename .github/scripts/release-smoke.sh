@@ -734,23 +734,29 @@ cmd_selftest() {
   if (GITHUB_ACTIONS='' detect_caps "$work/probe") >"$work/out" 2>&1; then rc=0; else rc=$?; fi
   selftest_expect "neither probe: fails" 1 "$rc"
   selftest_expect "neither probe: says why" 1 "$(grep -c "neither 'help remove' nor 'help worktree remove'.*nothing here" "$work/out" || true)"
-  # With the shipped table, a binary with `remove` has no row: it must stop.
+  # The shipped table, by its shape, not its words, so that a rename is one line
+  # of the table and nothing here: the snapshot legs check the words against a
+  # real binary. Today's binary gets a worktree-remove row with every field
+  # filled; a binary with `remove` gets the remove row, or stops while the table
+  # has none.
   cap_table_file=''
-  binary=$work/has-remove
-  if (GITHUB_ACTIONS='' detect_caps "$work/probe") >"$work/out" 2>&1; then rc=0; else rc=$?; fi
-  selftest_expect "remove with no row: fails" 1 "$rc"
-  selftest_expect "remove with no row: names the table" 1 "$(grep -c "capability table" "$work/out" || true)"
-  # Today's binary must get the original expectations exactly.
   binary=$work/worktree-only
   detect_caps "$work/probe"
-  selftest_expect "worktree row: command" "worktree remove" "$cap_cmd"
-  selftest_expect "worktree row: status line" "worktree remove: will run this binary" "$cap_status"
-  selftest_expect "worktree row: end line" "not registered; nothing to remove" "$cap_stop"
-  selftest_expect "worktree row: parent line" "Running the pinned teardown binary " "$cap_parent"
-  selftest_expect "worktree row: parent end" " to remove this worktree." "$cap_tail"
-  selftest_expect "worktree row: child line" "Running as the pinned teardown binary" "$cap_child"
-  selftest_expect "worktree row: dev refusal" "Refusing to remove this worktree: this is a development build" "$cap_devrefuse"
-  selftest_expect "worktree row: gate" "Refusing" "$cap_gate"
+  selftest_expect "shipped table: worktree-remove row" worktree-remove "$cap_row"
+  empty=0
+  for field in "$cap_cmd" "$cap_status" "$cap_stop" "$cap_parent" "$cap_tail" "$cap_child" "$cap_devrefuse" "$cap_gate"; do
+    [ -n "$field" ] || empty=$((empty + 1))
+  done
+  selftest_expect "shipped table: worktree-remove row has every field" 0 "$empty"
+  binary=$work/has-remove
+  if cap_table | grep -q '^remove|'; then
+    detect_caps "$work/probe"
+    selftest_expect "shipped table: remove row" remove "$cap_row"
+  else
+    if (GITHUB_ACTIONS='' detect_caps "$work/probe") >"$work/out" 2>&1; then rc=0; else rc=$?; fi
+    selftest_expect "remove with no row: fails" 1 "$rc"
+    selftest_expect "remove with no row: names the table" 1 "$(grep -c "capability table" "$work/out" || true)"
+  fi
 
   echo "checksums:"
   printf 'an archive\n' >"$work/archive"

@@ -434,7 +434,8 @@ table has no `remove` row yet, so a binary with the command stops the script
 until #211 adds one. The commands and lines for each case are
 one table, `cap_table`, near the top of `release-smoke.sh`. A PR that moves or
 rewords a command changes its row there, and its own snapshot job passes.
-`release-smoke.sh selftest` table-tests that switch against fake binaries and
+`release-smoke.sh selftest` table-tests that switch against fake binaries (it
+checks the shipped table's shape, not its words, so the row is the only edit) and
 the checksum check against a corrupted file, with no network or Docker;
 go.yml's release snapshot job runs it before the legs, and you can run it
 locally. The script also commits the SHA-256 of each v0.1.0 archive (from that
