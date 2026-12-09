@@ -9,7 +9,7 @@ import (
 
 // trackedFiles lists the files git tracks under root, as slash-separated
 // paths relative to it. It uses git ls-files, not a directory walk, because a
-// checkout also holds untracked local notes that the repository tests must
+// working tree also holds untracked local notes that the repository tests must
 // not read. It fails the test when git is missing, fails (with git's own
 // message) or lists so few files that it cannot be seeing the repository.
 func trackedFiles(t *testing.T, root string) []string {
