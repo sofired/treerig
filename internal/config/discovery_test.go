@@ -1,8 +1,10 @@
 package config_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/sofired/treerig/internal/clierr"
@@ -29,17 +31,6 @@ func TestConfigDiscovery(t *testing.T) {
 		markGit(t, root, gitFile)
 		return root
 	}
-	write := func(t *testing.T, dir string) string {
-		t.Helper()
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		file := filepath.Join(dir, "treerig.toml")
-		if err := os.WriteFile(file, []byte(discoveryTOML), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return file
-	}
 	wantFound := func(t *testing.T, start, want string) {
 		t.Helper()
 		found, ok, err := config.FindConfigFile(start)
@@ -61,7 +52,7 @@ func TestConfigDiscovery(t *testing.T) {
 		if err := os.MkdirAll(nested, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		file := write(t, root)
+		file := writeConfigIn(t, root)
 
 		wantFound(t, nested, file)
 
@@ -79,26 +70,26 @@ func TestConfigDiscovery(t *testing.T) {
 
 	t.Run("finds the file in a monorepo's root from two levels down, and prefers a nearer one", func(t *testing.T) {
 		root := repo(t, false)
-		file := write(t, root)
+		file := writeConfigIn(t, root)
 		deep := filepath.Join(root, "packages", "web")
 		if err := os.MkdirAll(deep, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		wantFound(t, deep, file)
-		nearer := write(t, filepath.Join(root, "packages"))
+		nearer := writeConfigIn(t, filepath.Join(root, "packages"))
 		wantFound(t, deep, nearer)
 	})
 
 	t.Run("checks the directory that has the .git entry before stopping there", func(t *testing.T) {
 		for _, gitFile := range []bool{false, true} {
 			root := repo(t, gitFile)
-			wantFound(t, root, write(t, root))
+			wantFound(t, root, writeConfigIn(t, root))
 		}
 	})
 
 	t.Run("stops at a .git file, as a linked worktree and a submodule have, and not at the outer repository", func(t *testing.T) {
 		outer := repo(t, false)
-		write(t, outer)
+		writeConfigIn(t, outer)
 		for _, name := range []string{"worktree", "submodule"} {
 			inner := filepath.Join(outer, name)
 			if err := os.MkdirAll(filepath.Join(inner, "src"), 0o755); err != nil {
@@ -106,14 +97,14 @@ func TestConfigDiscovery(t *testing.T) {
 			}
 			markGit(t, inner, true)
 			wantNone(t, filepath.Join(inner, "src"))
-			own := write(t, inner)
+			own := writeConfigIn(t, inner)
 			wantFound(t, filepath.Join(inner, "src"), own)
 		}
 	})
 
 	t.Run("does not find a file in a parent of the repository", func(t *testing.T) {
 		parent := registrytest.TempDir(t)
-		write(t, parent)
+		writeConfigIn(t, parent)
 		root := filepath.Join(parent, "repo")
 		if err := os.MkdirAll(filepath.Join(root, "src"), 0o755); err != nil {
 			t.Fatal(err)
@@ -124,7 +115,7 @@ func TestConfigDiscovery(t *testing.T) {
 
 	t.Run("finds nothing outside any repository, even with a file in the directory itself", func(t *testing.T) {
 		dir := registrytest.TempDir(t)
-		write(t, dir)
+		writeConfigIn(t, dir)
 		wantNone(t, dir)
 	})
 
@@ -138,7 +129,7 @@ func TestConfigDiscovery(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bare, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		write(t, bare)
+		writeConfigIn(t, bare)
 		wantNone(t, bare)
 	})
 
@@ -152,7 +143,7 @@ func TestConfigDiscovery(t *testing.T) {
 
 	t.Run("resolves a symbolic link to the working directory first", func(t *testing.T) {
 		root := repo(t, false)
-		file := write(t, root)
+		file := writeConfigIn(t, root)
 		target := filepath.Join(root, "apps", "api")
 		if err := os.MkdirAll(target, 0o755); err != nil {
 			t.Fatal(err)
@@ -166,7 +157,7 @@ func TestConfigDiscovery(t *testing.T) {
 
 	t.Run("ignores GIT_DIR and GIT_CEILING_DIRECTORIES", func(t *testing.T) {
 		root := repo(t, false)
-		file := write(t, root)
+		file := writeConfigIn(t, root)
 		nested := filepath.Join(root, "a", "b")
 		if err := os.MkdirAll(nested, 0o755); err != nil {
 			t.Fatal(err)
@@ -177,7 +168,7 @@ func TestConfigDiscovery(t *testing.T) {
 		wantFound(t, nested, file)
 
 		outside := registrytest.TempDir(t)
-		write(t, outside)
+		writeConfigIn(t, outside)
 		t.Setenv("GIT_DIR", filepath.Join(root, ".git"))
 		wantNone(t, outside)
 	})
@@ -301,7 +292,7 @@ func TestConfigDiscoveryEdges(t *testing.T) {
 		}
 	})
 
-	t.Run("returns an error, not not-found, for a directory it cannot read", func(t *testing.T) {
+	t.Run("returns an error, not not-found, when the start directory cannot be resolved", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root reads every directory")
 		}
@@ -319,6 +310,20 @@ func TestConfigDiscoveryEdges(t *testing.T) {
 		found, ok, err := config.FindConfigFile(inner)
 		if err == nil {
 			t.Fatalf("FindConfigFile = (%q, %v, nil), want an error", found, ok)
+		}
+	})
+
+	t.Run("returns an error, not not-found, when a treerig.toml cannot be read", func(t *testing.T) {
+		// A link to itself fails os.Stat with ELOOP, which is neither not-found
+		// nor not-a-directory, so the walk's own error branch answers.
+		root := registrytest.TempDir(t)
+		markGit(t, root, false)
+		if err := os.Symlink("treerig.toml", filepath.Join(root, "treerig.toml")); err != nil {
+			t.Fatal(err)
+		}
+		found, ok, err := config.FindConfigFile(root)
+		if err == nil || !errors.Is(err, syscall.ELOOP) {
+			t.Fatalf("FindConfigFile = (%q, %v, %v), want an ELOOP error", found, ok, err)
 		}
 	})
 
