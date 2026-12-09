@@ -927,7 +927,7 @@ runs after it.
 ### The form
 
 ```
-treerig teardown run [<worktree>] [--yes] [--keep-directory] [--gone [--all]] [-v] [--config <path>]
+treerig teardown run [--yes] [--keep-directory] [--gone [--all]] [-v] [--config <path>] -- [<worktree>]
 treerig teardown run --contract
 ```
 
@@ -997,8 +997,14 @@ notice, the gate runs the stored binary with `teardown run --contract`:
 - **Through `Env.Runner`.** The probe is a child the gate waits for, not an
   `exec`, and `run.Runner` already gives what it needs: `Timeout`, `OutputLimit`
   (the child is stopped when a stream passes it), `KillAfter`, and `osrun`'s
-  session-leader children stopped by process group, so a probe that forked is
-  killed whole. The fakes in `internal/run/fakerun` are the seam: the gate's tests
+  session-leader children stopped by process group. Today `osrun` drains the
+  group (SIGTERM, then SIGKILL after `KillAfter`, until it is empty) only after a
+  timeout or for an interactive child; after an output overflow it sends one
+  SIGTERM, and a grandchild that ignores it outlives the probe. Step 2b makes the
+  probe drain its group whenever it is stopped, overflow included (a `Spec`
+  option, or overflow treated as the timeout is), so a probe that forked is gone
+  before the gate refuses or execs; a fake that forks a SIGTERM-ignoring child and
+  floods stdout tests it. The fakes in `internal/run/fakerun` are the seam: the gate's tests
   answer the probe, hang it, flood it or fail to start it without a process. The
   `Spec` is `Timeout` 30 s (a first run of a fresh binary on macOS can be slow,
   a Gatekeeper scan among the reasons), `OutputLimit` 4 KiB, `KillAfter` 2 s,
@@ -1090,9 +1096,11 @@ the removing form is gated: `--contract` removes nothing and answers without it.
 ### The child's argv
 
 The child's arguments are built from the parsed `RemoveOptions`, not filtered
-from `env.Args`: `argv[0]` as the caller had it, then `teardown run`, then the
-worktree text if there was one, then `--yes`, `--keep-directory`, `--gone`,
-`--all` and `-v` when set, then `--config <path>` when the user gave one. Nothing
+from `env.Args`: `argv[0]` as the caller had it, then `teardown run`, then `--yes`,
+`--keep-directory`, `--gone`, `--all` and `-v` when set, then `--config <path>`
+when the user gave one, then `--`, then the worktree text if there was one. The
+`--` is always there, so a worktree text that starts with a hyphen (`remove --yes
+-- -v`) stays the target and is never read as a flag. Nothing
 the user typed reaches the pin by being typed, so a flag this build does not model
 cannot leak through, and `pinnedChildArgs`, `removeValueFlags` and
 `PinnedChildValueFlags` with its test are deleted. The environment is still the
@@ -1162,8 +1170,8 @@ When the target is not registered the gate has no UUID, so it does none of the
 resolution: it passes the user's identifier as typed, with the working directory
 and any `--config` as they were, and the old binary reports its own "not
 registered" or "No treerig.toml found" and removes nothing. It refuses, giving
-`<pin command>`, when the main worktree or its `treerig.toml` cannot be found,
-and for `--gone`, since one exec cannot loop over several worktrees and the old
+`<pin command>`, when the main worktree cannot be found, when its `treerig.toml`
+cannot be found and no `--config` was given, and for `--gone`, since one exec cannot loop over several worktrees and the old
 binary has no such flag. `--keep-directory` and `--gone` stay unwired until #211,
 so until then the gate has no flag to refuse on this path. This replaces
 `needsConfigHint`, which is removed in step 3.

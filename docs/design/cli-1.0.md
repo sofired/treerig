@@ -1052,8 +1052,8 @@ Paths with spaces are quoted in the printed commands.
 **Who does what.** The gate stays as [teardown.md](teardown.md) describes it:
 the first act of `remove`, before any lock, and it `exec`s, so nothing of the
 invoked build runs after it. What changes is what the pinned binary is asked to
-do. It receives a stable hidden form, `treerig teardown run [<worktree>] [--yes]
-[--keep-directory] [--gone [--all]] [-v] [--config <path>]`, built from what the
+do. It receives a stable hidden form, `treerig teardown run [--yes]
+[--keep-directory] [--gone [--all]] [-v] [--config <path>] -- [<worktree>]`, built from what the
 user asked for ([teardown.md](teardown.md), "The `teardown run` contract"), and
 it does all of the steps below: it resolves the worktree, checks the
 directory, prompts, tears down, and removes the directory. So trusted code also
