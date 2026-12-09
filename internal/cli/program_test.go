@@ -85,10 +85,10 @@ func TestWrapIndented(t *testing.T) {
 
 func TestWrapFlagUsages(t *testing.T) {
 	usages := "      --domain string   narrow a slug registered under more than one domain\n" +
-		"  -h, --help            help for remove\n"
+		"  -h, --help            Show help\n"
 	want := "      --domain string   narrow a slug registered under more than\n" +
 		"                        one domain\n" +
-		"  -h, --help            help for remove"
+		"  -h, --help            Show help"
 	if got := wrapFlagUsages(usages, 64); got != want {
 		t.Errorf("wrapFlagUsages =\n%s\nwant\n%s", got, want)
 	}

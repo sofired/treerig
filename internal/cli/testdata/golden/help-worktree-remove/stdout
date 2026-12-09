@@ -12,13 +12,12 @@ Flags:
                                  cwd, if any)
       --domain string            narrow a slug registered under more than one
                                  domain
-  -h, --help                     help for remove
+  -h, --help                     Show help
       --label-namespace string   supply the Docker label namespace when nothing
                                  on disk records it (a worktree of another
                                  repository, or run without a treerig.toml)
       --yes                      skip the confirmation phrase
 
 Global Flags:
-      --progress mode   how to show progress: auto or plain (one line per
-                        change) (default "auto")
-  -v, --verbose         show what treerig runs, and every detail
+      --progress mode   'plain' prints one line per change and never redraws
+  -v, --verbose         Show what treerig runs, and every detail

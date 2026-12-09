@@ -23,7 +23,7 @@ Usage:
 Flags:
       --file string      pin this treerig binary instead of downloading a
                          release; needs --sha256 and --release
-  -h, --help             help for pin
+  -h, --help             Show help
       --latest           download the newest release that is not a pre-release
       --release string   the release to download and verify, such as 1.2.3 or
                          0.1.0-rc.1 (no leading v); with --file, a label for the
@@ -33,6 +33,5 @@ Flags:
       --yes              skip the confirmation phrase
 
 Global Flags:
-      --progress mode   how to show progress: auto or plain (one line per
-                        change) (default "auto")
-  -v, --verbose         show what treerig runs, and every detail
+      --progress mode   'plain' prints one line per change and never redraws
+  -v, --verbose         Show what treerig runs, and every detail

@@ -10,7 +10,7 @@ Usage:
 
 Flags:
       --config string      path to treerig.toml (default: nearest above cwd)
-  -h, --help               help for add
+  -h, --help               Show help
       --path string        route only this URL path prefix, which must start
                            with /
       --port int           the port the process on the host listens on, at
@@ -19,6 +19,5 @@ Flags:
                            the host itself
 
 Global Flags:
-      --progress mode   how to show progress: auto or plain (one line per
-                        change) (default "auto")
-  -v, --verbose         show what treerig runs, and every detail
+      --progress mode   'plain' prints one line per change and never redraws
+  -v, --verbose         Show what treerig runs, and every detail
