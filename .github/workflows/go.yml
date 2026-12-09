@@ -130,6 +130,15 @@ jobs:
         with:
           cache-suffix: ${{ matrix.cache }}-${{ matrix.shard }}
 
+      # Which Docker this run tested: whatever the runner ships, since no
+      # Engine version is required. The storage driver line shows the image
+      # store (driver-type io.containerd.snapshotter.v1 is containerd's).
+      - name: Docker and Compose versions
+        run: |
+          docker version
+          docker compose version
+          docker info --format 'Storage driver: {{.Driver}} {{json .DriverStatus}}'
+
       # Every top-level test in internal/commands runs in exactly one shard,
       # and every package in exactly one.
       # It starts no test, so it needs no Docker. It takes the leg's -race so
