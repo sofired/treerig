@@ -1053,14 +1053,16 @@ Paths with spaces are quoted in the printed commands.
 the first act of `remove`, before any lock, and it `exec`s, so nothing of the
 invoked build runs after it. What changes is what the pinned binary is asked to
 do. It receives a stable hidden form, `treerig teardown run [<worktree>] [--yes]
-[--keep-directory] [--gone [--all]] [-v]`, with the arguments as the user gave
-them, and it does all of the steps below: it resolves the worktree, checks the
+[--keep-directory] [--gone [--all]] [-v] [--config <path>]`, built from what the
+user asked for ([teardown.md](teardown.md), "The `teardown run` contract"), and
+it does all of the steps below: it resolves the worktree, checks the
 directory, prompts, tears down, and removes the directory. So trusted code also
 decides what the prompt says and removes the directory. `teardown run` is a
 permanent contract, listed beside the pin's others in
 [teardown.md](teardown.md). A release build with no pin runs the same code in
-its own process; a development build with no pin refuses as today, and with
-`--dev-teardown` the invoked build does all of it, relocated (#7) and warning,
+its own process, relocated through `bin/` as today (a copy of itself, so the
+directory it removes cannot take the running program with it); a development
+build with no pin refuses as today, and with `--dev-teardown` the invoked build does all of it, relocated (#7) and warning,
 as today.
 
 **`teardown run` is never a way around the gate.** Run directly, it enforces
@@ -1086,12 +1088,12 @@ old binary
 from the target's main worktree with `--config` set to its `treerig.toml`, and
 first prints `This pin (0.1.0)
 predates directory removal: the directory at /home/sam/src/myapp.feature-x is
-kept. Pin this release to remove directories too: 'treerig teardown pin
+kept. Pin a newer release to remove directories too: 'treerig teardown pin
 --latest'`.
 The gate changes to that directory before the exec, since `exec` keeps the
-working directory. When that `treerig.toml` is missing, it refuses and says to
-pin this release. `remove --gone` with an older pin refuses and says to pin
-this release, since one exec can't loop over several worktrees.
+working directory. When that `treerig.toml` is missing, it refuses and gives
+the pin command. `remove --gone` with an older pin refuses and gives the pin
+command, since one exec can't loop over several worktrees.
 
 **The steps, in the pinned binary:**
 
