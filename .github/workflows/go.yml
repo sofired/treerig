@@ -306,6 +306,11 @@ jobs:
       - name: Verify the artifacts, the tap formula and install.sh
         run: packaging/verify-snapshot.sh dist
 
+      # The smoke script's own table tests (the capability switch, the checksum
+      # check), with fake binaries and no network, before the legs rely on them.
+      - name: The release smoke script's selftest
+        run: .github/scripts/release-smoke.sh selftest
+
       # The release smoke test's three legs (.github/scripts/release-smoke.sh,
       # run against a real release by release-smoke.yml) against the snapshot's
       # own binary, so a change to the script, or to the gate or pin it asserts

@@ -185,6 +185,14 @@ three files. Nothing the pipeline emits is signed by a package-manager key.
   It runs `treerig` from the archive, which has to be the platform's `treerig`
   at the archive root.
 
+  The legs pick the command they run and the lines they expect from a table in
+  the script, by probing the binary (`help remove` succeeding means the
+  top-level `remove` exists), not by version, so a PR that moves or rewords a
+  command edits one row and its snapshot job passes. The script also holds the
+  SHA-256 of each v0.1.0 archive, so an old-pin leg (#210) can pin a real older
+  release that does not depend on the one being tested; `selftest` checks the
+  switch and the checksum check offline.
+
 Only a release that is not a pre-release is ever "latest": `install.sh` and
 Homebrew skip a tag with a suffix such as `-rc.1`.
 
