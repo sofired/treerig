@@ -63,6 +63,11 @@ release may change commands, output and exit codes. [Upgrading to
   0.1.x teardown pin takes only a slug or UUID); completion offers the shortest
   unique name ([#224](https://github.com/sofired/treerig/pull/224)).
 
+### Changed
+
+- The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
+  of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
+
 ### Fixed
 
 - A pinned port that another process holds says what the check saw

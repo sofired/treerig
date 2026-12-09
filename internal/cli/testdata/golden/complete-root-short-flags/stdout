@@ -1,8 +1,8 @@
---help	help for treerig
--h	help for treerig
---progress	how to show progress: auto or plain (one line per change) (default "auto")
---verbose	show what treerig runs, and every detail
--v	show what treerig runs, and every detail
---version	output the version number
--V	output the version number
+--help	Show help
+-h	Show help
+--progress	'plain' prints one line per change and never redraws
+--verbose	Show what treerig runs, and every detail
+-v	Show what treerig runs, and every detail
+--version	Print the version
+-V	Print the version
 :4
