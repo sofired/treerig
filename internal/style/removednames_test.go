@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -74,21 +75,26 @@ type allowedPath struct {
 // nameRule is one thing a nameCheck forbids: the pattern that finds it, in
 // a file's content or its path, the name a failure message gives it, and
 // what to write instead. skip, when set, excuses a hit the pattern cannot
-// tell apart by itself, such as Git's own "git checkout" for #218's check.
+// tell apart by itself, such as Git's own words for the retired-word check;
+// it gets the hit's file path, the file's text and the hit's location.
 type nameRule struct {
 	pattern *regexp.Regexp
 	name    string
 	instead string
-	skip    func(text string, loc []int) bool
+	skip    func(path, text string, loc []int) bool
 }
 
 // nameCheck is a table of rules and the paths allowed to break them, which
 // table is the Go variable a failure message tells a contributor to edit.
-// The removed-names check is one; #218's check for "checkout" can be another.
+// The removed-names check is one; the retired-word check
+// (retiredword_test.go) is another.
+// allowName is what a hit's message tells a contributor to add the place to;
+// staleName, when set, names the lists a stale entry can be in instead.
 type nameCheck struct {
 	rules     []nameRule
 	allowed   []allowedPath
 	allowName string
+	staleName string
 }
 
 // The pieces of a removed name's pattern.
@@ -151,34 +157,54 @@ func (c nameCheck) problems(files map[string]string) []string {
 				where, rule.name, rule.instead, c.allowName))
 		}
 		for _, rule := range c.rules {
-			if rule.pattern.MatchString(path) {
-				report(path+" (its path)", rule)
+			for _, loc := range rule.pattern.FindAllStringIndex(path, -1) {
+				if rule.skip == nil || !rule.skip(path, path, loc) {
+					report(path+" (its path)", rule)
+					break
+				}
 			}
 			for _, loc := range rule.pattern.FindAllStringIndex(text, -1) {
-				if rule.skip != nil && rule.skip(text, loc) {
+				if rule.skip != nil && rule.skip(path, text, loc) {
 					continue
 				}
 				report(fmt.Sprintf("%s:%d", path, strings.Count(text[:loc[0]], "\n")+1), rule)
 			}
 		}
 	}
+	stale := c.staleName
+	if stale == "" {
+		stale = c.allowName
+	}
 	for i, a := range c.allowed {
 		if !used[i] {
-			out = append(out, fmt.Sprintf("%s: drop %q (%s): nothing under it matches a rule", c.allowName, a.prefix, a.why))
+			out = append(out, fmt.Sprintf("%s: %q (%s) no longer matches anything: delete the entry", stale, a.prefix, a.why))
 		}
 	}
 	sort.Strings(out)
 	return out
 }
 
+// trackedCache holds trackedText's result per root, so the repository's
+// files are read once per test binary, not once per check.
+var trackedCache struct {
+	sync.Mutex
+	files map[string]map[string]string
+}
+
 // trackedText reads every tracked file under root that the working tree
 // has. A file that is not text (it has a NUL byte) and anything that is not a
 // regular file, such as a symbolic link, is kept with no content, so a rule
 // still sees its path. One git still lists but the working tree no longer has
-// (deleted but not yet staged, or outside a sparse checkout) is skipped, as
-// the other repository tests do.
+// (deleted but not yet staged, or outside a sparse-checkout cone) is skipped, as
+// the other repository tests do. The result is read once per root and
+// shared by every check, which must not change it.
 func trackedText(t *testing.T, root string) map[string]string {
 	t.Helper()
+	trackedCache.Lock()
+	defer trackedCache.Unlock()
+	if files, ok := trackedCache.files[root]; ok {
+		return files
+	}
 	files := map[string]string{}
 	for _, name := range trackedFiles(t, root) {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -201,6 +227,10 @@ func trackedText(t *testing.T, root string) map[string]string {
 			files[name] = string(data)
 		}
 	}
+	if trackedCache.files == nil {
+		trackedCache.files = map[string]map[string]string{}
+	}
+	trackedCache.files[root] = files
 	return files
 }
 
@@ -249,8 +279,8 @@ func TestNameCheckDetector(t *testing.T) {
 		[]removedName{{typed: "worktree list", instead: "list"}, {typed: "urls", instead: "status"}},
 		[]allowedPath{{"docs/design/", "design"}, {"golden/urls-stub", "stub"}, {"unused.md", "nothing here"}},
 	)
-	// A rule that skips one hit, as #218's will skip Git's own words.
-	check.rules[1].skip = func(text string, loc []int) bool {
+	// A rule that skips one hit, as the retired-word check skips Git's own words.
+	check.rules[1].skip = func(_, text string, loc []int) bool {
 		return strings.HasSuffix(text[:loc[0]], "keep ")
 	}
 	files := map[string]string{
@@ -281,7 +311,7 @@ func TestNameCheckDetector(t *testing.T) {
 		"docs/" + program + " urls/page.md (its path): " + urls + keep,
 		"internal/x/comment.go:1: " + urls + keep,
 		"internal/x/msg.go:2: " + urls + keep,
-		`removedNameAllowed: drop "unused.md" (nothing here): nothing under it matches a rule`,
+		`removedNameAllowed: "unused.md" (nothing here) no longer matches anything: delete the entry`,
 		"scripts/run.sh:1: " + list + keep,
 	}
 	got := check.problems(files)
