@@ -94,8 +94,9 @@ go build -ldflags "-X github.com/sofired/treerig/internal/brand.Version=<next>" 
 internal/cli/testdata/regenerate-corpus.sh --binary /tmp/treerig-next --version <next>
 ```
 
-When that version is tagged, the release step runs the same command on the release
-binary to replace `testdata/v<next>/` with what the release wrote. The test reads every
+After that version is tagged, whoever cut the release runs the same command on the
+release binary, by hand (no workflow does it), to replace `testdata/v<next>/` with
+what the release wrote. The test reads every
 `v[0-9]*` directory, and the current format of each store has to be in one of them
 (docs/design/state.md, "Adding a migration"); the older directories and the reader for
 the previous format stay.

@@ -226,9 +226,9 @@ against the shell fake Docker in `internal/cli/testdata/fakedocker`).
 no Docker, so a change to a stored format or its reader fails at once. It is in the
 `go` job, which runs the integration build on Linux and macOS, with and without
 cgo. A migration adds the next version's directory with the script's `--binary
-PATH --version <next>` from its own build, keeps the older ones, and the release
-step regenerates it from the release binary (`docs/design/state.md`, "Adding a
-migration"). Never edit the corpus by hand: regenerate it.
+PATH --version <next>` from its own build and keeps the older ones; after the
+release is tagged, whoever cut it regenerates that directory from the release
+binary by hand (`docs/design/state.md`, "Adding a migration"). Never edit the corpus by hand: regenerate it.
 
 Every module with security-relevant behaviour — path containment, file
 modes, lock recovery, identity markers — has a dedicated test file. Keep it

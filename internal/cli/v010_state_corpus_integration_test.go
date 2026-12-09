@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/sofired/treerig/internal/cli"
 	"github.com/sofired/treerig/internal/layout"
@@ -184,7 +185,12 @@ func copyCorpusTree(t *testing.T, src, dst, base string) {
 		if info.Mode()&0o100 != 0 {
 			mode = 0o700
 		}
-		return os.WriteFile(target, bytes.ReplaceAll(data, []byte("FIXTURE"), []byte(base)), mode)
+		// Only text is rewritten: a binary, such as the pinned stand-in, must
+		// keep the bytes its recorded SHA-256 names.
+		if utf8.Valid(data) && !bytes.ContainsRune(data, 0) {
+			data = bytes.ReplaceAll(data, []byte("FIXTURE"), []byte(base))
+		}
+		return os.WriteFile(target, data, mode)
 	})
 	if err != nil {
 		t.Fatalf("copying %s: %v", src, err)

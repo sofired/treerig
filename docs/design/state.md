@@ -340,8 +340,9 @@ Nothing here implements one.
    `internal/cli/testdata/regenerate-corpus.sh --binary PATH --version <next>`
    with its own build (`go build -ldflags "-X
    github.com/sofired/treerig/internal/brand.Version=<next>"`), which adds
-   `testdata/v<next>/` and keeps every older directory; when that version is
-   tagged, the release step runs the script again on the release binary, to
-   replace the directory with what the release wrote. The older directories and
+   `testdata/v<next>/` and keeps every older directory. After that version is
+   tagged, whoever cut the release runs the script again on the release binary,
+   by hand (no workflow does it), to replace the directory with what the release
+   wrote. The older directories and
    the reader for the previous format stay. The removal marker has no entry
    yet: v0.1.0 never wrote one, and the first release that does adds it.
