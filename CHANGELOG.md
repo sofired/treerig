@@ -42,7 +42,7 @@ release may change commands, output and exit codes. [Upgrading to
   `config validate` and `config show` outside a repository need `--config`;
   paths are now physical when the working directory is reached through a
   symbolic link (hooks' `TREERIG_PROJECT_ROOT`)
-  ([#240](https://github.com/sofired/treerig/issues/240);
+  ([#290](https://github.com/sofired/treerig/pull/290);
   [upgrading](docs/upgrading-to-1.0.md#where-treerigtoml-is-found)).
 - One set of state words in text and JSON, with `removing` for a worktree being
   removed ([#225](https://github.com/sofired/treerig/pull/225);
