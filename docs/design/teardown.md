@@ -1025,11 +1025,13 @@ The outcome is decided by the child's stdout and how it ended, and nothing else:
 | What the probe gave | The gate |
 | --- | --- |
 | Stdout exactly `treerig-teardown-run 1` and a newline, exit 0 | Contract 1: the stable form. |
-| Stdout starting `treerig-teardown-run ` and anything else (N above 1, extra lines, an N that is not a positive integer), whatever the exit code | Refuses: the pin is newer than this treerig (below). Never the 0.1.x path. |
+| Stdout starting `treerig-teardown-run ` and anything else (N above 1, extra lines, an N that is not a positive integer), from a probe that exited by itself, whatever the exit code | Refuses: the pin is newer than this treerig (below). Never the 0.1.x path. |
 | A clean exit 1 (not a signal, not a timeout) and stdout without that prefix | The pin has no stable form: the 0.1.x path (below). |
 | Anything else: another exit code, death by a signal, a crash, a timeout, output past the cap, a failure to start | Refuses, removing nothing. |
 
-Only the third row is the 0.1.x path, and only a clean, quick, non-matching
+The rows do not overlap: a probe that timed out, died by a signal or passed the
+output cap takes the fourth row whatever it printed, so each outcome has one
+message. Only the third row is the 0.1.x path, and only a clean, quick, non-matching
 failure reaches it: an old binary rejects the unknown command at once, so silence,
 a crash or an odd code is a broken pin, not an old one, and guessing would run
 an old binary with the wrong shape. The row rests on v0.1.0 exiting 1 for
