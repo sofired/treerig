@@ -50,8 +50,8 @@ nested repository, such as a vendored clone or a submodule, stops the search
 even when an outer root holds the file. A bare repository has no `.git` entry,
 so it counts as no repository unless a directory above it has one, and a
 directory named `treerig.toml` is skipped. A working directory reached through
-a symbolic link is judged by where it leads, and the paths treerig reports are
-physical. Give each repository its own file; a file shared above several
+a symbolic link is judged by where it leads, so a file treerig finds is
+reported by its physical path; a path given with `--config` is used as given. Give each repository its own file; a file shared above several
 repositories, or in a source tree with no `.git`, is not found. For a worked
 example of a file, see [`treerig.example.toml`](../treerig.example.toml), also
 at <https://github.com/sofired/treerig/blob/main/treerig.example.toml>, which

@@ -145,9 +145,11 @@ and the file must be a regular file.
 - The error no longer repeats the working directory, and no longer points at
   the annotated example file (`treerig.example.toml`, also at
   <https://github.com/sofired/treerig/blob/main/treerig.example.toml>).
-- A working directory reached through a symbolic link is judged, and the paths
-  treerig reports and passes on are, physical: the project root that hooks see
-  (`TREERIG_PROJECT_ROOT`) no longer carries the link's spelling.
+- A working directory reached through a symbolic link is judged by where it
+  leads, so a `treerig.toml` that treerig finds is reported, and its directory
+  passed to hooks (`TREERIG_ROOT`), by its physical path, not the link's
+  spelling. A path given with `--config` is used as given: made absolute and
+  cleaned, but its symbolic links are not resolved.
 
 ## Teardown pin
 

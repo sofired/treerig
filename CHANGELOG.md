@@ -40,8 +40,9 @@ release may change commands, output and exit codes. [Upgrading to
   above several repositories is no longer found, nor is one in a source tree
   with no `.git` (a tarball, a `git archive`) or past a nested repository, and
   `config validate` and `config show` outside a repository need `--config`;
-  paths are now physical when the working directory is reached through a
-  symbolic link (hooks' `TREERIG_PROJECT_ROOT`)
+  a `treerig.toml` that treerig finds is now reported by its physical path
+  when the working directory is reached through a symbolic link (hooks'
+  `TREERIG_ROOT`), while a path given with `--config` is used as given
   ([#290](https://github.com/sofired/treerig/pull/290);
   [upgrading](docs/upgrading-to-1.0.md#where-treerigtoml-is-found)).
 - One set of state words in text and JSON, with `removing` for a worktree being

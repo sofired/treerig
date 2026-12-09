@@ -219,6 +219,7 @@ func TestDoctor(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		withDoctorDocker(w, "24.0.0", "2.24.0")
 		outside := registrytest.TempDir(t)
+		registrytest.SkipInsideRepository(t, outside)
 		env := doctorEnv(t, w, outside)
 
 		_, report, _ := runDoctor(t, env)

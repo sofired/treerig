@@ -243,7 +243,11 @@ backup  = "./backup.sh"
 			cwd  string
 			want string
 		}{
-			{"outside a repository", registrytest.TempDir(t),
+			{"outside a repository", func() string {
+				dir := registrytest.TempDir(t)
+				registrytest.SkipInsideRepository(t, dir)
+				return dir
+			}(),
 				"This directory is not in a Git repository, so no treerig.toml is searched for. Run 'treerig init' in a repository, or pass --config <path>."},
 			{"in a repository without one", func() string {
 				dir := registrytest.TempDir(t)

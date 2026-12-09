@@ -14,6 +14,7 @@ import (
 
 	"github.com/sofired/treerig/internal/binstore"
 	"github.com/sofired/treerig/internal/commands"
+	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/stateformat"
 	"github.com/sofired/treerig/internal/teardown"
 	"github.com/sofired/treerig/internal/teardown/teardowntest"
@@ -549,8 +550,9 @@ func TestTeardownGate(t *testing.T) {
 		const hint = "This pin (1.2.3) may need a treerig.toml: it looks for one from the working directory up to the filesystem root, so it may use a file above this repository or stop with \"No treerig.toml found\". Pass --config <that repository's treerig.toml>, or run the removal from inside the worktree's repository."
 		// tomlAbove makes the fixture directory a repository with a treerig.toml
 		// at its root, which is what the gate's lookup finds from the working
-		// directory. The other cases find nothing, since a temporary directory
-		// is in no repository.
+		// directory. The cases that mark themselves outside find nothing there,
+		// since a temporary directory is in no repository, and skip when TMPDIR
+		// is inside one.
 		tomlAbove := func(t *testing.T, f *gateFixture) {
 			if err := os.Mkdir(filepath.Join(f.dir, ".git"), 0o755); err != nil {
 				t.Fatal(err)
@@ -565,7 +567,36 @@ func TestTeardownGate(t *testing.T) {
 			setup   func(t *testing.T, f *gateFixture)
 			want    bool
 		}{
-			{"a pin older than the running build", "1.3.0", func(t *testing.T, f *gateFixture) { f.releasePin(t, "1.2.3", "release build") }, true},
+			{"a pin older than the running build, with no treerig.toml in reach of either walk", "1.3.0", func(t *testing.T, f *gateFixture) {
+				registrytest.SkipInsideRepository(t, f.dir)
+				f.releasePin(t, "1.2.3", "release build")
+			}, true},
+			{"an older pin in a repository with no treerig.toml anywhere", "1.3.0", func(t *testing.T, f *gateFixture) {
+				registrytest.SkipInsideRepository(t, f.dir)
+				if err := os.Mkdir(filepath.Join(f.dir, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				f.releasePin(t, "1.2.3", "release build")
+			}, true},
+			{"an older pin outside any repository, where its own walk finds a treerig.toml", "1.3.0", func(t *testing.T, f *gateFixture) {
+				registrytest.SkipInsideRepository(t, f.dir)
+				if err := os.WriteFile(filepath.Join(f.dir, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				f.releasePin(t, "1.2.3", "release build")
+			}, false},
+			{"an older pin in a repository, where its own walk would use a treerig.toml above the repository", "1.3.0", func(t *testing.T, f *gateFixture) {
+				registrytest.SkipInsideRepository(t, f.dir)
+				if err := os.WriteFile(filepath.Join(f.dir, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				repository := filepath.Join(f.dir, "repository")
+				if err := os.MkdirAll(filepath.Join(repository, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				f.env.Cwd = repository
+				f.releasePin(t, "1.2.3", "release build")
+			}, true},
 			{"a pin equal to the running build", "1.2.3", func(t *testing.T, f *gateFixture) { f.releasePin(t, "1.2.3", "release build") }, false},
 			{"a pin newer than the running build", "1.2.0", func(t *testing.T, f *gateFixture) { f.releasePin(t, "1.2.3", "release build") }, false},
 			{"a release pin under a development build", "0.0.0-dev", func(t *testing.T, f *gateFixture) { f.releasePin(t, "1.2.3", "release build") }, false},
@@ -579,15 +610,17 @@ func TestTeardownGate(t *testing.T) {
 				f.releasePin(t, "1.2.3", "release build")
 			}, false},
 		} {
-			f := newGateFixture(t)
-			tc.setup(t, f)
-			_ = f.remove(commands.RemoveOptions{Identifier: "feature-x", Yes: true, Version: tc.version})
-			if len(f.calls) != 1 {
-				t.Fatalf("%s: calls %v, want the pinned run", tc.name, f.calls)
-			}
-			if got := strings.Contains(f.logged(), hint); got != tc.want {
-				t.Fatalf("%s: hint shown = %v, want %v\nstderr = %q", tc.name, got, tc.want, f.logged())
-			}
+			t.Run(tc.name, func(t *testing.T) {
+				f := newGateFixture(t)
+				tc.setup(t, f)
+				_ = f.remove(commands.RemoveOptions{Identifier: "feature-x", Yes: true, Version: tc.version})
+				if len(f.calls) != 1 {
+					t.Fatalf("calls %v, want the pinned run", f.calls)
+				}
+				if got := strings.Contains(f.logged(), hint); got != tc.want {
+					t.Fatalf("hint shown = %v, want %v\nstderr = %q", got, tc.want, f.logged())
+				}
+			})
 		}
 	})
 

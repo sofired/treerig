@@ -115,12 +115,14 @@ func TestConfigDiscovery(t *testing.T) {
 
 	t.Run("finds nothing outside any repository, even with a file in the directory itself", func(t *testing.T) {
 		dir := registrytest.TempDir(t)
+		registrytest.SkipInsideRepository(t, dir)
 		writeConfigIn(t, dir)
 		wantNone(t, dir)
 	})
 
 	t.Run("does not treat a bare repository as one: it has no .git entry, so nothing is found", func(t *testing.T) {
 		bare := registrytest.TempDir(t)
+		registrytest.SkipInsideRepository(t, bare)
 		for _, name := range []string{"objects", "refs"} {
 			if err := os.Mkdir(filepath.Join(bare, name), 0o755); err != nil {
 				t.Fatal(err)
@@ -168,6 +170,7 @@ func TestConfigDiscovery(t *testing.T) {
 		wantFound(t, nested, file)
 
 		outside := registrytest.TempDir(t)
+		registrytest.SkipInsideRepository(t, outside)
 		writeConfigIn(t, outside)
 		t.Setenv("GIT_DIR", filepath.Join(root, ".git"))
 		wantNone(t, outside)
@@ -190,6 +193,7 @@ func TestConfigDiscovery(t *testing.T) {
 
 	t.Run("fails with a different sentence outside any repository", func(t *testing.T) {
 		dir := registrytest.TempDir(t)
+		registrytest.SkipInsideRepository(t, dir)
 		_, err := config.LoadNearest(dir)
 		if err == nil {
 			t.Fatal("LoadNearest: expected an error, got none")

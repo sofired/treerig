@@ -93,6 +93,7 @@ func TestContextWithoutConfigRules(t *testing.T) {
 
 	t.Run("builds a context with no treerig.toml in reach, and says nothing", func(t *testing.T) {
 		dir := registrytest.TempDir(t)
+		registrytest.SkipInsideRepository(t, dir)
 		cctx, log, err := build(t, dir, "")
 		if err != nil || cctx.Loaded != nil {
 			t.Fatalf("Loaded = %v, err = %v", cctx != nil && cctx.Loaded != nil, err)
