@@ -98,6 +98,20 @@ func newCorpusRoot(t *testing.T, dir string) corpusRoot {
 	copyCorpusTree(t, filepath.Join(dir, "treerig-home"), root.treerigHome, base)
 	copyCorpusTree(t, filepath.Join(dir, "backup"), root.backup, base)
 	copyCorpusTree(t, filepath.Join(dir, "worktree"), root.worktree, base)
+	// The fake engine says it is Linux, which treerig cannot pair with a
+	// macOS host on its own, so the router mode is stated, as the other
+	// fake-Docker tests do. settings.toml is the script's input, not a record
+	// v0.1.0 wrote, so adding to the copy changes no stored format.
+	settings, err := os.OpenFile(filepath.Join(root.treerigHome, "settings.toml"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := settings.WriteString("\n[router]\nmode = \"host\"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.Close(); err != nil {
+		t.Fatal(err)
+	}
 	// The identity markers are a worktree's own .git/treerig, which a Git
 	// repository cannot be committed to carry: the corpus keeps them as
 	// worktree/git-treerig, and they go back where v0.1.0 wrote them.
