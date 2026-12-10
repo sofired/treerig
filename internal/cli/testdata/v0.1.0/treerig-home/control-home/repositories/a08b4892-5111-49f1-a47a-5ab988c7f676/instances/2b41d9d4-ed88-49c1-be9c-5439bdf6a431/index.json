@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "project": "acme",
+  "domain": "acme.localhost",
+  "slug": "feature-login",
+  "host": "feature-login.acme.localhost",
+  "root": "FIXTURE/worktree",
+  "branch": "feature/login",
+  "labelNamespace": "dev.treerig",
+  "services": [
+    {
+      "name": "api",
+      "url": "http://feature-login.acme.localhost",
+      "label": "",
+      "purpose": ""
+    },
+    {
+      "name": "mail",
+      "url": "http://mail.feature-login.acme.localhost",
+      "label": "",
+      "purpose": ""
+    }
+  ],
+  "updatedAt": "2026-01-01T00:00:00.000Z"
+}
