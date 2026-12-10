@@ -14,8 +14,8 @@ Usage:
   treerig status [worktree] [flags]
 
 Flags:
-      --config string   path to treerig.toml (default: nearest above cwd; none
-                        needed when a worktree is named)
+      --config string   path to treerig.toml (default: nearest in the
+                        repository; none needed when a worktree is named)
   -h, --help            Show help
       --json            machine-readable output
 

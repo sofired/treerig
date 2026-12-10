@@ -1,6 +1,6 @@
 --progress	'plain' prints one line per change and never redraws
 --verbose	Show what treerig runs, and every detail
---config	path to treerig.toml (default: nearest above cwd; none needed when a worktree is named)
+--config	path to treerig.toml (default: nearest in the repository; none needed when a worktree is named)
 --help	Show help
 --json	machine-readable output
 :4

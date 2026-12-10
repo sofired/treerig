@@ -100,7 +100,7 @@
           "id": "checkout.config",
           "status": "skip",
           "subject": "treerig.toml",
-          "detail": "none in FIXTURE or above; run 'treerig doctor' in a checkout to check it and its verify hook"
+          "detail": "this directory is not in a Git repository, so none is searched for"
         }
       ]
     }

@@ -85,7 +85,9 @@ labels and records alone, so they need no `treerig.toml`, and you can run them
 from any directory, inside a repository or not. So does the completion of
 worktree names. They still take `--config <path>` and use that file when it
 parses; a `--config` that names a file that is not there is an error, as for
-every other command.
+every other command. The commands that do read a `treerig.toml` find the one
+of the repository they run in ([Where treerig finds
+it](configuration.md#where-treerig-finds-it)).
 
 - **`list`** (`ls`) lists this repository's worktrees when you run it inside
   a Git repository, whether or not it has a usable `treerig.toml`. When treerig
@@ -139,9 +141,10 @@ a pin first.
 A pinned teardown binary from before this change (0.1.x) still reads a
 `treerig.toml` first, so a removal through such a pin from a directory without
 one stops with `No treerig.toml found`. When the pin is a release older than the
-build you run, treerig says before it runs the pin that it may need one: run
-the removal from inside the worktree's repository, or pass `--config <that
-repository's treerig.toml>` (see [Teardown pin](teardown-pin.md)).
+build you run, treerig says before it runs the pin that it may need one. Such a
+pin walks up to the filesystem root, so it may use a file above the repository
+or stop: pass `--config <that repository's treerig.toml>`, or run the removal
+from inside the worktree's repository (see [Teardown pin](teardown-pin.md)).
 
 ## Removing a worktree
 

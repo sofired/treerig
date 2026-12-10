@@ -17,8 +17,8 @@ Aliases:
 
 Flags:
       --all             every repository on this machine
-      --config string   path to treerig.toml (default: nearest above cwd, if
-                        any)
+      --config string   path to treerig.toml (default: nearest in the
+                        repository, if any)
   -h, --help            Show help
       --json            machine-readable output
       --refresh         rebuild the overview page (needs --all inside a

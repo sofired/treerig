@@ -14,6 +14,7 @@ Jump to:
 - [A route is stale](#a-route-is-stale)
 - [A lock is held](#a-lock-is-held)
 - [Refusing to use state from a newer treerig](#refusing-to-use-state-from-a-newer-treerig)
+- [No treerig.toml in this repository](#no-treerigtoml-in-this-repository)
 - [`worktree remove` refuses to run](#worktree-remove-refuses-to-run)
 - [`worktree remove` cannot delete a directory](#worktree-remove-cannot-delete-a-directory)
 - [`doctor` reports a failure](#doctor-reports-a-failure)
@@ -162,6 +163,19 @@ The same sentence follows `Refusing to touch the container …` and similar open
 **Fix:** upgrade the treerig you are running, or run the newer one. Do not delete the state to get past the message. See [Stored-state format](settings.md#stored-state-format).
 
 **Why:** something on this machine, a stored file or a Docker resource, was written by a newer treerig than the one you ran, perhaps from another checkout or a different install. This build does not read, repair, rewrite or delete it.
+
+## No treerig.toml in this repository
+
+A command stops with one of:
+
+```text
+No treerig.toml in this repository. Run 'treerig init' at its root, or pass --config <path>.
+This directory is not in a Git repository, so no treerig.toml is searched for. Run 'treerig init' in a repository, or pass --config <path>.
+```
+
+**Fix:** run `treerig init` at the repository's root, or pass `--config <path>` naming the file. Outside a repository, `--config` is the only way: `config validate` and `config show` need it there. The annotated example, `treerig.example.toml`, is at <https://github.com/sofired/treerig/blob/main/treerig.example.toml>.
+
+**Why:** treerig looks for `treerig.toml` from the working directory up to the root of the repository (the nearest directory with a `.git` entry) and no further, so a nested repository, a submodule or a linked worktree never uses an outer project's file, and a file above several repositories is not found. A directory named `treerig.toml` is skipped, a source tree with no `.git` (a tarball, a `git archive`) counts as no repository, and a bare repository does too unless a directory above it has a `.git`. See [Where treerig finds it](configuration.md#where-treerig-finds-it).
 
 ## `worktree remove` refuses to run
 

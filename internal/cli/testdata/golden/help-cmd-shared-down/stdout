@@ -8,8 +8,8 @@ Usage:
   treerig shared down [name...] [flags]
 
 Flags:
-      --config string            path to treerig.toml (default: nearest above
-                                 cwd, if any)
+      --config string            path to treerig.toml (default: nearest in the
+                                 repository, if any)
   -h, --help                     Show help
       --label-namespace string   supply the Docker label namespace when there is
                                  no usable treerig.toml to say it

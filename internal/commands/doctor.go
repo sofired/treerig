@@ -1225,14 +1225,18 @@ func routerPortCheck(ctx context.Context, opts doctorOptions) (Check, error) {
 type checkoutSource struct {
 	kind         string // "none", "unloadable", or "loaded"
 	searchedFrom string
+	// inRepository, for "none", says the search reached a repository's root,
+	// so the repository has no treerig.toml, rather than no repository at all.
+	inRepository bool
 	unloadable   error
 	loaded       *config.Loaded
 }
 
 // checkoutNone is a checkoutSource for no treerig.toml found searching upward
-// from searchedFrom.
-func checkoutNone(searchedFrom string) checkoutSource {
-	return checkoutSource{kind: "none", searchedFrom: searchedFrom}
+// from searchedFrom, inside a repository or, when inRepository is false, in
+// none.
+func checkoutNone(searchedFrom string, inRepository bool) checkoutSource {
+	return checkoutSource{kind: "none", searchedFrom: searchedFrom, inRepository: inRepository}
 }
 
 // checkoutUnloadable is a checkoutSource for a treerig.toml that was found but
@@ -1262,12 +1266,12 @@ type checkoutRegistry interface {
 func findCheckout(explicit, cwd string) (checkoutSource, error) {
 	file := explicit
 	if file == "" {
-		found, ok, err := config.FindConfigFile(cwd)
+		found, inRepository, err := config.Discover(cwd)
 		if err != nil {
 			return checkoutSource{}, err
 		}
-		if !ok {
-			return checkoutNone(cwd), nil
+		if found == "" {
+			return checkoutNone(cwd, inRepository), nil
 		}
 		file = found
 	}
@@ -1557,8 +1561,11 @@ func checkoutChecks(ctx context.Context, opts doctorOptions, loaded *config.Load
 func thisCheckoutSection(ctx context.Context, opts doctorOptions) ([]Check, error) {
 	switch opts.Checkout.kind {
 	case "none":
-		return []Check{{Status: StatusSkip, ID: "checkout.config", Subject: brand.ConfigFile, Detail: fmt.Sprintf(
-			"none in %s or above; run '%s doctor' in a checkout to check it and its verify hook", opts.Checkout.searchedFrom, opts.CommandName)}}, nil
+		detail := "this directory is not in a Git repository, so none is searched for"
+		if opts.Checkout.inRepository {
+			detail = fmt.Sprintf("none in this repository; run '%s doctor' in a worktree to check it and its verify hook", opts.CommandName)
+		}
+		return []Check{{Status: StatusSkip, ID: "checkout.config", Subject: brand.ConfigFile, Detail: detail}}, nil
 	case "unloadable":
 		return []Check{{Status: StatusFail, ID: "checkout.config", Subject: brand.ConfigFile, Detail: opts.Checkout.unloadable.Error()}}, nil
 	default:

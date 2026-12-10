@@ -765,6 +765,7 @@ func TestOutputGoldens(t *testing.T) {
 			}
 			gotDir := gotFixture.worktree
 			if tc.outsideRepository {
+				registrytest.SkipInsideRepository(t, gotFixture.base)
 				gotDir = gotFixture.base
 			}
 			got := gotFixture.runIn(t, gotDir, append([]string{binary}, tc.args...), tc.checkIndexPage)
