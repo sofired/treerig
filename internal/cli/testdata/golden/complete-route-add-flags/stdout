@@ -1,6 +1,6 @@
 --progress	'plain' prints one line per change and never redraws
 --verbose	Show what treerig runs, and every detail
---config	path to treerig.toml (default: nearest above cwd)
+--config	path to treerig.toml (default: nearest in the repository)
 --help	Show help
 --path	route only this URL path prefix, which must start with /
 --port	the port the process on the host listens on, at 127.0.0.1 (required)

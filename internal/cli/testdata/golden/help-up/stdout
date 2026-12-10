@@ -4,8 +4,8 @@ Usage:
   treerig up [services...] [flags]
 
 Flags:
-      --config string                 path to treerig.toml (default: nearest
-                                      above cwd)
+      --config string                 path to treerig.toml (default: nearest in
+                                      the repository)
   -h, --help                          Show help
       --reallocate-port stringArray   move a routed service to a new loopback
                                       port (repeatable)

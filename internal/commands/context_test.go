@@ -45,6 +45,7 @@ func TestContextWithoutConfig(t *testing.T) {
 	}
 	invalid := func(t *testing.T, dir string) string {
 		t.Helper()
+		markRepository(t, dir)
 		file := filepath.Join(dir, "treerig.toml")
 		if err := os.WriteFile(file, []byte("not = [valid"), 0o644); err != nil {
 			t.Fatal(err)
@@ -92,6 +93,7 @@ func TestContextWithoutConfigRules(t *testing.T) {
 
 	t.Run("builds a context with no treerig.toml in reach, and says nothing", func(t *testing.T) {
 		dir := registrytest.TempDir(t)
+		registrytest.SkipInsideRepository(t, dir)
 		cctx, log, err := build(t, dir, "")
 		if err != nil || cctx.Loaded != nil {
 			t.Fatalf("Loaded = %v, err = %v", cctx != nil && cctx.Loaded != nil, err)
@@ -110,6 +112,7 @@ func TestContextWithoutConfigRules(t *testing.T) {
 		if cctx.SetAsideConfig != "" {
 			t.Fatalf("with none: SetAsideConfig = %q, want none", cctx.SetAsideConfig)
 		}
+		markRepository(t, dir)
 		file := filepath.Join(dir, "treerig.toml")
 		if err := os.WriteFile(file, []byte("not = [valid"), 0o644); err != nil {
 			t.Fatal(err)
@@ -150,6 +153,7 @@ func TestContextWithoutConfigRules(t *testing.T) {
 
 	t.Run("warns and goes on past a treerig.toml that does not parse, for an explicit --config and a discovered one", func(t *testing.T) {
 		dir := registrytest.TempDir(t)
+		markRepository(t, dir)
 		file := filepath.Join(dir, "treerig.toml")
 		if err := os.WriteFile(file, []byte("not = [valid"), 0o644); err != nil {
 			t.Fatal(err)
@@ -168,6 +172,7 @@ func TestContextWithoutConfigRules(t *testing.T) {
 
 	t.Run("loads a valid treerig.toml, which is what keeps the commands unchanged inside a repository", func(t *testing.T) {
 		dir := registrytest.TempDir(t)
+		markRepository(t, dir)
 		const valid = "[project]\nname = \"fixture\"\ndomain = \"fixture.localhost\"\n\n[compose]\nfile = \"compose.yaml\"\n"
 		if err := os.WriteFile(filepath.Join(dir, "treerig.toml"), []byte(valid), 0o644); err != nil {
 			t.Fatal(err)
@@ -203,4 +208,13 @@ func scratchEnv(t *testing.T, cwd, configPath string) (*commands.Env, *logger.Re
 		CommandName: "treerig", Logger: log, Getenv: getenv,
 		Cwd: cwd, ConfigPath: configPath, Runner: noRunner{t},
 	}, log
+}
+
+// markRepository makes dir the root of a repository, as far as treerig.toml
+// discovery can tell: it has a .git entry.
+func markRepository(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 }

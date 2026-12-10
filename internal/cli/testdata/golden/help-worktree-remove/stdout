@@ -8,8 +8,8 @@ Usage:
   treerig worktree remove [worktree] [flags]
 
 Flags:
-      --config string            path to treerig.toml (default: nearest above
-                                 cwd, if any)
+      --config string            path to treerig.toml (default: nearest in the
+                                 repository, if any)
       --domain string            narrow a slug registered under more than one
                                  domain
   -h, --help                     Show help

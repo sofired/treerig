@@ -80,22 +80,30 @@ func newerHint(commandName string, pin teardown.Pin, version string) string {
 		text.Printable(version), text.Printable(pin.Release), pinCommandFor(commandName, version))
 }
 
-// findConfigFile is config.FindConfigFile, which walks from a directory up to
-// the filesystem root. The tests replace it, since what is above their
-// temporary directories is the machine's.
-var findConfigFile = config.FindConfigFile
-
 // needsConfigHint is the sentence that goes with the notice of a run through a
-// pinned release older than the running build, when there is no treerig.toml
-// to find from here (no --config, none above the working directory). This
-// build removes a named worktree from anywhere, but an older pin (0.1.x)
-// reads a treerig.toml first, knows only a slug or a UUID, and stops with "No
-// treerig.toml found", which would read as if the worktree needed one. All treerig knows is
-// that the pin is older, so it says "may", and gives the two ways that work
-// with every pin. A file pin is the caller's own binary, a pin that is not
-// older than the running build is as capable as it is, and a development build
-// is older than no release, so none of them gets the hint; "" when there is
-// nothing to say.
+// pinned release older than the running build, when the pin may not find the
+// treerig.toml it reads first. This build removes a named worktree from
+// anywhere, but an older pin (0.1.x) reads a treerig.toml first, knows only a
+// slug or a UUID, and stops with "No treerig.toml found", which would read as
+// if the worktree needed one. It also walks up to the filesystem root, where
+// this build stops at the repository's, so the two can differ:
+//
+//   - this build finds a file (or --config names one): no hint;
+//   - this build finds none and the pin's walk (pinWalkFindsConfig) finds none:
+//     the pin will stop, so the hint;
+//   - this build finds none, the pin's walk finds a file, and the working
+//     directory is in no repository: the pin uses that file, as 0.1.x always
+//     did, so no hint;
+//   - this build finds none, the pin's walk finds a file, and the working
+//     directory is in a repository: the pin would use a file above the
+//     repository, so the hint.
+//
+// All treerig knows of the pin is that it is older, so the sentence says
+// "may" and says of the walk only what holds under both, and gives the two
+// ways that work with every pin. A file pin is the caller's own binary, a pin
+// that is not older than the running build is as capable as it is, and a
+// development build is older than no release, so none of them gets the hint;
+// "" when there is nothing to say.
 //
 // TODO(#210): the teardown-run contract replaces this guess with a probe, and
 // the gate runs an old pin from the target's main worktree with --config.
@@ -103,11 +111,43 @@ func needsConfigHint(env *Env, version string, pin teardown.Pin) string {
 	if pin.IsFile() || !semver.Newer(version, pin.Release) || env.ConfigPath != "" {
 		return ""
 	}
-	if _, found, err := findConfigFile(env.Cwd); err != nil || found {
+	file, inRepository, err := config.Discover(env.Cwd)
+	if err != nil || file != "" {
 		return ""
 	}
-	return fmt.Sprintf("This pin (%s) may need a %s: if it stops with \"No %s found\", run the removal from inside the worktree's repository, or pass --config <that repository's %s>.",
+	if pinFound, err := pinWalkFindsConfig(env.Cwd); err != nil || (pinFound && !inRepository) {
+		return ""
+	}
+	return fmt.Sprintf("This pin (%s) may need a %s: it looks for one from the working directory up to the filesystem root, so it may use a file above this repository or stop with \"No %s found\". Pass --config <that repository's %s>, or run the removal from inside the worktree's repository.",
 		text.Printable(pin.Release), brand.ConfigFile, brand.ConfigFile, brand.ConfigFile)
+}
+
+// pinWalkFindsConfig mirrors the search of a 0.1.x teardown pin: from startDir
+// up to the filesystem root, the nearest regular treerig.toml, ignoring .git.
+// It says whether there is one.
+//
+// TODO(#210): goes with needsConfigHint, which the teardown-run contract
+// removes.
+func pinWalkFindsConfig(startDir string) (bool, error) {
+	current, err := layout.Resolve(startDir)
+	if err != nil {
+		return false, err
+	}
+	for {
+		info, statErr := os.Stat(filepath.Join(current, brand.ConfigFile))
+		switch {
+		case statErr == nil && info.Mode().IsRegular():
+			return true, nil
+		case statErr == nil, errors.Is(statErr, os.ErrNotExist), errors.Is(statErr, syscall.ENOTDIR):
+		default:
+			return false, statErr
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return false, nil
+		}
+		current = parent
+	}
 }
 
 // withHint puts hint, when there is one, after detail.

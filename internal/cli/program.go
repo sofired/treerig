@@ -177,11 +177,11 @@ var configCommands = []string{
 // use commands.ContextWithoutConfig), each with what its --config says of the
 // default. status needs one unless a worktree is named, so it says that.
 var configOptional = map[string]string{
-	"list":            "nearest above cwd, if any",
-	"shared down":     "nearest above cwd, if any",
-	"status":          "nearest above cwd; none needed when a worktree is named",
-	"worktree remove": "nearest above cwd, if any",
-	"worktree unlock": "nearest above cwd, if any",
+	"list":            "nearest in the repository, if any",
+	"shared down":     "nearest in the repository, if any",
+	"status":          "nearest in the repository; none needed when a worktree is named",
+	"worktree remove": "nearest in the repository, if any",
+	"worktree unlock": "nearest in the repository, if any",
 }
 
 // declareGroupsAndConfig gives each of the root's commands its help group
@@ -199,7 +199,7 @@ func declareGroupsAndConfig(root *cobra.Command) {
 		}
 		fallback, optional := configOptional[path]
 		if !optional {
-			fallback = "nearest above cwd"
+			fallback = "nearest in the repository"
 		}
 		addConfigFlag(cmd, fallback)
 	}
