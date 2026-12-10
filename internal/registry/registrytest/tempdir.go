@@ -85,4 +85,9 @@ func PlantUnopenable(t testing.TB, path string) {
 		}
 		t.Fatalf("cannot move the socket from %s to %s: %v", bound, path, err)
 	}
+	// The scratch directory is empty now and may sit beside path, in the very
+	// directory the test reads: it goes at once, not at the test's end.
+	if err := os.Remove(short); err != nil {
+		t.Fatal(err)
+	}
 }
