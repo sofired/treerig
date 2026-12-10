@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -339,9 +340,12 @@ func TestV010StateCorpus(t *testing.T) {
 
 	for _, store := range corpusStores {
 		t.Run("the corpus holds the "+store.name+" at the format this build writes", func(t *testing.T) {
+			// An older directory may hold none of a store that did not exist
+			// when it was made (the removal marker, in v0.1.0): the store is
+			// required in some directory, not in every one.
 			var found []string
+			var matched bool
 			for _, dir := range corpusDirectories(t) {
-				var matched bool
 				for _, pattern := range store.globs {
 					paths, err := filepath.Glob(filepath.Join(dir, pattern))
 					if err != nil {
@@ -354,11 +358,10 @@ func TestV010StateCorpus(t *testing.T) {
 						}
 					}
 				}
-				if !matched {
-					t.Errorf("%s holds no %s: a pattern of %v matches no file", filepath.Base(dir), store.name, store.globs)
-				}
 			}
-			if len(found) == 0 {
+			if !matched {
+				t.Errorf("no corpus directory holds the %s: no file matches %v", store.name, store.globs)
+			} else if len(found) == 0 {
 				t.Errorf("no corpus directory holds the %s at format %d, the one this build writes. Add the next version's directory with internal/cli/testdata/regenerate-corpus.sh (see internal/cli/testdata/v0.1.0/README.md), keep the older ones, and keep the reader for the previous format (docs/design/state.md, \"Adding a migration\").", store.name, store.current)
 			}
 		})
@@ -411,14 +414,21 @@ func TestV010StateCorpus(t *testing.T) {
 					"ok    registrations  1 readable",
 					"ok    locks  none held",
 					"ok    this worktree      registered as feature-login.acme.localhost",
-					// The port's own line depends on whether 127.0.0.1:30004 is free on
-					// this machine (doctor probes the real host), so only its prefix is
-					// the corpus's.
-					"ok    shared service mailpit port 8025  ",
 				} {
 					if !strings.Contains(result.stdout, line) {
 						t.Errorf("doctor has no line %q:\n%s\n%s", line, result.stdout, fmt.Sprintf(corpusHint, version))
 					}
+				}
+			})
+
+			t.Run("doctor reads the shared-service record's ports", func(t *testing.T) {
+				root := newCorpusRoot(t, dir)
+				result := root.run("doctor")
+				// ok when 127.0.0.1:30004 is free on this machine, warn when
+				// something holds it (doctor probes the real host): either way the
+				// record's port was read.
+				if !regexp.MustCompile(`(?m)^ +(ok|warn) +shared service mailpit port 8025 `).MatchString(result.stdout) {
+					corpusFatalf(t, version, "doctor has no shared service mailpit port 8025 line:\n%s", result.stdout)
 				}
 			})
 
@@ -466,8 +476,9 @@ func TestV010StateCorpus(t *testing.T) {
 				// Nothing in this build reads either yet: their readers are the later
 				// steps' (`restore`, `unlock --list`), which add cases here. Until then
 				// this pins only that the files are what v0.1.0 made and that the held
-				// record passes the lock record's format check; no lock reader or
-				// stale-holder logic sees it.
+				// record is in the format its own version wrote (the one of the
+				// released records beside it, not this build's: the current format
+				// is the store check's); no lock reader or stale-holder logic sees it.
 				for name, want := range map[string]string{"backup/dump.sql": "acme dump\n", "backup/manifest": "stage=backup\n"} {
 					got, err := os.ReadFile(filepath.Join(dir, name))
 					if err != nil || string(got) != want {
@@ -478,8 +489,10 @@ func TestV010StateCorpus(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if verdict, _ := stateformat.JSON(held, stateformat.LockRecord); verdict != stateformat.Current || bytes.Contains(held, []byte("releasedAt")) {
-					t.Errorf("held/worktree.holder is not a held record of format %d: %s", stateformat.LockRecord, held)
+				heldPath := filepath.Join(dir, "held", "worktree.holder")
+				wantFormat := corpusFormatOf(t, filepath.Join(dir, "treerig-home", "router", "lock.holder"))
+				if got := corpusFormatOf(t, heldPath); got != wantFormat || bytes.Contains(held, []byte("releasedAt")) {
+					t.Errorf("held/worktree.holder is not a held record of format %d (its version's own): %s", wantFormat, held)
 				}
 			})
 		})

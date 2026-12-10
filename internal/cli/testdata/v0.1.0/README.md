@@ -90,8 +90,8 @@ A migration's pull request runs the script with its own build, which adds the ne
 version's directory and keeps this one:
 
 ```sh
-go build -ldflags "-X github.com/sofired/treerig/internal/brand.Version=<next>" -o /tmp/treerig-next ./cmd/treerig
-internal/cli/testdata/regenerate-corpus.sh --binary /tmp/treerig-next --version <next>
+go build -o "$PWD/treerig-next" -ldflags "-X github.com/sofired/treerig/internal/brand.Version=<next>" ./cmd/treerig
+internal/cli/testdata/regenerate-corpus.sh --binary "$PWD/treerig-next" --version <next>
 ```
 
 After that version is tagged, whoever cut the release runs the same command on the

@@ -337,9 +337,10 @@ Nothing here implements one.
    `worktree remove`); the directory's README names its origin. The test fails
    until each store's current number is in some directory, and fails if the build
    can no longer read an older one. The migration's pull request runs
-   `internal/cli/testdata/regenerate-corpus.sh --binary PATH --version <next>`
-   with its own build (`go build -ldflags "-X
-   github.com/sofired/treerig/internal/brand.Version=<next>"`), which adds
+   `internal/cli/testdata/regenerate-corpus.sh --binary "$PWD/treerig-next"
+   --version <next>` with its own build (made in the repository root by
+   `go build -o "$PWD/treerig-next" -ldflags "-X
+   github.com/sofired/treerig/internal/brand.Version=<next>" ./cmd/treerig`), which adds
    `testdata/v<next>/` and keeps every older directory. After that version is
    tagged, whoever cut the release runs the script again on the release binary,
    by hand (no workflow does it), to replace the directory with what the release

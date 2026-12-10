@@ -17,9 +17,10 @@
 #       it checks the archive against the SHA-256 release-smoke.sh commits, and
 #       the binary against the archive, before it runs anything.
 #   regenerate-corpus.sh --binary PATH --version LABEL
-#       testdata/v<LABEL>/ from any binary: a migration's own build
-#       (`go build -ldflags "-X github.com/sofired/treerig/internal/brand.Version=LABEL"`)
-#       adds the next version's directory; after that version is tagged,
+#       testdata/v<LABEL>/ from any binary: a migration's own build, made in
+#       the repository root with
+#       `go build -o "$PWD/treerig-next" -ldflags "-X github.com/sofired/treerig/internal/brand.Version=LABEL" ./cmd/treerig`
+#       and passed as `--binary "$PWD/treerig-next"`, adds the next version's directory; after that version is tagged,
 #       whoever cut the release reruns this on the release binary, by hand.
 #
 # Needs git, python3 and a Unix with flock-compatible locking (Linux or macOS),
@@ -63,6 +64,10 @@ while [ $# -gt 0 ]; do
     *) die "unknown option '$1'" ;;
   esac
 done
+
+# The script changes directory, so a relative path is made absolute first.
+case $dir in '' | /*) ;; *) dir=$PWD/$dir ;; esac
+case $binary in '' | /*) ;; *) binary=$PWD/$binary ;; esac
 
 case $(uname -s) in Linux) os=linux ;; Darwin) os=darwin ;; *) die "unsupported OS $(uname -s)" ;; esac
 case $(uname -m) in x86_64 | amd64) arch=amd64 ;; arm64 | aarch64) arch=arm64 ;; *) die "unsupported CPU $(uname -m)" ;; esac
