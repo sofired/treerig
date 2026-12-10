@@ -488,10 +488,10 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 		// Contract 1 declares neither of the flags #211 removes, so a removal
 		// that used one cannot be handed to it.
 		if options.Domain != "" {
-			return refuseRemove(target, "`--domain` is not a flag of the pinned teardown binary's removal contract. Name the worktree by its UUID or host.", nil)
+			return refuseRemove(target, "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead.", nil)
 		}
 		if options.LabelNamespace != "" {
-			return refuseRemove(target, "`--label-namespace` is not a flag of the pinned teardown binary's removal contract. Its label namespace is read from the registration.", nil)
+			return refuseRemove(target, "the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it.", nil)
 		}
 		argv = stableChildArgs(env, options)
 	default:
@@ -504,6 +504,11 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 		configHint = needsConfigHint(env, version, pin)
 	}
 
+	// The probe can take up to its timeout, and a signal caught meanwhile would
+	// be forgotten by the exec: stop here, as before the probe.
+	if err := ctx.Err(); err != nil {
+		return context.Cause(ctx)
+	}
 	// The descriptor is checked again as late as it can be (elsewhere than
 	// Linux, where there is no fexecve, that is the SameFile test).
 	execPath, err := binary.ExecPath()
@@ -542,6 +547,11 @@ func refuseRun(env *Env, target, path, controlHome, again string, err error) err
 		}
 	}
 	reason := text.OneLine(reasonWithoutPath(cause), 200)
+	if started != nil && cause == err {
+		// A start failure with no errno of its own to map: its own detail, which is
+		// a predicate that ends in a full stop.
+		reason = text.OneLine(strings.TrimSuffix(started.Detail, "."), 200)
+	}
 	switch {
 	case errors.Is(cause, syscall.EACCES) || errors.Is(cause, syscall.ENOEXEC):
 		return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s (%s). If the filesystem holding the control home (%s) cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME.",

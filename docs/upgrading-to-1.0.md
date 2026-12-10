@@ -162,10 +162,13 @@ newer release once there is one.
 before it runs it, and refuses, removing nothing, a pin that answers a newer
 contract than this treerig knows (update treerig, or pin an older release), one
 that does not answer within 30 seconds and one whose answer treerig does not
-recognise (pin it again). A pin that speaks the contract is not handed
-`--domain` or `--label-namespace`: with one of them `worktree remove` refuses
-before running it. Name the worktree by its UUID or host instead; its label
-namespace is read from its registration. A 0.1.x pin is run as before.
+recognise (pin it again). A pin that speaks the contract takes neither
+`--domain` nor `--label-namespace`: with one of them `worktree remove` refuses
+before running it. Name the worktree by its UUID or host instead of using
+`--domain`, and leave `--label-namespace` out, since the pin reads the label
+namespace from the registration. For a pin newer than treerig, update treerig or
+pin a release this build knows: `treerig teardown pin --release <version>`. A
+0.1.x pin is run as before.
 
 ## Git
 

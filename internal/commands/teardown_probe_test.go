@@ -3,6 +3,7 @@ package commands_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"syscall"
@@ -187,39 +188,36 @@ func TestTeardownProbe(t *testing.T) {
 		}
 	})
 
-	t.Run("a probe that cannot be started reuses the exec's refusals", func(t *testing.T) {
+	t.Run("a probe that cannot be started reuses the exec's refusals, one wording per cause", func(t *testing.T) {
+		const generic = "could not run the pinned teardown binary %s (%s). Pin it again with %s."
+		const noexec = "could not run the pinned teardown binary %s (%s). If the filesystem holding the control home (%s) cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME."
+		const noProc = "could not run the pinned teardown binary %s (no such file or directory). treerig runs the file it verified through /proc/self/fd, and /proc is not available to this process; mount /proc, or run treerig where /proc is available."
 		for _, tc := range []struct {
-			code, want string
+			code, detail string
+			want         func(f *gateFixture) string
 		}{
-			{"EACCES", "could not run the pinned teardown binary %s (permission denied). If the filesystem holding the control home (%s) cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME."},
-			{"ENOEXEC", "could not run the pinned teardown binary %s (exec format error). If the filesystem holding the control home (%s) cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME."},
-			{"ENOENT", "could not run the pinned teardown binary %s (no such file or directory). treerig runs the file it verified through /proc/self/fd, and /proc is not available to this process; mount /proc, or run treerig where /proc is available."},
-			{"", "could not run the pinned teardown binary %s (failed to spawn). Pin it again with %s."},
+			{"EACCES", "is not executable (EACCES).", func(f *gateFixture) string {
+				return fmt.Sprintf(noexec, f.stored(f.digest), "permission denied", f.control.ControlHome)
+			}},
+			{"ENOEXEC", "is not a valid executable (ENOEXEC).", func(f *gateFixture) string {
+				return fmt.Sprintf(noexec, f.stored(f.digest), "exec format error", f.control.ControlHome)
+			}},
+			{"ENOENT", "does not exist (ENOENT).", func(f *gateFixture) string { return fmt.Sprintf(noProc, f.stored(f.digest)) }},
+			// A code nothing maps, and no code at all: the generic row, with
+			// the start error's own detail.
+			{"EPERM", "failed to spawn (operation not permitted).", func(f *gateFixture) string {
+				return fmt.Sprintf(generic, f.stored(f.digest), "failed to spawn (operation not permitted)", pinAgainFor(f))
+			}},
+			{"", "failed to spawn: fork/exec: resource temporarily unavailable.", func(f *gateFixture) string {
+				return fmt.Sprintf(generic, f.stored(f.digest), "failed to spawn: fork/exec: resource temporarily unavailable", pinAgainFor(f))
+			}},
 		} {
 			f := newGateFixture(t)
 			f.pinnedFile(t)
-			f.probeErr = &run.StartError{Command: "/proc/self/fd/9", Code: tc.code, Detail: "failed to spawn", ExitCode: 126}
-			err := f.remove(commands.RemoveOptions{Yes: true})
-			second := "`treerig teardown pin --file " + f.file + " --sha256 " + f.digest + " --release my-build`"
-			if tc.code != "" {
-				second = f.control.ControlHome
-			}
-			want := tc.want
-			if strings.Count(want, "%s") == 2 {
-				want = strings.Replace(want, "%s", f.stored(f.digest), 1)
-				want = strings.Replace(want, "%s", second, 1)
-			} else {
-				want = strings.Replace(want, "%s", f.stored(f.digest), 1)
-			}
-			if tc.code == "" {
-				want = strings.Replace(want, "(failed to spawn)", "(`/proc/self/fd/9` could not be started: it failed to spawn)", 1)
-			}
-			if err == nil || !strings.HasPrefix(err.Error(), "Refusing to remove this worktree: could not run the pinned teardown binary "+f.stored(f.digest)) || len(f.calls) != 0 {
-				t.Errorf("%q: err = %v, exec calls %v", tc.code, err, f.calls)
-				continue
-			}
-			if tc.code != "" && !strings.Contains(err.Error(), strings.TrimPrefix(want, "could not run the pinned teardown binary "+f.stored(f.digest))) {
-				t.Errorf("%q: err = %v\nwant it to contain %q", tc.code, err, want)
+			f.probeErr = &run.StartError{Command: "/proc/self/fd/9", Code: tc.code, Detail: tc.detail, ExitCode: 126}
+			wantRefusal(t, f.remove(commands.RemoveOptions{Yes: true}), teardownRefusal("this worktree", tc.want(f)))
+			if len(f.calls) != 0 {
+				t.Errorf("%q: exec calls %v", tc.code, f.calls)
 			}
 		}
 	})
@@ -236,13 +234,24 @@ func TestTeardownProbe(t *testing.T) {
 		}
 	})
 
+	t.Run("a signal that lands after the probe answered stops the gate before the exec", func(t *testing.T) {
+		f := newGateFixture(t)
+		f.pinnedFile(t)
+		ctx, cancel := context.WithCancelCause(context.Background())
+		f.env.Runner = &cancellingRunner{Runner: f.env.Runner, cancel: func() { cancel(context.Canceled) }, after: true}
+		err := commands.Remove(ctx, f.env, commands.RemoveOptions{Yes: true, Version: "0.0.0-dev"})
+		if !errors.Is(err, context.Canceled) || len(f.calls) != 0 || len(f.probes) != 1 {
+			t.Fatalf("err = %v, exec calls %v, probes %d; want the probe answered and no exec", err, f.calls, len(f.probes))
+		}
+	})
+
 	t.Run("a contract-1 pin refuses --domain and --label-namespace before the exec", func(t *testing.T) {
 		for _, tc := range []struct {
 			options commands.RemoveOptions
 			detail  string
 		}{
-			{commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost"}, "`--domain` is not a flag of the pinned teardown binary's removal contract. Name the worktree by its UUID or host."},
-			{commands.RemoveOptions{Identifier: "feature-login", LabelNamespace: "dev.example"}, "`--label-namespace` is not a flag of the pinned teardown binary's removal contract. Its label namespace is read from the registration."},
+			{commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost"}, "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead."},
+			{commands.RemoveOptions{Identifier: "feature-login", LabelNamespace: "dev.example"}, "the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it."},
 		} {
 			f := newGateFixture(t)
 			f.pinnedFile(t)
@@ -263,20 +272,31 @@ func TestTeardownProbe(t *testing.T) {
 	})
 }
 
+// pinAgainFor is the command that pins f's file pin again.
+func pinAgainFor(f *gateFixture) string {
+	return "`treerig teardown pin --file " + f.file + " --sha256 " + f.digest + " --release my-build`"
+}
+
 // unrecognised is the refusal for a probe answer treerig does not recognise.
 func unrecognised(f *gateFixture, how, again string) string {
 	return "the pinned teardown binary " + f.stored(f.digest) + " gave an answer to `teardown run --contract` that treerig does not recognise (" + how + "). Pin it again with " + again + "."
 }
 
-// cancellingRunner cancels the context as the probe starts and then answers as
-// its Runner does.
+// cancellingRunner cancels the context as the probe starts (or, with after,
+// once it has answered) and otherwise answers as its Runner does.
 type cancellingRunner struct {
 	run.Runner
 	cancel func()
+	after  bool
 }
 
-// Run cancels, then delegates.
+// Run cancels, before or after delegating.
 func (r *cancellingRunner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
+	if !r.after {
+		r.cancel()
+		return r.Runner.Run(ctx, spec)
+	}
+	result, err := r.Runner.Run(ctx, spec)
 	r.cancel()
-	return r.Runner.Run(ctx, spec)
+	return result, err
 }

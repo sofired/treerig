@@ -19,13 +19,27 @@ import (
 )
 
 // The probe's bounds: a first run of a fresh binary on macOS can be slow (a
-// Gatekeeper scan, among the reasons), so thirty seconds; its answer is one
-// line, so four kilobytes; and a probe that forked is gone after the grace.
+// Gatekeeper scan, among the reasons), so thirty seconds (probeTimeout); its
+// answer is one line, so four kilobytes; and a probe that forked is gone after
+// the grace.
 const (
-	probeTimeout     = 30 * time.Second
 	probeOutputLimit = 4 * 1024
 	probeKillAfter   = 2 * time.Second
 )
+
+// probeTimeout is how long the probe is given; SetProbeTimeoutForTest shortens
+// it for a test that hangs one.
+var probeTimeout = 30 * time.Second
+
+// SetProbeTimeoutForTest overrides how long the gate waits for the probe's
+// answer, for a test that needs a probe to time out without waiting out the
+// real thirty seconds. Returns a func that restores the previous value;
+// callers defer it so an override never leaks into another test.
+func SetProbeTimeoutForTest(d time.Duration) (restore func()) {
+	previous := probeTimeout
+	probeTimeout = d
+	return func() { probeTimeout = previous }
+}
 
 // probeKind is what the probe's answer means.
 type probeKind int

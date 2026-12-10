@@ -105,6 +105,18 @@ func buildProbeStub(t *testing.T, invoked, dir, mode string) (record string) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("building the stand-in: %v\n%s", err, output)
 	}
+	// Registered before any run can fail an assertion: whatever the stand-in
+	// started (the flood probe, its SIGTERM-ignoring child) is killed at the end.
+	t.Cleanup(func() {
+		for _, name := range []string{".pid", ".child"} {
+			if raw, err := os.ReadFile(record + name); err == nil {
+				if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
+					_ = syscall.Kill(-pid, syscall.SIGKILL)
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+				}
+			}
+		}
+	})
 	pin := runTreerig(t, invoked, dir, []string{"teardown", "pin", "--file", stub, "--sha256", fileSHA256(t, stub), "--release", "stub-label", "--yes"}, treerigOptions{})
 	if pin.Code != 0 {
 		t.Fatalf("pin = %+v", pin)
@@ -211,32 +223,14 @@ func TestTeardownProbe(t *testing.T) {
 		}
 	})
 
-	t.Run("a probe that never answers is refused after 30 seconds, and is gone", func(t *testing.T) {
-		if testing.Short() {
-			t.Skip("waits out the probe's 30 second timeout")
-		}
-		dir := scratchTeardownRoot(t)
-		record := buildProbeStub(t, invoked, dir, "hang")
-		start := time.Now()
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{timeout: 90 * time.Second})
-		if result.Code != 1 || result.Stdout != "" ||
-			!strings.Contains(result.Stderr, "did not answer `teardown run --contract` within 30 seconds, so treerig cannot tell which removal contract it speaks. Nothing was removed, and it is safe to run this again. If it keeps happening, pin it again with ") {
-			t.Fatalf("remove = %+v", result)
-		}
-		if elapsed := time.Since(start); elapsed < 29*time.Second {
-			t.Errorf("refused after %s, before the probe's timeout", elapsed)
-		}
-		wantGone(t, record+".pid", "the probe")
-	})
-
 	t.Run("a build pinned to a real build takes the stable form: its flags the contract does not declare are refused", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		if pin := runTreerig(t, pinned, dir, []string{"teardown", "pin", "--file", pinned, "--sha256", fileSHA256(t, pinned), "--release", "pinned-label", "--yes"}, treerigOptions{}); pin.Code != 0 {
 			t.Fatalf("pin = %+v", pin)
 		}
 		for _, c := range []struct{ flag, reason string }{
-			{"--domain", "`--domain` is not a flag of the pinned teardown binary's removal contract. Name the worktree by its UUID or host."},
-			{"--label-namespace", "`--label-namespace` is not a flag of the pinned teardown binary's removal contract. Its label namespace is read from the registration."},
+			{"--domain", "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead."},
+			{"--label-namespace", "the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it."},
 		} {
 			result := runTreerig(t, invoked, dir, []string{"worktree", "remove", c.flag, "dev.example", "--yes", "feature-login"}, treerigOptions{})
 			want := "[treerig] ERROR: Refusing to remove the worktree feature-login: " + c.reason + " Nothing was removed.\n"
