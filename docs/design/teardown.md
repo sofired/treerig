@@ -954,9 +954,10 @@ can be asked to run it by every other, years apart.
 - **`--yes`, `--keep-directory`, `--gone`, `--all`** mean what they mean for
   `remove` ([cli-1.0.md](cli-1.0.md)). `--all` needs `--gone`; `--gone` takes no
   `<worktree>`. Until #211 gives `remove` those flags, the contract declares
-  them and `teardown run` refuses each by name ("`--gone` is not available in
-  this build: remove each worktree by name.", today), exit 1, removing nothing, so the gate never passes one and
-  nothing is half-wired (see "A pin and a contract number it does not match").
+  them, and today `teardown run` refuses each by name with exit 1, removing
+  nothing (for example "--gone is not available in this build: remove each
+  worktree by name."), so the gate never passes one and nothing is half-wired
+  (see "A pin and a contract number it does not match").
 - **`-v`** only; `--progress` and `--dev-teardown` are never passed. `--dev-teardown`
   is a per-invocation flag of the invoked build and is refused by a pinned child
   (check 1).
