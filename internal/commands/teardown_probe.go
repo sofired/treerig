@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sofired/treerig/internal/clierr"
@@ -19,7 +20,7 @@ import (
 )
 
 // The probe's bounds: a first run of a fresh binary on macOS can be slow (a
-// Gatekeeper scan, among the reasons), so thirty seconds (probeTimeout); its
+// Gatekeeper scan, among the reasons), so thirty seconds (defaultProbeTimeout); its
 // answer is one line, so four kilobytes; and a probe that forked is gone after
 // the grace.
 const (
@@ -27,18 +28,21 @@ const (
 	probeKillAfter   = 2 * time.Second
 )
 
-// probeTimeout is how long the probe is given; SetProbeTimeoutForTest shortens
-// it for a test that hangs one.
-var probeTimeout = 30 * time.Second
+// defaultProbeTimeout is how long the probe is given.
+const defaultProbeTimeout = 30 * time.Second
 
-// SetProbeTimeoutForTest overrides how long the gate waits for the probe's
-// answer, for a test that needs a probe to time out without waiting out the
-// real thirty seconds. Returns a func that restores the previous value;
-// callers defer it so an override never leaks into another test.
-func SetProbeTimeoutForTest(d time.Duration) (restore func()) {
-	previous := probeTimeout
-	probeTimeout = d
-	return func() { probeTimeout = previous }
+// probeTimeoutOverride, in nanoseconds, replaces defaultProbeTimeout when it is
+// above zero. Only a test sets it (export_test.go), and atomically, so a gate
+// running alongside one never races on it.
+var probeTimeoutOverride atomic.Int64
+
+// probeTimeout is how long the probe is given: defaultProbeTimeout, unless a
+// test has shortened it.
+func probeTimeout() time.Duration {
+	if d := probeTimeoutOverride.Load(); d > 0 {
+		return time.Duration(d)
+	}
+	return defaultProbeTimeout
 }
 
 // probeKind is what the probe's answer means.
@@ -93,7 +97,7 @@ func probeSpec(control layout.Control, environ []string, path string) run.Spec {
 	return run.Spec{
 		Command: path, Args: []string{"teardown", "run", "--contract"}, Dir: control.TeardownDir,
 		Env: probeEnviron(environ), AllowFailure: true, Output: run.Capture,
-		Timeout: probeTimeout, OutputLimit: probeOutputLimit, KillAfter: probeKillAfter,
+		Timeout: probeTimeout(), OutputLimit: probeOutputLimit, KillAfter: probeKillAfter,
 		Label: "teardown probe",
 	}
 }

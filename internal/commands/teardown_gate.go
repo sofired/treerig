@@ -475,7 +475,7 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 			outcome.newer, teardown.ContractNumber, name), nil)
 	case probeTimedOut:
 		return &gateRefusal{message: fmt.Sprintf("Refusing to remove %s: the pinned teardown binary %s did not answer `teardown run --contract` within %d seconds, so treerig cannot tell which removal contract it speaks. Nothing was removed, and it is safe to run this again. If it keeps happening, pin it again with %s.",
-			target, text.Printable(check.Path), int(probeTimeout.Seconds()), again)}
+			target, text.Printable(check.Path), int(probeTimeout().Seconds()), again)}
 	case probeUnrecognised:
 		return refuseRemove(target, fmt.Sprintf("the pinned teardown binary %s gave an answer to `teardown run --contract` that treerig does not recognise (%s). Pin it again with %s.",
 			text.Printable(check.Path), outcome.how, again), nil)

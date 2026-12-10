@@ -132,7 +132,7 @@ func TestTeardownProbe(t *testing.T) {
 		}
 	})
 
-	t.Run("a probe that is not answered is never retried or stored: the pin is asked again on the next removal", func(t *testing.T) {
+	t.Run("an answer is never stored: the pin is asked again on the next removal", func(t *testing.T) {
 		f := newGateFixture(t)
 		f.pinnedFile(t)
 		for i := 0; i < 2; i++ {
@@ -142,6 +142,21 @@ func TestTeardownProbe(t *testing.T) {
 		}
 		if len(f.probes) != 2 {
 			t.Fatalf("probes = %d, want one per removal", len(f.probes))
+		}
+	})
+
+	t.Run("a probe that is not answered is not retried within a removal, and is asked again on the next", func(t *testing.T) {
+		f := newGateFixture(t)
+		f.pinnedFile(t)
+		f.probe = run.Result{TimedOut: true}
+		for i := 0; i < 2; i++ {
+			err := f.remove(commands.RemoveOptions{Yes: true})
+			if err == nil || errors.Is(err, errExecStopped) || !strings.Contains(err.Error(), "did not answer") {
+				t.Fatalf("removal %d: err = %v, want the timeout refusal", i+1, err)
+			}
+		}
+		if len(f.probes) != 2 || len(f.calls) != 0 {
+			t.Fatalf("probes = %d, exec calls = %d; want one probe per removal and no exec", len(f.probes), len(f.calls))
 		}
 	})
 
