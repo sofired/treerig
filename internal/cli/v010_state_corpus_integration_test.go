@@ -472,7 +472,7 @@ func TestV010StateCorpus(t *testing.T) {
 				}
 			})
 
-			t.Run("the backup bundle and a held lock record are as v0.1.0 wrote them", func(t *testing.T) {
+			t.Run("corpus integrity, no reader yet: the backup bundle and the held lock record are intact", func(t *testing.T) {
 				// Nothing in this build reads either yet: their readers are the later
 				// steps' (`restore`, `unlock --list`), which add cases here. Until then
 				// this pins only that the files are what v0.1.0 made and that the held
