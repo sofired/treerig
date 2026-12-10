@@ -22,6 +22,17 @@ func (f *gateFixture) teardownRun(options commands.TeardownRunOptions, argv ...s
 	return commands.TeardownRun(context.Background(), f.env, options)
 }
 
+// wantPastGate fails unless err is what the removal returns once the gate has
+// let it go on: the fixture's working directory is no Git worktree and none was
+// named, so the removal stops there. Nil, a refusal or any other error fails.
+func (f *gateFixture) wantPastGate(t *testing.T, err error) {
+	t.Helper()
+	want := "There is no worktree to remove here: " + f.env.Cwd + " is not inside a Git worktree. Name one with 'treerig worktree remove <worktree>'."
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v\nwant the removal past the gate: %s", err, want)
+	}
+}
+
 // A direct `teardown run` is no way around the gate: it goes through
 // teardownGate as `worktree remove` does, with the same Env seams, and every
 // branch of the gate answers the same (docs/design/teardown.md, "The gate when
@@ -30,17 +41,22 @@ func TestTeardownRunGate(t *testing.T) {
 	const thisWorktree = "this worktree"
 
 	t.Run("does nothing when Executable or Exec is not wired", func(t *testing.T) {
+		// A development build with no pin would refuse, so the removal's own
+		// error past the gate, with no exec, no executable lookup and nothing
+		// logged, shows the gate did not run.
 		f := newGateFixture(t)
 		f.env.Exec = nil
-		err := f.teardownRun(commands.TeardownRunOptions{Yes: true}, "--yes")
-		if err != nil && strings.Contains(err.Error(), "Refusing to remove") {
-			t.Fatalf("err = %v, want the gate skipped", err)
+		executables := 0
+		f.env.Executable = func() (string, error) { executables++; return f.running, nil }
+		f.wantPastGate(t, f.teardownRun(commands.TeardownRunOptions{Yes: true}, "--yes"))
+		if executables != 0 || len(f.calls) != 0 || f.logged() != "" {
+			t.Fatalf("Executable calls %d, exec calls %v, stderr %q; want the gate untouched", executables, f.calls, f.logged())
 		}
 		f.env.Exec = func(string, []string, []string) error { t.Fatal("Exec called"); return nil }
 		f.env.Executable = nil
-		err = f.teardownRun(commands.TeardownRunOptions{Yes: true}, "--yes")
-		if err != nil && strings.Contains(err.Error(), "Refusing to remove") {
-			t.Fatalf("err = %v, want the gate skipped", err)
+		f.wantPastGate(t, f.teardownRun(commands.TeardownRunOptions{Yes: true}, "--yes"))
+		if len(f.calls) != 0 || f.logged() != "" {
+			t.Fatalf("exec calls %v, stderr %q; want the gate untouched", f.calls, f.logged())
 		}
 	})
 
@@ -58,10 +74,7 @@ func TestTeardownRunGate(t *testing.T) {
 	t.Run("a release build with no pin relocates through bin and says nothing", func(t *testing.T) {
 		f := newGateFixture(t)
 		f.execErr = nil
-		err := f.teardownRun(commands.TeardownRunOptions{Yes: true, Version: "0.1.0-rc.3"}, "--yes")
-		if err != nil && strings.Contains(err.Error(), "Refusing") {
-			t.Fatalf("err = %v, want no refusal", err)
-		}
+		f.wantPastGate(t, f.teardownRun(commands.TeardownRunOptions{Yes: true, Version: "0.1.0-rc.3"}, "--yes"))
 		hash, herr := binstore.HashFile(f.running)
 		if herr != nil {
 			t.Fatal(herr)
@@ -98,10 +111,7 @@ func TestTeardownRunGate(t *testing.T) {
 	t.Run("a pinned child proceeds when the pin names it, says so and does not exec again", func(t *testing.T) {
 		f := newGateFixture(t)
 		f.asPinnedChild(f.pinnedFile(t))
-		err := f.teardownRun(commands.TeardownRunOptions{Yes: true}, "--yes")
-		if err != nil && strings.Contains(err.Error(), "Refusing") {
-			t.Fatalf("err = %v, want the gate to let the removal go on", err)
-		}
+		f.wantPastGate(t, f.teardownRun(commands.TeardownRunOptions{Yes: true}, "--yes"))
 		if len(f.calls) != 0 {
 			t.Fatalf("a pinned child exec-ed again: %v", f.calls)
 		}
@@ -141,10 +151,7 @@ func TestTeardownRunGate(t *testing.T) {
 	t.Run("--dev-teardown warns, relocates through bin and execs the copy with the flag in argv", func(t *testing.T) {
 		f := newGateFixture(t)
 		f.execErr = nil
-		err := f.teardownRun(commands.TeardownRunOptions{Yes: true, DevTeardown: true, Version: "9.9.9"}, "--dev-teardown", "--yes")
-		if err != nil && strings.Contains(err.Error(), "Refusing") {
-			t.Fatalf("err = %v", err)
-		}
+		f.wantPastGate(t, f.teardownRun(commands.TeardownRunOptions{Yes: true, DevTeardown: true, Version: "9.9.9"}, "--dev-teardown", "--yes"))
 		hash, herr := binstore.HashFile(f.running)
 		if herr != nil {
 			t.Fatal(herr)
@@ -172,10 +179,7 @@ func TestTeardownRunGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.env.Executable = func() (string, error) { return bin, nil }
-		err = f.teardownRun(commands.TeardownRunOptions{Yes: true, DevTeardown: true}, "--dev-teardown", "--yes")
-		if err != nil && strings.Contains(err.Error(), "Refusing") {
-			t.Fatalf("err = %v", err)
-		}
+		f.wantPastGate(t, f.teardownRun(commands.TeardownRunOptions{Yes: true, DevTeardown: true}, "--dev-teardown", "--yes"))
 		if f.logged() != "" || len(f.calls) != 0 {
 			t.Fatalf("stderr %q, exec calls %v; want a silent copy that does not exec again", f.logged(), f.calls)
 		}
