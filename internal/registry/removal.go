@@ -123,8 +123,10 @@ const (
 
 // isPermanentReadError says err means the file can never be read: ENXIO and
 // EOPNOTSUPP (a socket, which cannot be opened), EACCES and EPERM. Any other
-// error (EIO, EMFILE, ENFILE, a short read) may pass, or may be hiding a marker
-// a newer treerig wrote, so it refuses and nothing is replaced.
+// error (EIO, EMFILE, ENFILE, a short read) may pass, so it refuses and nothing
+// is replaced. EACCES and EPERM may also hide a marker a newer treerig wrote;
+// that marker is replaced like any other this build cannot read, the accepted
+// cost of a way out (docs/design/state.md).
 func isPermanentReadError(err error) bool {
 	return errors.Is(err, syscall.ENXIO) || errors.Is(err, syscall.EOPNOTSUPP) ||
 		errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM)
@@ -205,8 +207,9 @@ func (s *Store) MarkRemoving(ctx context.Context, worktreeID, expectedSlug strin
 // (garbage, a foreign format, oversized, a symbolic link or another kind of
 // file), or that can never be looked at (markerUnreadable), is replaced by a current marker,
 // atomically and without opening it, and reported as a *ClearedMarker so the
-// user is told. A marker of a newer format
-// is still refused and never touched.
+// user is told. A marker it can read and that is of a newer format is still
+// refused and never touched; one behind EACCES or EPERM cannot be told from any
+// other unreadable marker, so it is replaced too (docs/design/state.md).
 func (s *Store) BeginRemoval(ctx context.Context, worktreeID, expectedSlug string, writer Writer) (*ClearedMarker, error) {
 	return s.markRemoving(ctx, worktreeID, expectedSlug, writer, true)
 }

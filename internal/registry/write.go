@@ -409,7 +409,8 @@ func (s *Store) Remove(ctx context.Context, worktreeID, expectedSlug string, wri
 	removed := false
 	err := s.withRegistryLock(ctx, writer, func(context.Context) error {
 		// Before the record goes: a marker that cannot be deleted must not
-		// leave a deleted record behind it. A newer one is never touched, and
+		// leave a deleted record behind it. A newer one it can read is never
+		// touched (one behind EACCES or EPERM is replaced: see BeginRemoval), and
 		// one that failed to be read for a reason that may pass says nothing;
 		// one that is unusable, or can never be looked at, is no reason to
 		// refuse the command that clears it.
