@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -65,6 +66,9 @@ func TestTeardownProbeTimesOut(t *testing.T) {
 	})
 
 	f := newGateFixture(t)
+	// The stand-in is built for this machine, so the pin must expect this
+	// machine's executable format, not the fixture's linux_amd64.
+	f.env.OS, f.env.Arch = runtime.GOOS, runtime.GOARCH
 	content, err := os.ReadFile(stub)
 	if err != nil {
 		t.Fatal(err)
