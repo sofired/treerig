@@ -308,15 +308,11 @@ type completionGoldenCase struct {
 // the fixture's one populated, readable control home.
 func populated(f completionFixture) string { return f.controlHome }
 
-// TestGoldenCompletion replays every completionGoldenCases entry against
-// cli.Main, over one shared completionFixture, and compares its stdout,
-// stderr and exit code byte for byte against the committed fixture under
-// testdata/golden/<name>/ — see TestGolden's own doc comment for the
-// -update flag this shares.
-func TestGoldenCompletion(t *testing.T) {
-	fixture := newCompletionFixture(t)
-
-	cases := []completionGoldenCase{
+// completionGoldenCases lists every TestGoldenCompletion case over fixture.
+// TestFixtureDirectoriesMatchCases reads its names with a zero fixture, so a
+// case's name must never depend on the fixture (its args may).
+func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
+	return []completionGoldenCase{
 		{
 			// Shared services in file order, each described by what uses it.
 			name: "complete-shared-up-names",
@@ -494,8 +490,17 @@ func TestGoldenCompletion(t *testing.T) {
 			args: []string{"__complete", "run", "--config", fixture.configPath, "plan", ""},
 		},
 	}
+}
 
-	for _, tc := range cases {
+// TestGoldenCompletion replays every completionGoldenCases entry against
+// cli.Main, over one shared completionFixture, and compares its stdout,
+// stderr and exit code byte for byte against the committed fixture under
+// testdata/golden/<name>/ — see TestGolden's own doc comment for the
+// -update flag this shares.
+func TestGoldenCompletion(t *testing.T) {
+	fixture := newCompletionFixture(t)
+
+	for _, tc := range completionGoldenCases(fixture) {
 		t.Run(tc.name, func(t *testing.T) {
 			controlHome := populated
 			if tc.controlHome != nil {
