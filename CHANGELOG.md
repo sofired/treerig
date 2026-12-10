@@ -45,6 +45,13 @@ release may change commands, output and exit codes. [Upgrading to
   `TREERIG_ROOT`), while a path given with `--config` is used as given
   ([#290](https://github.com/sofired/treerig/pull/290);
   [upgrading](docs/upgrading-to-1.0.md#where-treerigtoml-is-found)).
+- `worktree remove` asks the pinned teardown binary which removal contract it
+  speaks before it runs it: a pin that answers a newer contract, does not answer
+  within 30 seconds, or answers something treerig does not recognise is refused
+  with nothing removed, and a pin that speaks the contract is not given
+  `--domain` or `--label-namespace`, which are refused
+  ([#210](https://github.com/sofired/treerig/issues/210);
+  [upgrading](docs/upgrading-to-1.0.md#teardown-pin)).
 - One set of state words in text and JSON, with `removing` for a worktree being
   removed ([#225](https://github.com/sofired/treerig/pull/225);
   [upgrading](docs/upgrading-to-1.0.md#state-words)).

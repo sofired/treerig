@@ -1,3 +1,1 @@
-Running the pinned teardown binary FIXTURE/control/teardown/DIGEST (release golden-pin) to remove this worktree.
-Running as the pinned teardown binary (version 0.0.0-dev).
-[treerig] ERROR: feature-login.acme.localhost records its resources as labelled under dev.treerig, not dev.wrong. Drop --label-namespace, or pass the recorded one.
+[treerig] ERROR: Refusing to remove this worktree: `--label-namespace` is not a flag of the pinned teardown binary's removal contract. Its label namespace is read from the registration. Nothing was removed.

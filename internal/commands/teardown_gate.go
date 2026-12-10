@@ -23,6 +23,7 @@ import (
 	"github.com/sofired/treerig/internal/clierr"
 	"github.com/sofired/treerig/internal/config"
 	"github.com/sofired/treerig/internal/layout"
+	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/semver"
 	"github.com/sofired/treerig/internal/stateformat"
 	"github.com/sofired/treerig/internal/teardown"
@@ -323,9 +324,12 @@ func ownershipProblem(commandName, version string, control layout.Control, binar
 //     refuse if the running build cannot identify itself (it might be the pinned
 //     child), refuse a control home inside a git work tree, open and verify the
 //     stored binary for this platform, refuse a store that is not private to
-//     this user, and exec the binary through the descriptor that was verified,
-//     with the caller's argv and an environment without loader variables. Every
-//     failure of a pin that exists refuses.
+//     this user, ask the binary through the descriptor that was verified which
+//     removal contract it speaks (the probe), and exec it through the same
+//     descriptor: with `teardown run`'s stable argv built from the options for
+//     contract 1, with the caller's own argv for a 0.1.x release, and an
+//     environment without loader variables. Every failure of a pin that exists
+//     refuses.
 func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 	if env.Executable == nil || env.Exec == nil {
 		return nil
@@ -431,7 +435,7 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 		return refuseRemove(target, problem, cause)
 	}
 
-	execPath, err := binary.ExecPath()
+	probePath, err := binary.ExecPath()
 	if err != nil {
 		return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s (%s). Pin it again with %s.",
 			text.Printable(check.Path), text.OneLine(err.Error(), 200), again), err)
@@ -448,31 +452,134 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 	if err := ctx.Err(); err != nil {
 		return context.Cause(ctx)
 	}
+
+	// Which form does the pin speak? Ask it, through the descriptor that was
+	// verified and with the answer stored nowhere (docs/design/teardown.md,
+	// "The probe").
+	var result run.Result
+	if env.Runner == nil {
+		err = errors.New("this process has no way to run a program")
+	} else {
+		result, err = env.Runner.Run(ctx, probeSpec(control, env.Environ, probePath))
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		return refuseRun(env, target, check.Path, controlHome, again, err)
+	}
+	outcome := classifyProbe(result)
+	switch outcome.kind {
+	case probeNewer:
+		return refuseRemove(target, fmt.Sprintf("the pinned teardown binary is newer than this treerig (removal contract %d; this build knows %d). Update treerig and run it again, or pin a release this build knows: `%s teardown pin --release <version>`.",
+			outcome.newer, teardown.ContractNumber, name), nil)
+	case probeTimedOut:
+		return &gateRefusal{message: fmt.Sprintf("Refusing to remove %s: the pinned teardown binary %s did not answer `teardown run --contract` within %d seconds, so treerig cannot tell which removal contract it speaks. Nothing was removed, and it is safe to run this again. If it keeps happening, pin it again with %s.",
+			target, text.Printable(check.Path), int(probeTimeout.Seconds()), again)}
+	case probeUnrecognised:
+		return refuseRemove(target, fmt.Sprintf("the pinned teardown binary %s gave an answer to `teardown run --contract` that treerig does not recognise (%s). Pin it again with %s.",
+			text.Printable(check.Path), outcome.how, again), nil)
+	}
+
+	var argv []string
+	configHint := ""
+	switch outcome.kind {
+	case probeStable:
+		// Contract 1 declares neither of the flags #211 removes, so a removal
+		// that used one cannot be handed to it.
+		if options.Domain != "" {
+			return refuseRemove(target, "`--domain` is not a flag of the pinned teardown binary's removal contract. Name the worktree by its UUID or host.", nil)
+		}
+		if options.LabelNamespace != "" {
+			return refuseRemove(target, "`--label-namespace` is not a flag of the pinned teardown binary's removal contract. Its label namespace is read from the registration.", nil)
+		}
+		argv = stableChildArgs(env, options)
+	default:
+		// A 0.1.x release: it knows only `worktree remove`, so it is run with
+		// the caller's argv, as before the probe existed.
+		//
+		// TODO(#210): step 3b replaces this with `worktree remove <uuid>` run
+		// from the target's main worktree, and deletes the filter and the guess.
+		argv = pinnedChildArgs(env.Args)
+		configHint = needsConfigHint(env, version, pin)
+	}
+
+	// The descriptor is checked again as late as it can be (elsewhere than
+	// Linux, where there is no fexecve, that is the SameFile test).
+	execPath, err := binary.ExecPath()
+	if err != nil {
+		return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s (%s). Pin it again with %s.",
+			text.Printable(check.Path), text.OneLine(err.Error(), 200), again), err)
+	}
 	notice := fmt.Sprintf("Running the pinned teardown binary %s (release %s) to remove %s.",
 		text.Printable(check.Path), text.Printable(pin.Release), target)
-	env.Logger.Info(withHint(withHint(notice, hint), needsConfigHint(env, version, pin)))
+	env.Logger.Info(withHint(withHint(notice, hint), configHint))
 	// The caller's argv[0] is kept, so the program still calls itself trig or
 	// treerig and not the hash it is stored under.
-	err = env.Exec(execPath, pinnedChildArgs(env.Args), childEnviron(env.Environ))
+	err = env.Exec(execPath, argv, childEnviron(env.Environ))
 	// Exec returns only when it failed; a nil return from a fake is refused
 	// too, since nothing may go on in this process unpinned.
 	if err == nil {
 		err = errors.New("the exec call returned without starting it")
 	}
-	reason := text.OneLine(reasonWithoutPath(err), 200)
+	return refuseRun(env, target, check.Path, controlHome, again, err)
+}
+
+// refuseRun is the refusal for a pinned binary that could not be run, by the
+// probe or by the exec: one wording per cause. A run.StartError, which is what
+// Env.Runner reports, reads as the errno behind it.
+func refuseRun(env *Env, target, path, controlHome, again string, err error) error {
+	cause := err
+	var started *run.StartError
+	if errors.As(err, &started) {
+		switch started.Code {
+		case "EACCES":
+			cause = syscall.EACCES
+		case "ENOEXEC":
+			cause = syscall.ENOEXEC
+		case "ENOENT":
+			cause = syscall.ENOENT
+		}
+	}
+	reason := text.OneLine(reasonWithoutPath(cause), 200)
 	switch {
-	case errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.ENOEXEC):
+	case errors.Is(cause, syscall.EACCES) || errors.Is(cause, syscall.ENOEXEC):
 		return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s (%s). If the filesystem holding the control home (%s) cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME.",
-			text.Printable(check.Path), reason, text.Printable(controlHome)), err)
-	case errors.Is(err, syscall.ENOENT) && env.OS == "linux":
+			text.Printable(path), reason, text.Printable(controlHome)), err)
+	case errors.Is(cause, syscall.ENOENT) && env.OS == "linux":
 		// The path handed to exec was /proc/self/fd/<n>: without /proc there is
 		// no way to run the file that was verified, and running its path instead
 		// would give up the guarantee.
 		return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s (%s). treerig runs the file it verified through /proc/self/fd, and /proc is not available to this process; mount /proc, or run treerig where /proc is available.",
-			text.Printable(check.Path), reason), err)
+			text.Printable(path), reason), err)
 	}
 	return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s (%s). Pin it again with %s.",
-		text.Printable(check.Path), reason, again), err)
+		text.Printable(path), reason, again), err)
+}
+
+// stableChildArgs is the argv of the pinned child on the stable path
+// (contract 1), built from what the user asked for and never filtered from
+// what they typed: argv[0] as the caller had it, `teardown run`, --yes and -v
+// when set, --config <path> when given, then `--` and the worktree text, so a
+// text that starts with a hyphen stays the target. The flags #211 adds
+// (--keep-directory, --gone, --all) join it, in the contract's order, when
+// RemoveOptions has them.
+func stableChildArgs(env *Env, options RemoveOptions) []string {
+	argv := []string{env.Args[0], "teardown", "run"}
+	if options.Yes {
+		argv = append(argv, "--yes")
+	}
+	if env.Verbose {
+		argv = append(argv, "-v")
+	}
+	if env.ConfigPath != "" {
+		argv = append(argv, "--config", env.ConfigPath)
+	}
+	argv = append(argv, "--")
+	if options.Identifier != "" {
+		argv = append(argv, options.Identifier)
+	}
+	return argv
 }
 
 // removeValueFlags are the flags of `worktree remove` that take their value

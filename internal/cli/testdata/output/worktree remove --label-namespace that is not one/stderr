@@ -1,3 +1,1 @@
-Running the pinned teardown binary FIXTURE/control/teardown/DIGEST (release golden-pin) to remove this worktree.
-Running as the pinned teardown binary (version 0.0.0-dev).
-[treerig] ERROR: --label-namespace must look like a reverse domain, e.g. dev.example, not "Not One".
+[treerig] ERROR: Refusing to remove this worktree: `--label-namespace` is not a flag of the pinned teardown binary's removal contract. Its label namespace is read from the registration. Nothing was removed.

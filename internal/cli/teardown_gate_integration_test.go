@@ -169,8 +169,8 @@ func TestTeardownGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
-		wantStart := "Running the pinned teardown binary " + stored + " (release pinned-label) to remove this worktree.\n" +
-			"[treerig] ERROR: Refusing to remove this worktree: could not run the pinned teardown binary " + stored + " (permission denied). " +
+		// The probe is the first thing run, so the refusal comes before any notice.
+		wantStart := "[treerig] ERROR: Refusing to remove this worktree: could not run the pinned teardown binary " + stored + " (permission denied). " +
 			"If the filesystem holding the control home (" + filepath.Join(dir, "control-home", "control-home") + ") cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME. Nothing was removed.\n"
 		if result.Code != 1 || result.Stdout != "" || result.Stderr != wantStart {
 			t.Fatalf("remove = %+v\nwant stderr\n%s", result, wantStart)

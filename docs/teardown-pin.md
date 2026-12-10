@@ -187,8 +187,21 @@ build refuses. Otherwise:
 - With an intact pin it prints `Running the pinned teardown binary <path>
   (release <release>) to remove <this worktree | the worktree X>.` on stderr,
   followed by the newer-build sentence below when it applies, and replaces itself
-  with the stored copy. The program name you invoked it as (`trig` or `treerig`)
-  and your arguments pass through, and so does your environment without the
+  with the stored copy. First it asks the stored copy which removal contract it
+  speaks, by running it as `teardown run --contract` (one line of output, in the
+  pin store's directory, with a short list of environment variables, and given
+  30 seconds). A copy that answers `treerig-teardown-run 1` is run as `teardown
+  run` with what you asked for: `--yes`, `-v`, `--config <file>`, then `--` and
+  the worktree you named, under the program name you invoked it as (`trig` or
+  `treerig`). A copy that answers a higher number is refused as newer than this
+  treerig (update treerig, or pin a release this build knows), and so is one that
+  does not answer in time or answers something treerig does not recognise (pin it
+  again). Such a copy does not take `--domain` or `--label-namespace`: with one
+  of them treerig refuses before running it, since the copy reads the worktree's
+  label namespace from its registration (name the worktree by its UUID or host
+  instead). A 0.1.x copy, which answers the probe with an error, is run as
+  before, with your arguments less `-v` and `--progress`. Your environment passes
+  through, without the
   `LD_*`, `DYLD_*`, `GODEBUG` and `GOFLAGS` variables, which change what a
   program loads or how its runtime behaves before its first line runs. The pinned
   binary prints `Running as the pinned teardown binary (version <version>).`, does

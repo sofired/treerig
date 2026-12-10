@@ -74,3 +74,40 @@ func TestRunnerTimeoutWhenTheDrainFails(t *testing.T) {
 		t.Fatalf("result = %+v: the drain's error must replace the timeout, not accompany it", result)
 	}
 }
+
+// A child stopped for flooding its output takes its whole process group with
+// it, as one stopped for its timeout does: a grandchild that ignores SIGTERM
+// is gone by the time Run returns (the teardown probe relies on it).
+func TestRunnerOutputOverflowDrainsTheGroup(t *testing.T) {
+	dir := scratch(t)
+	pidPath := filepath.Join(dir, "leader.pid")
+	readyPath := filepath.Join(dir, "trap.ready")
+	script := filepath.Join(dir, "flood.sh")
+	body := "#!/bin/sh\n" +
+		"echo $$ > \"" + pidPath + "\"\n" +
+		"sh -c 'trap \"\" TERM; : > \"" + readyPath + "\"; while :; do sleep 1; done' &\n" +
+		"while [ ! -e \"" + readyPath + "\" ]; do sleep 0.05; done\n" +
+		"exec yes\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	result, err := New().Run(context.Background(), run.Spec{
+		Command: script, Output: run.Capture, AllowFailure: true,
+		OutputLimit: 1024, KillAfter: 300 * time.Millisecond, Timeout: 30 * time.Second, Label: "probe",
+	})
+	if err != nil || !result.OutputOverflow {
+		t.Fatalf("result = %+v, err = %v; want the overflow", result, err)
+	}
+	raw, readErr := os.ReadFile(pidPath)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	pid, convErr := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if convErr != nil {
+		t.Fatal(convErr)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
+	if err := syscall.Kill(-pid, 0); err != syscall.ESRCH {
+		t.Fatalf("kill(-%d, 0) = %v; the stopped probe's group still has a process in it", pid, err)
+	}
+}
