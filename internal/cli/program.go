@@ -130,6 +130,9 @@ const (
 func addConfigFlag(cmd *cobra.Command, fallback string) {
 	cmd.Flags().String(configFlag, "", fmt.Sprintf("path to %s (default: %s)", brand.ConfigFile, fallback))
 	_ = cmd.MarkFlagFilename(configFlag, "toml")
+	if cmd.Hidden {
+		_ = cmd.Flags().MarkHidden(configFlag)
+	}
 }
 
 // rootGroups is the help group of each of the root's own commands. It maps
@@ -171,6 +174,7 @@ var configCommands = []string{
 	"route add", "route rm", "route ls",
 	"shared up", "shared down", "shared status",
 	"worktree remove", "worktree rename", "worktree unlock",
+	"teardown run",
 }
 
 // configOptional are the configCommands that work without a treerig.toml (they
@@ -181,6 +185,7 @@ var configOptional = map[string]string{
 	"shared down":     "nearest in the repository, if any",
 	"status":          "nearest in the repository; none needed when a worktree is named",
 	"worktree remove": "nearest in the repository, if any",
+	"teardown run":    "nearest in the repository, if any",
 	"worktree unlock": "nearest in the repository, if any",
 }
 
@@ -448,6 +453,46 @@ func removedCommand(commandName, path, replacement string) *cobra.Command {
 			return clierr.New(pointer)
 		},
 	}
+}
+
+// newTeardownRunCommand is the hidden `teardown run` (#210): `worktree remove`'s
+// removal behind the form a pinned binary is asked for. It is in no help
+// screen and no completion, so its flags are hidden too: cobra completes a
+// hidden command's visible flags when asked for them by path. --domain and
+// --label-namespace are not declared, as the contract has none.
+func newTeardownRunCommand(p *program, version string) *cobra.Command {
+	run := &cobra.Command{
+		Use:    "run [worktree]",
+		Short:  "remove a worktree's environment and directory (the form the pinned binary is run with)",
+		Hidden: true,
+		Args:   maxArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			env, err := p.env(cmd)
+			if err != nil {
+				return err
+			}
+			flag := func(name string) bool { v, _ := cmd.Flags().GetBool(name); return v }
+			return commands.TeardownRun(cmd.Context(), env, commands.TeardownRunOptions{
+				Identifier:    arg0(args),
+				Yes:           flag("yes"),
+				KeepDirectory: flag("keep-directory"),
+				Gone:          flag("gone"),
+				All:           flag("all"),
+				DevTeardown:   flag("dev-teardown"),
+				Version:       version,
+			})
+		},
+	}
+	run.Flags().Bool("yes", false, "skip the confirmation phrase")
+	run.Flags().Bool("keep-directory", false, "remove the environment and keep the directory (not available yet)")
+	run.Flags().Bool("gone", false, "remove the worktrees whose directory Git says is gone (not available yet)")
+	run.Flags().Bool("all", false, "with --gone: every repository (not available yet)")
+	run.Flags().Bool("dev-teardown", false, "remove with this build's own code, not a pinned teardown binary")
+	run.Flags().VisitAll(func(f *pflag.Flag) { f.Hidden = true })
+	run.ValidArgsFunction = func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		return noCompletions()
+	}
+	return run
 }
 
 // bareGroup is a command group's own RunE for when it is invoked with no
@@ -1341,6 +1386,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	}
 	teardownStatus.Flags().BoolVar(&teardownStatusJSON, "json", false, "machine-readable output")
 	teardownGroup.AddCommand(teardownStatus)
+	teardownGroup.AddCommand(newTeardownRunCommand(p, version))
 	root.AddCommand(teardownGroup)
 
 	root.SetOut(stdout)

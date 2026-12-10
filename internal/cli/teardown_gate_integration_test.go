@@ -13,9 +13,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sofired/treerig/internal/registry/registrytest"
 )
 
 // pinWithEnv pins binary as the teardown binary (a file pin, labelled label)
@@ -299,6 +302,185 @@ func TestTeardownGate(t *testing.T) {
 			if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
 				t.Fatalf("%s: remove = %+v\nwant stderr\n%s", name, result, want)
 			}
+		}
+	})
+}
+
+// The hidden `teardown run` is no way around the gate (docs/design/teardown.md,
+// "The gate when `teardown run` is run directly"): run by hand through real
+// processes it takes every branch `worktree remove` takes, and `--gone --all`
+// refuses `--yes` however it is reached.
+func TestTeardownRunGate(t *testing.T) {
+	pinned := buildVersioned(t, "pinned-test")
+	invoked := buildVersioned(t, "invoked-9.9.9")
+	released := buildVersioned(t, "0.1.0-rc.3")
+	pinnedDigest := fileSHA256(t, pinned)
+	run := []string{"teardown", "run", "--yes"}
+
+	pinnedRoot := func(t *testing.T) (dir, stored string) {
+		t.Helper()
+		dir = scratchTeardownRoot(t)
+		result := runTreerig(t, pinned, dir, []string{"teardown", "pin", "--file", pinned, "--sha256", pinnedDigest, "--release", "pinned-label", "--yes"}, treerigOptions{})
+		if result.Code != 0 {
+			t.Fatalf("pin = %+v", result)
+		}
+		return dir, filepath.Join(dir, "control-home", "control-home", "teardown", pinnedDigest)
+	}
+
+	t.Run("a development build with no pin refuses with the text `worktree remove` gives, and writes nothing", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		viaRemove := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		viaRun := runTreerig(t, invoked, dir, run, treerigOptions{})
+		if viaRun.Code != 1 || viaRun.Stdout != "" || viaRun.Stderr != viaRemove.Stderr || !strings.Contains(viaRun.Stderr, "Refusing to remove this worktree: this is a development build (invoked-9.9.9)") {
+			t.Fatalf("teardown run = %+v\nworktree remove = %+v", viaRun, viaRemove)
+		}
+		named := runTreerig(t, invoked, dir, []string{"teardown", "run", "--yes", "--", "feature-login"}, treerigOptions{})
+		if named.Code != 1 || !strings.HasPrefix(named.Stderr, "[treerig] ERROR: Refusing to remove the worktree feature-login: this is a development build") {
+			t.Fatalf("named = %+v", named)
+		}
+		for _, name := range []string{"bin", "teardown"} {
+			if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", name)); !os.IsNotExist(err) {
+				t.Errorf("%s: %v; a refusal must write nothing", name, err)
+			}
+		}
+	})
+
+	t.Run("a release build with no pin removes with itself, relocated through bin/", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		result := runTreerig(t, released, dir, run, treerigOptions{timeout: 60 * time.Second})
+		if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, "[treerig] ERROR: There is no worktree to remove here: ") ||
+			strings.Contains(result.Stderr, "Refusing") || strings.Contains(result.Stderr, "pinned") {
+			t.Fatalf("teardown run = %+v", result)
+		}
+		digest := fileSHA256(t, released)
+		if got := fileSHA256(t, filepath.Join(dir, "control-home", "control-home", "bin", digest)); got != digest {
+			t.Fatalf("relocated copy sha256 = %s", got)
+		}
+	})
+
+	t.Run("a pin wins: the pinned build runs in place of the invoked one, which the caller's argv names", func(t *testing.T) {
+		dir, stored := pinnedRoot(t)
+		result := runTreerig(t, invoked, dir, run, treerigOptions{argv0: "trig"})
+		want := "Running the pinned teardown binary " + stored + " (release pinned-label) to remove this worktree.\n" +
+			"Running as the pinned teardown binary (version pinned-test).\n"
+		if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, want) || strings.Contains(result.Stderr, "invoked-9.9.9") || strings.Contains(result.Stderr, "Refusing") {
+			t.Fatalf("teardown run = %+v\nwant stderr to start with\n%s", result, want)
+		}
+		if !strings.HasPrefix(strings.TrimPrefix(result.Stderr, want), "[trig] ERROR: There is no worktree to remove here: ") {
+			t.Fatalf("after the gate: %q", result.Stderr)
+		}
+	})
+
+	t.Run("a pinned binary run directly proceeds only when the pin names it, and refuses --dev-teardown", func(t *testing.T) {
+		dir, stored := pinnedRoot(t)
+		direct := runTreerig(t, stored, dir, run, treerigOptions{argv0: "treerig"})
+		if direct.Code != 1 || !strings.HasPrefix(direct.Stderr, "Running as the pinned teardown binary (version pinned-test).\n") {
+			t.Fatalf("direct = %+v", direct)
+		}
+		dev := runTreerig(t, stored, dir, append(slices.Clone(run), "--dev-teardown"), treerigOptions{argv0: "treerig"})
+		if dev.Code != 1 || dev.Stdout != "" || dev.Stderr != "[treerig] ERROR: Refusing --dev-teardown: this is a pinned teardown binary. Nothing was removed.\n" {
+			t.Fatalf("--dev-teardown = %+v", dev)
+		}
+		if err := os.Remove(filepath.Join(dir, "control-home", "control-home", "teardown", "pin.json")); err != nil {
+			t.Fatal(err)
+		}
+		orphan := runTreerig(t, stored, dir, run, treerigOptions{argv0: "treerig"})
+		if orphan.Code != 1 || !strings.Contains(orphan.Stderr, "this teardown binary "+stored+" is not the one the pin names") {
+			t.Fatalf("orphan = %+v", orphan)
+		}
+	})
+
+	t.Run("--dev-teardown warns once, relocates through bin/ and needs no pin", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		digest := fileSHA256(t, invoked)
+		result := runTreerig(t, invoked, dir, append(slices.Clone(run), "--dev-teardown"), treerigOptions{})
+		warning := "[treerig] WARNING: Removing with this build's own code (version invoked-9.9.9, sha256 " + digest + "), not a pinned teardown binary: code from this build runs during the removal.\n"
+		if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, warning) || strings.Count(result.Stderr, "WARNING") != 1 {
+			t.Fatalf("teardown run --dev-teardown = %+v\nwant stderr to start with\n%s", result, warning)
+		}
+		if got := fileSHA256(t, filepath.Join(dir, "control-home", "control-home", "bin", digest)); got != digest {
+			t.Fatalf("relocated copy sha256 = %s", got)
+		}
+	})
+
+	t.Run("--gone --all refuses --yes however it is reached, and --all needs --gone", func(t *testing.T) {
+		want := "[treerig] ERROR: --gone --all never accepts --yes: it reaches every repository on this machine, so it always asks.\n"
+		dir, stored := pinnedRoot(t)
+		bare := scratchTeardownRoot(t)
+		for name, c := range map[string]struct {
+			binary, dir string
+		}{
+			"a development build with no pin": {invoked, bare},
+			"a release build with no pin":     {released, bare},
+			"a build with a pin":              {invoked, dir},
+			"the pinned binary itself":        {stored, dir},
+		} {
+			result := runTreerig(t, c.binary, c.dir, []string{"teardown", "run", "--gone", "--all", "--yes"}, treerigOptions{argv0: "treerig"})
+			if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
+				t.Errorf("%s: --gone --all --yes = %+v", name, result)
+			}
+		}
+		all := runTreerig(t, stored, dir, []string{"teardown", "run", "--all"}, treerigOptions{argv0: "treerig"})
+		if all.Code != 1 || all.Stdout != "" || all.Stderr != "[treerig] ERROR: --all needs --gone: add --gone, or leave --all out.\n" {
+			t.Errorf("--all = %+v", all)
+		}
+	})
+
+	t.Run("--gone and --keep-directory are declared and refused by name until #211", func(t *testing.T) {
+		dir, _ := pinnedRoot(t)
+		for flag, next := range map[string]string{"--gone": "remove each worktree by name.", "--keep-directory": "this build never removes the worktree's directory."} {
+			result := runTreerig(t, invoked, dir, []string{"teardown", "run", flag}, treerigOptions{})
+			if result.Code != 1 || result.Stdout != "" || result.Stderr != "[treerig] ERROR: "+flag+" is not available in this build: "+next+"\n" {
+				t.Errorf("%s = %+v", flag, result)
+			}
+		}
+	})
+
+	t.Run("a direct run through a 0.1.x pin, which does not know teardown run, exits non-zero and removes nothing", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		// A stand-in for v0.1.0: it records its argv, and rejects the command
+		// the way cobra does, with exit 1 and nothing removed.
+		record := filepath.Join(dir, "old-pin-argv")
+		old := filepath.Join(registrytest.TempDir(t), "old-pin")
+		source := filepath.Join(registrytest.TempDir(t), "main.go")
+		stub := `package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+var record string
+
+func main() {
+	_ = os.WriteFile(record, []byte(strings.Join(os.Args[1:], "\n")+"\n"), 0o600)
+	fmt.Fprintln(os.Stderr, "Error: unknown command \"run\" for \"treerig teardown\"")
+	os.Exit(1)
+}
+`
+		if err := os.WriteFile(source, []byte(stub), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		build := exec.Command("go", "build", "-ldflags", "-X main.record="+record, "-o", old, source)
+		build.Dir = filepath.Dir(source)
+		if output, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("building the stand-in: %v\n%s", err, output)
+		}
+		pin := runTreerig(t, invoked, dir, []string{"teardown", "pin", "--file", old, "--sha256", fileSHA256(t, old), "--release", "0.1.0", "--yes"}, treerigOptions{})
+		if pin.Code != 0 {
+			t.Fatalf("pin = %+v", pin)
+		}
+		result := runTreerig(t, invoked, dir, run, treerigOptions{})
+		if result.Code == 0 || result.Stdout != "" || !strings.Contains(result.Stderr, "unknown command") {
+			t.Fatalf("teardown run = %+v, want the old pin's rejection and a non-zero exit", result)
+		}
+		got, err := os.ReadFile(record)
+		if err != nil || !strings.HasPrefix(string(got), "teardown\nrun\n") {
+			t.Fatalf("the old pin was handed %q (%v), want the caller's argv: teardown run ...", got, err)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "bin")); !os.IsNotExist(err) {
+			t.Fatalf("bin/: %v; nothing of the invoked build may run", err)
 		}
 	})
 }
