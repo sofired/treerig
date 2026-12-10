@@ -1,0 +1,19 @@
+[project]
+name = "acme"
+domain = "acme.localhost"
+[compose]
+file = "compose.yaml"
+[service.api]
+port = 8080
+[service.mail]
+subdomain = "mail"
+port = 8080
+[shared]
+file = "compose.shared.yaml"
+[shared.service.mailpit]
+port = 8025
+ports = [1025]
+used-by = ["api"]
+[hooks]
+backup = "./hooks/backup"
+restore = "./hooks/restore"

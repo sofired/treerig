@@ -223,6 +223,19 @@ binary's name scrubbed to `DIGEST`. `--dev-teardown` is a flag and nothing
 else: `internal/style` fails if a setting, a `treerig.toml` key or an
 environment variable names it.
 
+What each version wrote is kept under `internal/cli/testdata/v<version>/`
+(`v0.1.0` today; its README names the tag, the archive's SHA-256 and the script,
+`internal/cli/testdata/regenerate-corpus.sh`, which runs that version's binary
+against the shell fake Docker in `internal/cli/testdata/fakedocker`).
+`TestV010StateCorpus` copies each directory into a scratch root and runs `status`,
+`list`, `doctor`, `down` and `worktree remove` over it on every pull request, with
+no Docker, so a change to a stored format or its reader fails at once. It is in the
+`go` job, which runs the integration build on Linux and macOS, with and without
+cgo. A migration adds the next version's directory with the script's `--binary
+PATH --version <next>` from its own build and keeps the older ones; after the
+release is tagged, whoever cut it regenerates that directory from the release
+binary by hand (`docs/design/state.md`, "Adding a migration"). Never edit the corpus by hand: regenerate it.
+
 Every module with security-relevant behaviour — path containment, file
 modes, lock recovery, identity markers — has a dedicated test file. Keep it
 that way.

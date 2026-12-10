@@ -326,6 +326,24 @@ Nothing here implements one.
    reads the old name until it has run. The pre-release rename (owner decision,
    2026-10-15) changed every storage name without a migration, because nothing
    had shipped; from the first release (v0.1.0-rc.2) this rule applies in full.
-7. **Test it** with a fixture of the previous format in `testdata`, an upgrade
-   test over it, and refusal tests for the new number. A change that cannot
-   migrate refuses instead, in the words of the refusal above.
+7. **Test the step itself** with a fixture of the previous format in
+   `testdata`, an upgrade test over it, and refusal tests for the new number: the
+   one-off test of this migration. A change that cannot migrate refuses instead,
+   in the words of the refusal above.
+8. **Add the next version's directory to the corpus**, the permanent test of
+   every migration. What each version wrote is kept under
+   `internal/cli/testdata/v<version>/` and `TestV010StateCorpus` reads every such
+   directory with the current build (`status`, `list`, `doctor`, `down` and
+   `worktree remove`); the directory's README names its origin. The test fails
+   until each store's current number is in some directory, and fails if the build
+   can no longer read an older one. The migration's pull request runs
+   `internal/cli/testdata/regenerate-corpus.sh --binary "$PWD/treerig-next"
+   --version <next>` with its own build (made in the repository root by
+   `go build -o "$PWD/treerig-next" -ldflags "-X
+   github.com/sofired/treerig/internal/brand.Version=<next>" ./cmd/treerig`), which adds
+   `testdata/v<next>/` and keeps every older directory. After that version is
+   tagged, whoever cut the release runs the script again on the release binary,
+   by hand (no workflow does it), to replace the directory with what the release
+   wrote. The older directories and
+   the reader for the previous format stay. The removal marker has no entry
+   yet: v0.1.0 never wrote one, and the first release that does adds it.
