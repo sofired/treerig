@@ -299,14 +299,25 @@ The `-race` integration run above also runs the streams contract
 (`internal/cli/streams_integration_test.go`'s `TestStreamsContract`), against
 a binary it builds itself.
 
-`internal/cli/testdata/golden/` and `internal/cli/testdata/output/` are
-plain, hand-maintained fixture corpora: update a fixture by hand, or by
-running `go test ./internal/cli/... -run TestGolden -update` after a change
-to the command tree, help wording or an error message. `-update` only writes
-what `cli.Main` produced over the fixture; it never judges whether that
-output is correct, so review every diff it leaves before committing it, the
-same way any other testdata file in this repository is updated. See
-golden_test.go's and output_integration_test.go's own package comments.
+`internal/cli/testdata/golden/`, `output/` and `teardown/` are plain,
+hand-maintained fixture corpora, one directory per case: update a fixture by
+hand, or run `go test ./internal/cli/... -run 'TestGolden|TestTeardown' -update`
+after a change to the command tree, help wording or an error message.
+`-update` covers `golden/` and `teardown/`; `output/` is edited by hand.
+`-update` only writes what `cli.Main` produced over the fixture; it never
+judges whether that output is correct, so review every diff it leaves before
+committing it, the same way any other testdata file in this repository is
+updated. See golden_test.go's and output_integration_test.go's own package
+comments.
+
+`-update` never prunes either. A pull request that renames or deletes a case
+moves or deletes its directory in the same change: `git mv` or `git rm` the
+directory, then run the check. `TestFixtureDirectoriesMatchCases` (`golden/`
+and `teardown/`, in a plain `go test ./internal/cli/`) and
+`TestOutputFixtureDirectoriesMatchCases` (`output/`, only with `-tags
+integration`) fail on any entry of the tree, a stray file included, that no
+case names, and on a case with no directory. Other entries of
+`internal/cli/testdata` are not checked.
 
 `schema/treerig.schema.json` is generated, not written: `treerig config schema`
 prints it from the same `internal/shape` definitions that validate

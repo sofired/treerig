@@ -136,6 +136,30 @@ func (g teardownGolden) writePin(t *testing.T, body string) {
 	}
 }
 
+// teardownFixtureNames lists every directory under testdata/teardown a case
+// reads: the pin cases, and each status case in its text and its -json form.
+// TestFixtureDirectoriesMatchCases matches them against the directories.
+func teardownFixtureNames() []string {
+	var names []string
+	for _, tc := range teardownPinCases() {
+		names = append(names, tc.name)
+	}
+	for _, tc := range teardownStatusCases() {
+		names = append(names, tc.name, statusJSONName(tc.name))
+	}
+	return names
+}
+
+// statusJSONName is the fixture name of a status case's --json form.
+func statusJSONName(name string) string { return name + "-json" }
+
+// teardownStatusCase is one TestTeardownStatusGolden case, run in text and
+// in --json form.
+type teardownStatusCase struct {
+	name  string
+	setup func(t *testing.T, g teardownGolden)
+}
+
 // compareTeardownGolden checks (or, with -update, writes) one fixture.
 func compareTeardownGolden(t *testing.T, name, stdout, stderr string, code int) {
 	t.Helper()
@@ -155,62 +179,70 @@ func compareTeardownGolden(t *testing.T, name, stdout, stderr string, code int) 
 	}
 }
 
-// TestTeardownPinGolden replays the pin cases.
-func TestTeardownPinGolden(t *testing.T) {
-	t.Run("pin-file-yes", func(t *testing.T) {
-		g := newTeardownGolden(t)
-		stdout, stderr, code := g.run(t, "teardown", "pin", "--file", g.file, "--sha256", g.digest, "--release", "my-build", "--yes")
-		compareTeardownGolden(t, "pin-file-yes", stdout, stderr, code)
-	})
-
-	t.Run("pin-file-sha-mismatch", func(t *testing.T) {
-		g := newTeardownGolden(t)
-		wrong := binstore.Hash([]byte("not the file"))
-		stdout, stderr, code := g.run(t, "teardown", "pin", "--file", g.file, "--sha256", wrong, "--release", "my-build", "--yes")
-		compareTeardownGolden(t, "pin-file-sha-mismatch", stdout, stderr, code)
-	})
-
-	t.Run("pin-file-not-executable", func(t *testing.T) {
-		g := newTeardownGolden(t)
-		// An empty file is refused the same way on every platform; a script,
-		// a foreign architecture and the rest are internal/teardown's tests.
-		empty := []byte{}
-		if err := os.WriteFile(g.file, empty, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		stdout, stderr, code := g.run(t, "teardown", "pin", "--file", g.file, "--sha256", binstore.Hash(empty), "--release", "my-build", "--yes")
-		compareTeardownGolden(t, "pin-file-not-executable", stdout, stderr, code)
-	})
-
-	// The plan is shown only on a terminal, which cli.Main cannot give a test:
-	// the command runs in process with an Env that has one, writing to the same
-	// logger the CLI would. Nothing echoes the typed answer here, so the
-	// success line follows the "> " prompt on one line.
-	t.Run("pin-file-plan", func(t *testing.T) {
-		g := newTeardownGolden(t)
-		var stdout, stderr bytes.Buffer
-		env := &commands.Env{
-			CommandName: "treerig", Logger: logger.NewConsole("treerig", &stdout, &stderr), Getenv: g.getenv,
-			OS: runtime.GOOS, Arch: runtime.GOARCH, Cwd: g.base,
-			Stdin: strings.NewReader("pin teardown binary\n"), StdinIsTTY: true, Stderr: &stderr,
-		}
-		err := commands.TeardownPin(context.Background(), env, commands.TeardownPinOptions{
-			File: g.file, SHA256: g.digest, Release: "my-build",
-			Now: func() time.Time { return time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC) },
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		compareTeardownGolden(t, "pin-file-plan", g.scrub(stdout.String()), g.scrub(stderr.String()), 0)
-	})
+// teardownPinCase is one TestTeardownPinGolden case: the fixture it replays
+// and a run that returns the stdout, stderr and exit code to compare.
+type teardownPinCase struct {
+	name string
+	run  func(t *testing.T, g teardownGolden) (string, string, int)
 }
 
-// TestTeardownStatusGolden replays the status cases, text and JSON.
-func TestTeardownStatusGolden(t *testing.T) {
-	cases := []struct {
-		name  string
-		setup func(t *testing.T, g teardownGolden)
-	}{
+// teardownPinCases lists every TestTeardownPinGolden case.
+func teardownPinCases() []teardownPinCase {
+	return []teardownPinCase{
+		// The plan is shown only on a terminal, which cli.Main cannot give a
+		// test: the command runs in process with an Env that has one, writing
+		// to the same logger the CLI would. Nothing echoes the typed answer
+		// here, so the success line follows the "> " prompt on one line.
+		{"pin-file-plan", func(t *testing.T, g teardownGolden) (string, string, int) {
+			var stdout, stderr bytes.Buffer
+			env := &commands.Env{
+				CommandName: "treerig", Logger: logger.NewConsole("treerig", &stdout, &stderr), Getenv: g.getenv,
+				OS: runtime.GOOS, Arch: runtime.GOARCH, Cwd: g.base,
+				Stdin: strings.NewReader("pin teardown binary\n"), StdinIsTTY: true, Stderr: &stderr,
+			}
+			err := commands.TeardownPin(context.Background(), env, commands.TeardownPinOptions{
+				File: g.file, SHA256: g.digest, Release: "my-build",
+				Now: func() time.Time { return time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC) },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return g.scrub(stdout.String()), g.scrub(stderr.String()), 0
+		}},
+		{"pin-file-yes", func(t *testing.T, g teardownGolden) (string, string, int) {
+			return g.run(t, "teardown", "pin", "--file", g.file, "--sha256", g.digest, "--release", "my-build", "--yes")
+		}},
+		{"pin-file-sha-mismatch", func(t *testing.T, g teardownGolden) (string, string, int) {
+			wrong := binstore.Hash([]byte("not the file"))
+			return g.run(t, "teardown", "pin", "--file", g.file, "--sha256", wrong, "--release", "my-build", "--yes")
+		}},
+		{"pin-file-not-executable", func(t *testing.T, g teardownGolden) (string, string, int) {
+			// An empty file is refused the same way on every platform; a
+			// script, a foreign architecture and the rest are
+			// internal/teardown's tests.
+			empty := []byte{}
+			if err := os.WriteFile(g.file, empty, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return g.run(t, "teardown", "pin", "--file", g.file, "--sha256", binstore.Hash(empty), "--release", "my-build", "--yes")
+		}},
+	}
+}
+
+// TestTeardownPinGolden replays the pin cases.
+func TestTeardownPinGolden(t *testing.T) {
+	for _, tc := range teardownPinCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newTeardownGolden(t)
+			stdout, stderr, code := tc.run(t, g)
+			compareTeardownGolden(t, tc.name, stdout, stderr, code)
+		})
+	}
+}
+
+// teardownStatusCases lists every TestTeardownStatusGolden case.
+func teardownStatusCases() []teardownStatusCase {
+	return []teardownStatusCase{
 		{"status-no-pin", func(*testing.T, teardownGolden) {}},
 		{"status-valid", func(t *testing.T, g teardownGolden) { g.pin(t) }},
 		{"status-binary-missing", func(t *testing.T, g teardownGolden) {
@@ -228,11 +260,15 @@ func TestTeardownStatusGolden(t *testing.T) {
 		{"status-foreign", func(t *testing.T, g teardownGolden) { g.writePin(t, `{"version": 1, "bogus": true}`) }},
 		{"status-newer", func(t *testing.T, g teardownGolden) { g.writePin(t, `{"version": 2}`) }},
 	}
-	for _, tc := range cases {
+}
+
+// TestTeardownStatusGolden replays the status cases, text and JSON.
+func TestTeardownStatusGolden(t *testing.T) {
+	for _, tc := range teardownStatusCases() {
 		for _, json := range []bool{false, true} {
 			name, args := tc.name, []string{"teardown", "status"}
 			if json {
-				name, args = name+"-json", append(args, "--json")
+				name, args = statusJSONName(name), append(args, "--json")
 			}
 			t.Run(name, func(t *testing.T) {
 				g := newTeardownGolden(t)

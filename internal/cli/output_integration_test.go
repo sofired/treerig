@@ -447,42 +447,46 @@ func readOutputGolden(t *testing.T, dir string, checkIndexPage bool) outputRun {
 	return run
 }
 
-func TestOutputGoldens(t *testing.T) {
-	binary := buildBinary(t)
-	base, _ := filepath.EvalSymlinks(t.TempDir())
+// outputCase is one TestOutputGoldens case, and the fixture directory
+// testdata/output/<name> it replays.
+type outputCase struct {
+	name  string
+	args  []string
+	decoy bool
+	// outsideRepository runs from the fixture's own base instead of its
+	// worktree, a directory with no Git repository or treerig.toml above it.
+	outsideRepository bool
+	// excludeStdoutLines drops any stdout line containing one of these
+	// substrings from both the golden and the live run before
+	// comparing — doctor's Node.js line, recorded in the golden but
+	// never printed by this build (there is no Go runtime version to
+	// check), the same way the overview refresh's own docker
+	// calls are excluded from the transcript above.
+	excludeStdoutLines []string
+	// unorderedDocker compares Docker as a set instead of a sequence:
+	// doctor asks Docker Engine and Compose concurrently in both
+	// builds, and which one's call lands in the transcript first is not
+	// itself meaningful.
+	unorderedDocker bool
+	// checkIndexPage additionally compares the overview page on
+	// disk (timestamp normalized) for a case whose verb refreshes it.
+	checkIndexPage bool
+	// excludeDockerCalls drops any Docker transcript entry containing one
+	// of these substrings from both the golden and the live run before
+	// comparing, filtering both sides the way excludeStdoutLines does.
+	excludeDockerCalls []string
+	// setup runs after newOutputFixture builds the checkout and before
+	// the live binary does, for a case that needs something on disk
+	// newOutputFixture does not already put there — configured hooks,
+	// for "doctor with hooks configured" below.
+	setup func(t *testing.T, f outputFixture)
+}
 
-	cases := []struct {
-		name  string
-		args  []string
-		decoy bool
-		// outsideRepository runs from the fixture's own base instead of its
-		// worktree, a directory with no Git repository or treerig.toml above it.
-		outsideRepository bool
-		// excludeStdoutLines drops any stdout line containing one of these
-		// substrings from both the golden and the live run before
-		// comparing — doctor's Node.js line, recorded in the golden but
-		// never printed by this build (there is no Go runtime version to
-		// check), the same way the overview refresh's own docker
-		// calls are excluded from the transcript above.
-		excludeStdoutLines []string
-		// unorderedDocker compares Docker as a set instead of a sequence:
-		// doctor asks Docker Engine and Compose concurrently in both
-		// builds, and which one's call lands in the transcript first is not
-		// itself meaningful.
-		unorderedDocker bool
-		// checkIndexPage additionally compares the overview page on
-		// disk (timestamp normalized) for a case whose verb refreshes it.
-		checkIndexPage bool
-		// excludeDockerCalls drops any Docker transcript entry containing one
-		// of these substrings from both the golden and the live run before
-		// comparing, filtering both sides the way excludeStdoutLines does.
-		excludeDockerCalls []string
-		// setup runs after newOutputFixture builds the checkout and before
-		// the live binary does, for a case that needs something on disk
-		// newOutputFixture does not already put there — configured hooks,
-		// for "doctor with hooks configured" below.
-		setup func(t *testing.T, f outputFixture)
-	}{
+// outputCases lists every TestOutputGoldens case.
+// TestOutputFixtureDirectoriesMatchCases reads its names to match them against
+// the directories under testdata/output.
+func outputCases() []outputCase {
+	return []outputCase{
 		// status asks Compose for the services while it asks Docker whether the
 		// router's container is up, so the order of those calls in the transcript
 		// is not itself meaningful (#203): unorderedDocker compares them as a set.
@@ -734,7 +738,14 @@ func TestOutputGoldens(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
+}
+
+// TestOutputGoldens replays every outputCases entry against the live binary.
+func TestOutputGoldens(t *testing.T) {
+	binary := buildBinary(t)
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+
+	for _, tc := range outputCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := filepath.Join(base, "fixture")
 			dir := filepath.Join("testdata", "output", tc.name)
