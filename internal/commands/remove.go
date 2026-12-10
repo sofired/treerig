@@ -144,11 +144,10 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 		stackNamespace = cctx.stackNamespace()
 	}
 
-	// A removal marker of a newer format (or one that cannot be looked at)
-	// refuses the removal here, before the inventory and the prompt: nothing is
-	// asked or touched on the strength of state it cannot judge. One this build
-	// did not write is no reason to refuse: this command clears it, with a
-	// warning.
+	// A removal marker of a newer format refuses the removal here, before the
+	// inventory and the prompt: nothing is asked or touched on the strength of
+	// state it cannot judge. One this build did not write, or cannot look at,
+	// is no reason to refuse: this command replaces it, with a warning.
 	if err := cctx.Registry.Store(target.RepositoryID).CheckRemovable(target.WorktreeID); err != nil {
 		return nil, err
 	}
@@ -226,7 +225,7 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 		if replaced != nil {
 			// Not a failure: an explicit removal is the way out of a marker
 			// nothing can use.
-			cctx.Logger.Warn(fmt.Sprintf("%s: %v.", host, replaced))
+			cctx.Logger.Warn(fmt.Sprintf("%s: %v", host, replaced))
 		}
 		stage = removalMarked
 		// Unroutes before this worktree's own resources are reaped — see
@@ -332,7 +331,7 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 			var cleared *registry.ClearedMarker
 			if errors.As(err, &cleared) {
 				// Not a failure: the removal is how an unusable marker goes.
-				cctx.Logger.Warn(fmt.Sprintf("%s: %v.", host, cleared))
+				cctx.Logger.Warn(fmt.Sprintf("%s: %v", host, cleared))
 			} else {
 				cctx.Logger.Warn(fmt.Sprintf("%s: %v. Delete the file by hand.", host, err))
 			}

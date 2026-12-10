@@ -21,6 +21,7 @@ import (
 	"github.com/sofired/treerig/internal/files"
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/registry"
+	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/worktree"
 	"github.com/sofired/treerig/internal/worktreestate"
@@ -278,12 +279,36 @@ func TestWorktreeRemove(t *testing.T) {
 				lines, _ := tc.Logger.Snapshot()
 				warned := false
 				for _, line := range lines {
-					warned = warned || strings.Contains(line, "warn:") && strings.Contains(line, paths.RemovalPath) && strings.Contains(line, "this removal cleared it")
+					warned = warned || strings.Contains(line, "warn:") && strings.Contains(line, paths.RemovalPath) && strings.Contains(line, "is not one this build wrote") && strings.Contains(line, "This removal goes on and replaces it.")
 				}
 				if !warned {
 					t.Fatalf("no warning naming %s in %q", paths.RemovalPath, lines)
 				}
 			})
+		}
+	})
+
+	t.Run("removes a worktree whose removal marker cannot be looked at, warning that it could not be read", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		paths := layout.WorktreeLayout(w.ControlHome, ref.RepositoryID, ref.WorktreeID)
+		registrytest.PlantUnopenable(t, paths.RemovalPath)
+		tc := w.Context("", acme, nil)
+
+		result, err := remove(t, tc, approved(commands.RemoveOptions{}))
+		if err != nil || result == nil || !result.Registration {
+			t.Fatalf("result = %+v, %v", result, err)
+		}
+		if _, statErr := os.Lstat(paths.RemovalPath); !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatalf("the marker path survived: %v", statErr)
+		}
+		lines, _ := tc.Logger.Snapshot()
+		warned := false
+		for _, line := range lines {
+			warned = warned || strings.Contains(line, "warn:") && strings.Contains(line, paths.RemovalPath) && strings.Contains(line, "Could not read the removal marker") && strings.Contains(line, "This removal goes on and replaces it.")
+		}
+		if !warned {
+			t.Fatalf("no warning that %s could not be read in %q", paths.RemovalPath, lines)
 		}
 	})
 

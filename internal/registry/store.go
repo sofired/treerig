@@ -34,6 +34,9 @@ type Store struct {
 	// failure to delete one that a record in the same directory did not have
 	// cannot otherwise be made.
 	removeFile func(string) error
+	// readMarkerFile reads the removal marker; readMarker when nil. A test
+	// sets it, to fail the read with an error no file can be made to give.
+	readMarkerFile func(string) ([]byte, error)
 }
 
 // NewStore is the registrations for one repository, sharing controlHome.
