@@ -46,6 +46,9 @@ type program struct {
 	exitCode  *int
 	// args is the command line after the program's name, as the root parses it.
 	args []string
+	// deferred is a failure a help function decided on: cobra's help path
+	// returns no error, so runMain reports this one after Execute.
+	deferred error
 }
 
 // env resolves cmd's own --config (declared by addConfigFlag on each command
@@ -466,7 +469,14 @@ func newTeardownRunCommand(p *program, version string) *cobra.Command {
 		Use:    "run [worktree]",
 		Short:  "remove a worktree's environment and directory (the form the pinned binary is run with)",
 		Hidden: true,
-		Args:   maxArgs(1),
+		// --contract stands alone, so with it any argument is its own refusal,
+		// not maxArgs's.
+		Args: func(cmd *cobra.Command, args []string) error {
+			if flag, _ := cmd.Flags().GetBool("contract"); flag {
+				return contractAlone(cmd, args)
+			}
+			return maxArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// The probe asks one question and builds nothing to answer it: no
 			// Env, so no working directory, environment or terminal probe and
@@ -495,6 +505,15 @@ func newTeardownRunCommand(p *program, version string) *cobra.Command {
 			})
 		},
 	}
+	// cobra answers --help before it validates arguments or runs the command,
+	// so --contract --help would print help and exit 0: refuse it here instead.
+	run.SetHelpFunc(func(cmd *cobra.Command, _ []string) {
+		if flag, _ := cmd.Flags().GetBool("contract"); flag {
+			p.deferred = clierr.New("--contract takes no other argument or flag.")
+			return
+		}
+		writeHelp(cmd, cmd.OutOrStdout(), false)
+	})
 	run.Flags().Bool("contract", false, "print the removal contract this build speaks, and nothing else")
 	run.Flags().Bool("yes", false, "skip the confirmation phrase")
 	run.Flags().Bool("keep-directory", false, "remove the environment and keep the directory (not available yet)")

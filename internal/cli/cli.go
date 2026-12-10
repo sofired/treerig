@@ -104,6 +104,9 @@ func runMain(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv la
 	root.SetContext(ctx)
 
 	err := root.Execute()
+	if err == nil && p.deferred != nil {
+		err = p.deferred
+	}
 	// Stopped before Finish can call Exit: a signal landing in the gap
 	// between here and Exit's own signal.Reset is simply absorbed, this
 	// process's own Notify no longer listening for it, rather than left

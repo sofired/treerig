@@ -149,6 +149,9 @@ func contractRun(t *testing.T, args ...string) (string, error) {
 	root := buildProgram("treerig", "0.0.0", p, &stdout, io.Discard)
 	root.SetArgs(append([]string{"teardown", "run"}, args...))
 	err := root.Execute()
+	if err == nil && p.deferred != nil {
+		err = p.deferred
+	}
 	return stdout.String(), err
 }
 
@@ -174,6 +177,18 @@ func TestTeardownRunContract(t *testing.T) {
 	})
 }
 
+// Without --contract, --help still prints teardown run's help: only the probe
+// refuses it.
+func TestTeardownRunHelpWithoutContract(t *testing.T) {
+	p := &program{exitCode: new(int)}
+	var stdout bytes.Buffer
+	root := buildProgram("treerig", "0.0.0", p, &stdout, io.Discard)
+	root.SetArgs([]string{"teardown", "run", "--help"})
+	if err := root.Execute(); err != nil || p.deferred != nil || !strings.Contains(stdout.String(), "teardown run") {
+		t.Fatalf("err = %v, deferred = %v, stdout %q; want teardown run's help", err, p.deferred, stdout.String())
+	}
+}
+
 // With any other argument or flag, --contract is a usage error and prints
 // nothing: the probe asks one question.
 func TestTeardownRunContractTakesNothingElse(t *testing.T) {
@@ -183,6 +198,7 @@ func TestTeardownRunContractTakesNothingElse(t *testing.T) {
 		{"--contract", "--dev-teardown"}, {"--contract", "-v"}, {"--contract", "--verbose"}, {"--contract", "--progress", "plain"},
 		{"--contract", "--config", "t.toml"}, {"--contract", "--", "feature-login"}, {"--contract", "feature-login"},
 		{"--yes", "--contract"}, {"--contract", "--gone", "--all", "--yes"},
+		{"--contract", "--help"}, {"--contract", "-h"}, {"--help", "--contract"}, {"--contract", "a", "b"},
 	} {
 		out, err := contractRun(t, args...)
 		if err == nil || err.Error() != want || out != "" {
