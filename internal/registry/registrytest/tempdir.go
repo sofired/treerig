@@ -50,15 +50,18 @@ const maxSocketPath = 100
 // opened for reading: open fails with ENXIO (EOPNOTSUPP on macOS), whoever
 // runs the test, which a file with its permissions taken away does not do as
 // root. A reader that gives a missing file one answer and a file it cannot
-// look at another is told the second. The socket is bound in a short
-// directory under os.TempDir (under /tmp when that makes the socket's path too
-// long for a socket) and renamed into place, since a socket path is limited to
-// about a hundred bytes and a test's own is longer, so path must be on the same
-// file system as that directory. The test is skipped where a bind is refused,
-// as in a sandbox.
+// look at another is told the second. A socket path is limited to about a
+// hundred bytes, so the socket is bound beside path when that fits, and the
+// rename into place never leaves its directory. Where it does not fit, it is
+// bound in a short directory under os.TempDir (or /tmp) and renamed across;
+// only then can the rename cross file systems, and only that case skips. The
+// test is also skipped where a bind is refused, as in a sandbox.
 func PlantUnopenable(t testing.TB, path string) {
 	t.Helper()
-	parent := os.TempDir()
+	parent := filepath.Dir(path)
+	if len(filepath.Join(parent, "s000000000", "s")) > maxSocketPath {
+		parent = os.TempDir()
+	}
 	if len(filepath.Join(parent, "s000000000", "s")) > maxSocketPath {
 		parent = "/tmp"
 	}
@@ -77,7 +80,7 @@ func PlantUnopenable(t testing.TB, path string) {
 		t.Fatal(err)
 	}
 	if err := os.Rename(bound, path); err != nil {
-		if errors.Is(err, syscall.EXDEV) {
+		if errors.Is(err, syscall.EXDEV) && parent != filepath.Dir(path) {
 			t.Skipf("cannot move the socket from %s to %s: they are on different file systems, which this machine's temp directories allow: %v", bound, path, err)
 		}
 		t.Fatalf("cannot move the socket from %s to %s: %v", bound, path, err)
