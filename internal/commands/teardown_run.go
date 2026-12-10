@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/sofired/treerig/internal/clierr"
+	"github.com/sofired/treerig/internal/teardown"
 )
 
 // TeardownRunOptions are `teardown run`'s argument and flags. --config and -v
@@ -67,4 +68,12 @@ func (o TeardownRunOptions) usageError() error {
 		return clierr.New("--gone --all never accepts --yes: it reaches every repository on this machine, so it always asks.")
 	}
 	return nil
+}
+
+// TeardownContract is `teardown run --contract`: it prints the contract's one
+// line on stdout and does nothing else. It is not the removing form, so it
+// answers without the gate, and it reads no treerig.toml, takes no lock and
+// touches neither Git, Docker nor the control home.
+func TeardownContract(env *Env) {
+	env.Logger.Output(teardown.ContractLine())
 }

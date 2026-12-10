@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/sofired/treerig/internal/commands"
+	"github.com/sofired/treerig/internal/logger"
 )
 
 // completeOutput is what `__complete args...` prints for a fresh tree.
@@ -62,7 +64,7 @@ func TestTeardownRunIsHidden(t *testing.T) {
 		t.Errorf("completing %q = %q", "teardo", rootWords)
 	}
 	flags := completeOutput(t, "teardown", "run", "--")
-	for _, name := range []string{"--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "--config", "--domain", "--label-namespace"} {
+	for _, name := range []string{"--contract", "--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "--config", "--domain", "--label-namespace"} {
 		if strings.Contains(flags, name) {
 			t.Errorf("completing teardown run's flags offers %s: %q", name, flags)
 		}
@@ -75,7 +77,7 @@ func TestTeardownRunIsHidden(t *testing.T) {
 // The form is `[--yes] [--keep-directory] [--gone [--all]] [-v] [--config
 // <path>] -- [<worktree>]`, with --dev-teardown for the person who types it.
 // Nothing else parses: not --domain or --label-namespace, which contract 1
-// does not declare, and not --contract until step 2b.
+// does not declare.
 func TestTeardownRunForm(t *testing.T) {
 	parse := func(args ...string) (*cobra.Command, error) {
 		root, _ := testProgram()
@@ -85,11 +87,11 @@ func TestTeardownRunForm(t *testing.T) {
 		}
 		return run, run.ParseFlags(args)
 	}
-	run, err := parse("--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "-v", "--config", "t.toml", "--", "-v")
+	run, err := parse("--contract", "--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "-v", "--config", "t.toml", "--", "-v")
 	if err != nil {
 		t.Fatalf("the form does not parse: %v", err)
 	}
-	for _, name := range []string{"yes", "keep-directory", "gone", "all", "dev-teardown", "verbose"} {
+	for _, name := range []string{"yes", "keep-directory", "gone", "all", "dev-teardown", "verbose", "contract"} {
 		if got, _ := run.Flags().GetBool(name); !got {
 			t.Errorf("--%s was not set", name)
 		}
@@ -100,7 +102,7 @@ func TestTeardownRunForm(t *testing.T) {
 	if got := run.Flags().Args(); !slices.Equal(got, []string{"-v"}) {
 		t.Errorf("after --, args = %q, want a hyphenated worktree text left alone", got)
 	}
-	for _, flag := range []string{"--domain=x", "--label-namespace=x", "--contract", "--json"} {
+	for _, flag := range []string{"--domain=x", "--label-namespace=x", "--json"} {
 		if _, err := parse(flag); err == nil || !strings.Contains(err.Error(), "unknown flag") {
 			t.Errorf("%s: err = %v, want an unknown flag", flag, err)
 		}
@@ -128,4 +130,46 @@ func TestTeardownRunValueFlagsAreKnownToTheGate(t *testing.T) {
 			t.Errorf("--%s has the short form -%s, which the gate does not read", f.Name, f.Shorthand)
 		}
 	})
+}
+
+// contractRun runs `teardown run args...` in a tree whose Env records what it
+// prints, and reports the recorder and the error.
+func contractRun(args ...string) (*logger.Recording, error) {
+	rec := &logger.Recording{}
+	p := &program{
+		buildEnv: func(configPath string) (*commands.Env, error) {
+			return &commands.Env{Logger: rec, ConfigPath: configPath}, nil
+		},
+		exitCode: new(int),
+	}
+	root := buildProgram("treerig", "0.0.0", p, io.Discard, io.Discard)
+	root.SetArgs(append([]string{"teardown", "run"}, args...))
+	return rec, root.Execute()
+}
+
+// `--contract` prints contract 1's line and nothing else.
+func TestTeardownRunContract(t *testing.T) {
+	rec, err := contractRun("--contract")
+	lines, printed := rec.Snapshot()
+	if err != nil || !slices.Equal(printed, []string{"treerig-teardown-run 1"}) || len(lines) != 0 {
+		t.Fatalf("err = %v, stdout %q, stderr %q; want the one line", err, printed, lines)
+	}
+}
+
+// With any other argument or flag, --contract is a usage error and prints
+// nothing: the probe asks one question.
+func TestTeardownRunContractTakesNothingElse(t *testing.T) {
+	const want = "--contract takes no other argument or flag."
+	for _, args := range [][]string{
+		{"--contract", "--yes"}, {"--contract", "--keep-directory"}, {"--contract", "--gone"}, {"--contract", "--all"},
+		{"--contract", "--dev-teardown"}, {"--contract", "-v"}, {"--contract", "--verbose"}, {"--contract", "--progress", "plain"},
+		{"--contract", "--config", "t.toml"}, {"--contract", "--", "feature-login"}, {"--contract", "feature-login"},
+		{"--yes", "--contract"}, {"--contract", "--gone", "--all", "--yes"},
+	} {
+		rec, err := contractRun(args...)
+		_, printed := rec.Snapshot()
+		if err == nil || err.Error() != want || len(printed) != 0 {
+			t.Errorf("%q: err = %v, stdout %q; want %q and nothing printed", args, err, printed, want)
+		}
+	}
 }

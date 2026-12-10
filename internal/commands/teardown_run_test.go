@@ -3,6 +3,7 @@ package commands_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -277,4 +278,63 @@ func TestTeardownRunArguments(t *testing.T) {
 			})
 		}
 	}
+}
+
+// `teardown run --contract` removes nothing, so it answers in every gate
+// setup, a development build with no pin included, where the removing form
+// refuses. It prints one line, logs nothing, execs nothing and leaves the
+// control home as it found it.
+func TestTeardownContract(t *testing.T) {
+	setups := map[string]func(f *gateFixture){
+		"a development build with no pin": func(*gateFixture) {},
+		"a release build with no pin":     func(*gateFixture) {},
+		"a build with a pin":              func(f *gateFixture) { f.pinnedFile(t) },
+		"the pinned child":                func(f *gateFixture) { f.asPinnedChild(f.pinnedFile(t)) },
+		"a pinned child whose pin was replaced": func(f *gateFixture) {
+			f.asPinnedChild(f.pinnedFile(t))
+			f.releasePin(t, "2.0.0", "another release")
+		},
+		"a build that cannot tell which file it is": func(f *gateFixture) {
+			f.pinnedFile(t)
+			f.env.Executable = func() (string, error) { return "", errors.New("no /proc") }
+		},
+		"seams not wired": func(f *gateFixture) { f.env.Exec, f.env.Executable = nil, nil },
+	}
+	for name, setup := range setups {
+		t.Run(name, func(t *testing.T) {
+			f := newGateFixture(t)
+			setup(f)
+			f.env.Args = []string{"trig", "teardown", "run", "--contract"}
+			before := fileListing(t, f.home)
+			commands.TeardownContract(f.env)
+			if f.printed() != "treerig-teardown-run 1" || f.logged() != "" || len(f.calls) != 0 {
+				t.Fatalf("stdout %q, stderr %q, exec calls %v; want the one line and nothing else", f.printed(), f.logged(), f.calls)
+			}
+			if after := fileListing(t, f.home); after != before {
+				t.Fatalf("the treerig home changed:\n%s\nwas\n%s", after, before)
+			}
+		})
+	}
+}
+
+// fileListing is every path under dir with its mode and size, for comparing
+// before and after.
+func fileListing(t *testing.T, dir string) string {
+	t.Helper()
+	var lines []string
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		lines = append(lines, fmt.Sprintf("%s %v %d %v", path, info.Mode(), info.Size(), info.ModTime().UnixNano()))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
 }

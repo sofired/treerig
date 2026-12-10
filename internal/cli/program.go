@@ -467,6 +467,19 @@ func newTeardownRunCommand(p *program, version string) *cobra.Command {
 		Hidden: true,
 		Args:   maxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// The probe: it takes nothing with it, and is answered before
+			// anything else is built or read.
+			if flag, _ := cmd.Flags().GetBool("contract"); flag {
+				if err := contractAlone(cmd, args); err != nil {
+					return err
+				}
+				env, err := p.env(cmd)
+				if err != nil {
+					return err
+				}
+				commands.TeardownContract(env)
+				return nil
+			}
 			env, err := p.env(cmd)
 			if err != nil {
 				return err
@@ -483,6 +496,7 @@ func newTeardownRunCommand(p *program, version string) *cobra.Command {
 			})
 		},
 	}
+	run.Flags().Bool("contract", false, "print the removal contract this build speaks, and nothing else")
 	run.Flags().Bool("yes", false, "skip the confirmation phrase")
 	run.Flags().Bool("keep-directory", false, "remove the environment and keep the directory (not available yet)")
 	run.Flags().Bool("gone", false, "remove the worktrees whose directory Git says is gone (not available yet)")
@@ -493,6 +507,21 @@ func newTeardownRunCommand(p *program, version string) *cobra.Command {
 		return noCompletions()
 	}
 	return run
+}
+
+// contractAlone is nil when --contract is the only thing on cmd's command line:
+// no argument and no other flag, -v and --progress included.
+func contractAlone(cmd *cobra.Command, args []string) error {
+	others := len(args) > 0
+	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if f.Name != "contract" {
+			others = true
+		}
+	})
+	if others {
+		return clierr.New("--contract takes no other argument or flag.")
+	}
+	return nil
 }
 
 // bareGroup is a command group's own RunE for when it is invoked with no
