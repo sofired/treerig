@@ -7,7 +7,8 @@ Usage:
   treerig route ls [flags]
 
 Flags:
-      --config string   path to treerig.toml (default: nearest above cwd)
+      --config string   path to treerig.toml (default: nearest in the
+                        repository)
   -h, --help            Show help
       --json            machine-readable output
 

@@ -4,7 +4,8 @@ Usage:
   treerig down [flags]
 
 Flags:
-      --config string   path to treerig.toml (default: nearest above cwd)
+      --config string   path to treerig.toml (default: nearest in the
+                        repository)
   -h, --help            Show help
 
 Global Flags:

@@ -309,8 +309,8 @@ func routeNameCompletions(routes []commands.HostRouteName, toComplete string) ([
 	return withPrefix(comps, toComplete), cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveKeepOrder
 }
 
-// completionConfig loads the treerig.toml cmd's own --config, or the nearest
-// one above the working directory, names: a config-file question, nothing a
+// completionConfig loads the treerig.toml cmd's own --config, or the one
+// config.LoadNearest finds for the working directory's repository, names: a config-file question, nothing a
 // CommandContext's registry or control home has any part in. Any failure is
 // returned for the caller to turn into noCompletions().
 func completionConfig(p *program, cmd *cobra.Command) (*config.Loaded, error) {

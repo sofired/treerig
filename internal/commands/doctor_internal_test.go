@@ -292,7 +292,7 @@ func testOpts(t *testing.T, overrides func(*doctorOptions)) doctorOptions {
 		Home: home, RouterStateDir: layout.RouterStateDirFrom(home), UserHome: filepath.Join(base, "user-home"),
 		RouterPort: settings.PortResolution{Port: 80, Source: settings.PortDefault, SettingsPath: layout.SettingsPathFrom(home)},
 		Runner:     newDoctorRunner(nil), Logger: logger.Silent{},
-		Router: newFakeRouterSource(), Checkout: checkoutNone("/nowhere"),
+		Router: newFakeRouterSource(), Checkout: checkoutNone("/nowhere", false),
 	}
 	if overrides != nil {
 		overrides(&opts)
@@ -2201,19 +2201,28 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 /* --------------------------------------------------------- findCheckout ---- */
 
 func TestFindCheckoutInternal(t *testing.T) {
-	// The search walks up to the filesystem root, so these assume no
-	// treerig.toml above the system's temporary directory — as the CLI tests do.
+	// markRepository gives dir a .git entry, where the search stops.
+	markRepository := func(t *testing.T, dir string) {
+		t.Helper()
+		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Run("finds nothing where there is no config, and loads the nearest one otherwise", func(t *testing.T) {
 		empty := t.TempDir()
+		markRepository(t, empty)
 		got, err := findCheckout("", empty)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.kind != "none" || got.searchedFrom != empty {
+		if got.kind != "none" || got.searchedFrom != empty || !got.inRepository {
 			t.Fatalf("got %+v", got)
 		}
 
-		project := t.TempDir()
+		// The loaded root is a resolved path, so the expected one is too (macOS
+		// temp directories sit behind the /var symlink).
+		project := registrytest.TempDir(t)
+		markRepository(t, project)
 		if err := os.WriteFile(filepath.Join(project, brand.ConfigFile),
 			[]byte("[project]\nname = \"acme\"\ndomain = \"acme.localhost\"\n[compose]\nfile = \"compose.yaml\"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -2233,6 +2242,7 @@ func TestFindCheckoutInternal(t *testing.T) {
 
 	t.Run("turns a config that does not load into a reportable error", func(t *testing.T) {
 		project := t.TempDir()
+		markRepository(t, project)
 		if err := os.WriteFile(filepath.Join(project, brand.ConfigFile), []byte("not = [valid"), 0o600); err != nil {
 			t.Fatal(err)
 		}

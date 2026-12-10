@@ -1,6 +1,6 @@
 --progress	'plain' prints one line per change and never redraws
 --verbose	Show what treerig runs, and every detail
---config	path to treerig.toml (default: nearest above cwd, if any)
+--config	path to treerig.toml (default: nearest in the repository, if any)
 --help	Show help
 --label-namespace	supply the Docker label namespace when there is no usable treerig.toml to say it
 --volumes	also delete the data volumes and release the pinned ports

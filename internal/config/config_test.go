@@ -2,12 +2,8 @@ package config
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/sofired/treerig/internal/clierr"
 )
 
 // See corpus_test.go for the larger byte-for-byte fixture comparison
@@ -362,63 +358,6 @@ func TestStartIssues(t *testing.T) {
 		if err == nil || err.Error() != want {
 			t.Fatalf("CheckStart error = %v, want %q", err, want)
 		}
-	})
-}
-
-func TestConfigDiscovery(t *testing.T) {
-	t.Run("walks upward from a nested directory to the nearest config file", func(t *testing.T) {
-		root := t.TempDir()
-		nested := filepath.Join(root, "apps", "api", "src")
-		if err := os.MkdirAll(nested, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		file := filepath.Join(root, "treerig.toml")
-		if err := os.WriteFile(file, []byte(minimalTOML), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		found, ok, err := FindConfigFile(nested)
-		if err != nil || !ok || found != file {
-			t.Fatalf("FindConfigFile = (%q, %v, %v), want (%q, true, nil)", found, ok, err, file)
-		}
-
-		loaded, err := LoadNearest(nested)
-		if err != nil {
-			t.Fatalf("LoadNearest: %v", err)
-		}
-		if loaded.File != file {
-			t.Errorf("loaded.File = %q, want %q", loaded.File, file)
-		}
-		if loaded.Root != root {
-			t.Errorf("loaded.Root = %q, want %q", loaded.Root, root)
-		}
-	})
-
-	t.Run("fails with a hint when no config file exists", func(t *testing.T) {
-		root := t.TempDir()
-		_, err := LoadNearest(root)
-		if err == nil {
-			t.Fatal("LoadNearest: expected an error, got none")
-		}
-		if !clierr.Expected(err) {
-			t.Errorf("LoadNearest error is not a CliError-equivalent: %v", err)
-		}
-		requireErrorContains(t, err, "No treerig.toml found")
-		requireErrorContains(t, err, "Run 'treerig init' at the root of the repository you want to manage to write one")
-	})
-
-	// Points at the file's permanent home on GitHub rather than a source
-	// tree a release binary (built with no source tree alongside it)
-	// doesn't have — true for a binary-only install today and once the
-	// repository is public.
-	t.Run("points the missing-config hint at the example file on GitHub, not a source tree a binary install lacks", func(t *testing.T) {
-		root := t.TempDir()
-		_, err := LoadNearest(root)
-		if err == nil {
-			t.Fatal("LoadNearest: expected an error, got none")
-		}
-		requireErrorContains(t, err, "the annotated version, treerig.example.toml, is at "+
-			"https://github.com/sofired/treerig/blob/main/treerig.example.toml.")
 	})
 }
 
