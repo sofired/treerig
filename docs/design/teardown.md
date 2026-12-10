@@ -921,8 +921,9 @@ directory cannot delete the program removing it (decision 10). The 1.0 design
 says such a build "runs the same code in its own process"; that is true of the
 code, and the process is the relocated copy.
 
-**Today, from steps 2a and 2b.** `teardown run` exists, hidden, with the form below. It does the removal `worktree remove` does, through the same
-code, behind the same gate ("The gate when `teardown run` is run directly"). The
+**Today, from steps 2a and 2b.** `teardown run` exists, hidden, with the form
+below. It does the removal `worktree remove` does, through the same code, behind
+the same gate ("The gate when `teardown run` is run directly"). The
 gate does not use it yet: it still `exec`s the pin with the caller's argv.
 
 **Target.** The pinned binary is run as `teardown run` and does the whole
@@ -940,11 +941,11 @@ treerig teardown run --contract
 ```
 
 Hidden (today: it is in no help screen and no completion, and its flags are
-hidden too), and this note and the
-1.0 design are its documentation. Today it declares every flag below, and adds `--dev-teardown`, which only a person types and a
-pinned child refuses; `--domain` and `--label-namespace` are not declared, so
-they are an unknown flag. It is a permanent contract (see "Freezing
-it"): users never type it, but every build from the first release candidate on
+hidden too), and this note and the 1.0 design are its documentation. Today it
+declares every flag below, and adds `--dev-teardown`, which only a person types
+and a pinned child refuses; `--domain` and `--label-namespace` are not declared,
+so they are an unknown flag. It is a permanent contract (see "Freezing it"):
+users never type it, but every build from the first release candidate on
 can be asked to run it by every other, years apart.
 
 - **`<worktree>`** is the text the user gave `remove`, unchanged (a UUID, host,
@@ -968,9 +969,11 @@ can be asked to run it by every other, years apart.
 - **`--contract`** is a probe, not a removal: it takes no other argument, prints
   one line to stdout and does nothing else. It reads no `treerig.toml`, takes no
   lock, and touches neither Git nor Docker. Today (step 2b) it is built as
-  that: with any other argument or flag, `-v` and `--progress` included, it is a
-  usage error ("--contract takes no other argument or flag."), exit 1, and
-  prints nothing. The number is `teardown.ContractNumber`, which the step 3
+  that, and builds nothing to answer: no `Env`, so no working directory,
+  environment or terminal is read, and no gate or treerig home is reached. With
+  any other argument or flag, `-v` and `--progress` included, it is a usage
+  error ("--contract takes no other argument or flag."), exit 1, and prints
+  nothing. The number is `teardown.ContractNumber`, which the step 3
   probe shares; the line is `teardown.ContractLine`.
 
 **Exit codes.** 0 when everything in the plan was done, a directory the plan

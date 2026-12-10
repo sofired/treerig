@@ -559,6 +559,17 @@ func TestTeardownRunContract(t *testing.T) {
 		check(t, "tampered stored binary", invoked, dir, treerigOptions{})
 	})
 
+	t.Run("answers with TREERIG_HOME malformed, where every command that reads it fails", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		result := runTreerig(t, invoked, dir, []string{"teardown", "run", "--contract"}, treerigOptions{env: map[string]string{"TREERIG_HOME": "relative/not/absolute"}})
+		if result.Code != 0 || result.Stdout != want || result.Stderr != "" {
+			t.Errorf("--contract = %+v", result)
+		}
+		if status := runTreerig(t, invoked, dir, []string{"teardown", "status"}, treerigOptions{env: map[string]string{"TREERIG_HOME": "relative/not/absolute"}}); status.Code == 0 {
+			t.Errorf("teardown status = %+v; the malformed home was meant to break it", status)
+		}
+	})
+
 	t.Run("answers from a directory that holds a broken treerig.toml", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		if err := os.WriteFile(filepath.Join(dir, "treerig.toml"), []byte("not [valid"), 0o600); err != nil {

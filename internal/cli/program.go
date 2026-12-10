@@ -17,6 +17,7 @@ import (
 	"github.com/sofired/treerig/internal/docker"
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/logger"
+	"github.com/sofired/treerig/internal/teardown"
 )
 
 // init turns off cobra's alphabetical sorting of subcommands, a
@@ -467,18 +468,16 @@ func newTeardownRunCommand(p *program, version string) *cobra.Command {
 		Hidden: true,
 		Args:   maxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// The probe: it takes nothing with it, and is answered before
-			// anything else is built or read.
+			// The probe asks one question and builds nothing to answer it: no
+			// Env, so no working directory, environment or terminal probe and
+			// no treerig home, and no gate, since it removes nothing. The
+			// line goes straight to the command's stdout.
 			if flag, _ := cmd.Flags().GetBool("contract"); flag {
 				if err := contractAlone(cmd, args); err != nil {
 					return err
 				}
-				env, err := p.env(cmd)
-				if err != nil {
-					return err
-				}
-				commands.TeardownContract(env)
-				return nil
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), teardown.ContractLine())
+				return err
 			}
 			env, err := p.env(cmd)
 			if err != nil {

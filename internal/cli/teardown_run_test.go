@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -11,7 +13,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/sofired/treerig/internal/commands"
-	"github.com/sofired/treerig/internal/logger"
+	"github.com/sofired/treerig/internal/registry/registrytest"
 )
 
 // completeOutput is what `__complete args...` prints for a fresh tree.
@@ -132,28 +134,44 @@ func TestTeardownRunValueFlagsAreKnownToTheGate(t *testing.T) {
 	})
 }
 
-// contractRun runs `teardown run args...` in a tree whose Env records what it
-// prints, and reports the recorder and the error.
-func contractRun(args ...string) (*logger.Recording, error) {
-	rec := &logger.Recording{}
+// contractRun runs `teardown run args...` in a tree whose Env builder fails the
+// test if it is asked for: the probe builds nothing. It returns stdout.
+func contractRun(t *testing.T, args ...string) (string, error) {
+	t.Helper()
 	p := &program{
-		buildEnv: func(configPath string) (*commands.Env, error) {
-			return &commands.Env{Logger: rec, ConfigPath: configPath}, nil
+		buildEnv: func(string) (*commands.Env, error) {
+			t.Error("--contract built an Env")
+			return nil, errors.New("no env")
 		},
 		exitCode: new(int),
 	}
-	root := buildProgram("treerig", "0.0.0", p, io.Discard, io.Discard)
+	var stdout bytes.Buffer
+	root := buildProgram("treerig", "0.0.0", p, &stdout, io.Discard)
 	root.SetArgs(append([]string{"teardown", "run"}, args...))
-	return rec, root.Execute()
+	err := root.Execute()
+	return stdout.String(), err
 }
 
-// `--contract` prints contract 1's line and nothing else.
+// `--contract` prints contract 1's line and nothing else, builds no Env, and
+// answers whatever is wrong with the working directory or TREERIG_HOME.
 func TestTeardownRunContract(t *testing.T) {
-	rec, err := contractRun("--contract")
-	lines, printed := rec.Snapshot()
-	if err != nil || !slices.Equal(printed, []string{"treerig-teardown-run 1"}) || len(lines) != 0 {
-		t.Fatalf("err = %v, stdout %q, stderr %q; want the one line", err, printed, lines)
+	if out, err := contractRun(t, "--contract"); err != nil || out != "treerig-teardown-run 1\n" {
+		t.Fatalf("err = %v, stdout %q; want the one line", err, out)
 	}
+	t.Run("with the working directory deleted and TREERIG_HOME malformed", func(t *testing.T) {
+		t.Setenv("TREERIG_HOME", "relative/not/absolute")
+		gone := registrytest.TempDir(t)
+		t.Chdir(gone)
+		if err := os.Remove(gone); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Getwd(); err == nil {
+			t.Skip("this platform still answers Getwd for a deleted directory")
+		}
+		if out, err := contractRun(t, "--contract"); err != nil || out != "treerig-teardown-run 1\n" {
+			t.Fatalf("err = %v, stdout %q; want the one line", err, out)
+		}
+	})
 }
 
 // With any other argument or flag, --contract is a usage error and prints
@@ -166,10 +184,9 @@ func TestTeardownRunContractTakesNothingElse(t *testing.T) {
 		{"--contract", "--config", "t.toml"}, {"--contract", "--", "feature-login"}, {"--contract", "feature-login"},
 		{"--yes", "--contract"}, {"--contract", "--gone", "--all", "--yes"},
 	} {
-		rec, err := contractRun(args...)
-		_, printed := rec.Snapshot()
-		if err == nil || err.Error() != want || len(printed) != 0 {
-			t.Errorf("%q: err = %v, stdout %q; want %q and nothing printed", args, err, printed, want)
+		out, err := contractRun(t, args...)
+		if err == nil || err.Error() != want || out != "" {
+			t.Errorf("%q: err = %v, stdout %q; want %q and nothing printed", args, err, out, want)
 		}
 	}
 }
