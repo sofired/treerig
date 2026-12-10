@@ -1110,9 +1110,11 @@ of the process's identity, not of who called it: the pinned child the parent
 exec'd takes check 1 on the same code path as one a person starts by hand. Only
 the removing form is gated: `--contract` removes nothing and answers without it.
 Today (steps 2a and 2b), `TestTeardownRunGate` and the gate's integration test cover the
-direct run and `--gone --all --yes`, and `TestTeardownContract` and
-`TestTeardownRunContract` show `--contract` answering under every gate setup, a
-development build with no pin included. The usage errors and the unwired flags are
+direct run and `--gone --all --yes`. `TestTeardownRunContract` (in process, in
+`internal/cli`) and `TestTeardownRunContractThroughBinaries` (the gate's
+integration test) show `--contract` answering under every gate setup, a
+development build with no pin included; `TestTeardownRunContractTakesNothingElse`
+shows it refused with anything else. The usage errors and the unwired flags are
 checked before the gate, since neither can remove anything: `--all` without
 `--gone`, `--gone` with a worktree and `--gone --all --yes` are usage errors
 first, then `--keep-directory` and `--gone` are refused by name, each with what

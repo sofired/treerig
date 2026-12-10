@@ -511,7 +511,7 @@ func treeListing(t *testing.T, dir string) string {
 // `teardown run --contract` through real processes: one line on stdout,
 // nothing on stderr, exit 0, under every gate setup, and nothing written
 // under the treerig home. It answers where the removing form refuses.
-func TestTeardownRunContract(t *testing.T) {
+func TestTeardownRunContractThroughBinaries(t *testing.T) {
 	pinned := buildVersioned(t, "pinned-test")
 	invoked := buildVersioned(t, "invoked-9.9.9")
 	released := buildVersioned(t, "0.1.0-rc.3")
