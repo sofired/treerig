@@ -1,9 +1,11 @@
 package registrytest
 
 import (
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -75,6 +77,9 @@ func PlantUnopenable(t testing.TB, path string) {
 		t.Fatal(err)
 	}
 	if err := os.Rename(bound, path); err != nil {
-		t.Fatalf("cannot move the socket from %s to %s (the rename needs both on the same file system): %v", bound, path, err)
+		if errors.Is(err, syscall.EXDEV) {
+			t.Skipf("cannot move the socket from %s to %s: they are on different file systems, which this machine's temp directories allow: %v", bound, path, err)
+		}
+		t.Fatalf("cannot move the socket from %s to %s: %v", bound, path, err)
 	}
 }
