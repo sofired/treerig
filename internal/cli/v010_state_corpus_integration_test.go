@@ -411,7 +411,10 @@ func TestV010StateCorpus(t *testing.T) {
 					"ok    registrations  1 readable",
 					"ok    locks  none held",
 					"ok    this worktree      registered as feature-login.acme.localhost",
-					"ok    shared service mailpit port 8025  127.0.0.1:30004 is free",
+					// The port's own line depends on whether 127.0.0.1:30004 is free on
+					// this machine (doctor probes the real host), so only its prefix is
+					// the corpus's.
+					"ok    shared service mailpit port 8025  ",
 				} {
 					if !strings.Contains(result.stdout, line) {
 						t.Errorf("doctor has no line %q:\n%s\n%s", line, result.stdout, fmt.Sprintf(corpusHint, version))
@@ -460,9 +463,11 @@ func TestV010StateCorpus(t *testing.T) {
 			})
 
 			t.Run("the backup bundle and a held lock record are as v0.1.0 wrote them", func(t *testing.T) {
-				// Their readers are the later steps' (`restore`, `unlock --list`);
-				// until they land the corpus pins that the files are what v0.1.0
-				// made, and that this build still judges the record's format.
+				// Nothing in this build reads either yet: their readers are the later
+				// steps' (`restore`, `unlock --list`), which add cases here. Until then
+				// this pins only that the files are what v0.1.0 made and that the held
+				// record passes the lock record's format check; no lock reader or
+				// stale-holder logic sees it.
 				for name, want := range map[string]string{"backup/dump.sql": "acme dump\n", "backup/manifest": "stage=backup\n"} {
 					got, err := os.ReadFile(filepath.Join(dir, name))
 					if err != nil || string(got) != want {

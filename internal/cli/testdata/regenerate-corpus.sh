@@ -19,8 +19,8 @@
 #   regenerate-corpus.sh --binary PATH --version LABEL
 #       testdata/v<LABEL>/ from any binary: a migration's own build
 #       (`go build -ldflags "-X github.com/sofired/treerig/internal/brand.Version=LABEL"`)
-#       adds the next version's directory, and the release step regenerates it
-#       from the release binary once that version is tagged.
+#       adds the next version's directory; after that version is tagged,
+#       whoever cut the release reruns this on the release binary, by hand.
 #
 # Needs git, python3 and a Unix with flock-compatible locking (Linux or macOS),
 # and makes the corpus on linux_amd64 only (the teardown pin holds that
@@ -161,7 +161,14 @@ kill -KILL "$up_pid"
 wait "$up_pid" 2>/dev/null || true
 up_pid=''
 rm -f "$state/hang-up"
-sleep 2 # the parked fake `compose up` sees hang-up gone and ends
+# The parked fake `compose up` outlives the killed treerig: wait until it has
+# seen hang-up go and ended, so the next up never shares its state files.
+gone=''
+for _ in $(seq 1 100); do
+  [ -e "$state/parked" ] || { gone=1; break; }
+  sleep 0.2
+done
+[ -n "$gone" ] || die "the parked fake compose up never ended"
 echo "== up again, which takes the dead holder's lock over"
 "$old" up
 

@@ -10,7 +10,8 @@
 # as the labels of the container it holds. The Compose project name is the one
 # in $FAKE_STATE/project, or else the first one a call names. Other files in
 # $FAKE_STATE: argv (every call), c1 (the container, until removed), fail-down
-# and fail-rm (a call that fails), hang-up (`compose up` parks until killed).
+# and fail-rm (a call that fails), hang-up (`compose up` parks until it is
+# removed), parked (present while a `compose up` is parked).
 # FAKE_LABEL_FORMAT is the value of the dev.treerig.format label on what the
 # daemon holds (default 1).
 #
@@ -52,8 +53,11 @@ case " $* " in
   *" compose "*" config "*) echo '{"name":"x","services":{"api":{"image":"busybox"},"mail":{"image":"busybox"}}}'; exit 0 ;;
   *" --project-name treerig-shared-"*" up "*) touch "$state/s1"; exit 0 ;;
   *" compose "*" up "*)
-    while [ -e "$state/hang-up" ]; do sleep 1; done
-    touch "$state/c1"; exit 0 ;;
+    if [ -e "$state/hang-up" ]; then
+      touch "$state/parked"
+      while [ -e "$state/hang-up" ]; do sleep 1; done
+    fi
+    touch "$state/c1"; rm -f "$state/parked"; exit 0 ;;
   *" compose "*" ps "*) [ -e "$state/c1" ] && echo '{"Service":"api","State":"running","Health":""}'; exit 0 ;;
   *" compose "*" down "*)
     [ -e "$state/fail-down" ] && { echo "Error response from daemon: fake daemon, down refused" >&2; exit 1; }
