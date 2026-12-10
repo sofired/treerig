@@ -29,6 +29,9 @@ stable hidden `teardown run`, a probe that asks the pin which contract it speaks
 and the 0.1.x fallback. Everything else in this note is as built; that section
 says, paragraph by paragraph, which part is today and which is target, built by
 #210's steps 2a to 4b, with the contract frozen in step 5 ("Order of work").
+Step 2a is built: the hidden `teardown run` exists, does `worktree remove`'s
+removal and goes through the gate when a person runs it. Its `--contract`
+(step 2b), the probe and the gate's own argv (step 3) are not.
 Where "How `worktree remove` uses it" says the arguments pass through
 unchanged, that is today's gate.
 
@@ -46,7 +49,7 @@ unchanged, that is today's gate.
 | 8 | There is one pin per control home. |
 | 9 | `--yes` is allowed on `teardown pin`. |
 | 10 | The gate fails closed for development builds and for anyone who pinned, not for everyone. A usable pin wins for every build; with no pin, a release build (`semver.IsPublishedRelease`) removes with itself, relocated through `bin/` as before the gate, and a development build refuses unless `--dev-teardown`. This reverses the first design ("fail closed for everyone", which made every user pin, in practice by installing cosign 3 or typing a `--file`/`--sha256` command, before their first removal). The reason is usability with the risk where it is: a release is already the code the user chose to trust (they installed it, from a signed release or a package they chose), and branch code runs in development builds, so the gate that stops it needs to stand there. The accepted limit: a version stamped by any means other than a release tag reads as a release and, with no pin, removes with itself: stamped by hand (`-X …/brand.Version=1.2.3`), by `-ldflags` or `GOFLAGS` from an environment a branch controls (direnv, mise, a devcontainer), or by a build wrapper. This is consistent with decision 5, since a hostile process of the same user could equally replace the binary; the consequence is that the build is trusted as a release, and the mitigation is to pin, because a usable pin overrides it for every build. Nothing in this repository stamps a release-looking version on a non-release build (GoReleaser takes the tag's, a snapshot stamps `0.0.0-dev+<sha>`, Homebrew stamps the tag's, a plain build keeps `0.0.0-dev`), and the rule additionally rejects `+build` metadata, `0.0.0` in any form and `git describe`'s `-N-g<hash>` tail (with or without `-dirty`/`-broken`, or a bare one). |
-| 11 | (Target, #210.) The pinned binary does the whole removal (it resolves, asks, tears down and removes the directory) through a stable hidden `teardown run`, whose arguments the gate builds from the parsed options, never from what the user typed. The contract is numbered and frozen once `remove` is final (#210; "The `teardown run` contract (#210)"). This is owner decision 1 of the 1.0 command line. |
+| 11 | (#210: the hidden `teardown run` is today, step 2a; the gate handing it to the pin, built from the parsed options, is target, step 3.) The pinned binary does the whole removal (it resolves, asks, tears down and removes the directory) through a stable hidden `teardown run`, whose arguments the gate builds from the parsed options, never from what the user typed. The contract is numbered and frozen once `remove` is final (#210; "The `teardown run` contract (#210)"). This is owner decision 1 of the 1.0 command line. |
 | 12 | (Target, #210.) The gate asks the pin its contract number before the exec, and only a clean, non-matching exit 1 is a 0.1.x release, which gets `worktree remove <uuid>` from the target's main worktree. A pin that answers a contract number above 1 is refused as newer than this treerig; any other answer that is not the clean contract-1 line (that line with an error exit, another exit code, a signal, a crash, a timeout, a failure to start) is refused as not recognised. Neither is ever run through the 0.1.x path. "The probe" has the table. |
 
 **The pin command**, in every message below, is `treerig teardown pin --latest`:
@@ -917,6 +920,11 @@ directory cannot delete the program removing it (decision 10). The 1.0 design
 says such a build "runs the same code in its own process"; that is true of the
 code, and the process is the relocated copy.
 
+**Today, from step 2a.** `teardown run` exists, hidden, with the form below
+less `--contract`. It does the removal `worktree remove` does, through the same
+code, behind the same gate ("The gate when `teardown run` is run directly"). The
+gate does not use it yet: it still `exec`s the pin with the caller's argv.
+
 **Target.** The pinned binary is run as `teardown run` and does the whole
 removal; the gate asks it which contract it speaks before the exec, and the
 child's argv is built from what the user asked for, not filtered from what they
@@ -931,8 +939,12 @@ treerig teardown run [--yes] [--keep-directory] [--gone [--all]] [-v] [--config 
 treerig teardown run --contract
 ```
 
-Hidden: it is in no help screen and no completion, and this note and the
-1.0 design are its documentation. It is a permanent contract (see "Freezing
+Hidden (today: it is in no help screen and no completion, and its flags are
+hidden too), and this note and the
+1.0 design are its documentation. Today it declares every flag below except
+`--contract` (step 2b), and adds `--dev-teardown`, which only a person types and a
+pinned child refuses; `--domain` and `--label-namespace` are not declared, so
+they are an unknown flag. It is a permanent contract (see "Freezing
 it"): users never type it, but every build from the first release candidate on
 can be asked to run it by every other, years apart.
 
@@ -943,9 +955,10 @@ can be asked to run it by every other, years apart.
 - **`--yes`, `--keep-directory`, `--gone`, `--all`** mean what they mean for
   `remove` ([cli-1.0.md](cli-1.0.md)). `--all` needs `--gone`; `--gone` takes no
   `<worktree>`. Until #211 gives `remove` those flags, the contract declares
-  them and `teardown run` refuses each by name ("`--gone` is not available in
-  this build"), exit 1, removing nothing, so the gate never passes one and
-  nothing is half-wired (see "A pin and a contract number it does not match").
+  them, and today `teardown run` refuses each by name with exit 1, removing
+  nothing (for example "--gone is not available in this build: remove each
+  worktree by name."), so the gate never passes one and nothing is half-wired
+  (see "A pin and a contract number it does not match").
 - **`-v`** only; `--progress` and `--dev-teardown` are never passed. `--dev-teardown`
   is a per-invocation flag of the invoked build and is refused by a pinned child
   (check 1).
@@ -1090,8 +1103,17 @@ run --gone --all` refuses `--yes` however it is reached. The gate is a function
 of the process's identity, not of who called it: the pinned child the parent
 exec'd takes check 1 on the same code path as one a person starts by hand. Only
 the removing form is gated: `--contract` removes nothing and answers without it.
-`TestTeardownGate` and the gate's integration test cover the direct run and
-`--gone --all --yes`.
+Today (step 2a), `TestTeardownRunGate` and the gate's integration test cover the
+direct run and `--gone --all --yes`. The usage errors and the unwired flags are
+checked before the gate, since neither can remove anything: `--all` without
+`--gone`, `--gone` with a worktree and `--gone --all --yes` are usage errors
+first, then `--keep-directory` and `--gone` are refused by name, each with what
+to do today (`--keep-directory`: this build never removes the worktree's
+directory; `--gone`: remove each worktree by name). When a person runs
+`teardown run` directly and the pin is a 0.1.x release, the gate still `exec`s
+the pin with `teardown run …`, which 0.1.x rejects as an unknown command: the pin
+exits non-zero and removes nothing (a test with a fake old pin pins this). Step 3's
+probe replaces this with the 0.1.x path.
 
 ### The child's argv
 
@@ -1135,8 +1157,8 @@ the stable form adds none.
 - **New flags are new numbers.** Adding a flag, or changing what one does, is a
   new contract number; an old number keeps meaning exactly what it meant.
 - **Before #211, `--keep-directory` and `--gone` are declared and refused** with
-  "`--keep-directory` is not available in this build" (the flag's own name in the
-  message), exit 1. A pin built before #211 therefore answers contract 1 yet
+  "`--keep-directory` is not available in this build: <what to do today>." (the flag's own name in the
+  message, and every message ends with a period), exit 1. A pin built before #211 therefore answers contract 1 yet
   refuses flags a later contract-1 pin accepts. That is safe only because no
   release ships between #210 step 2a and #211, so no user holds such a pin; the
   freeze review checks it. Usage errors are checked first: `--gone --all --yes`
@@ -1208,6 +1230,8 @@ it.
 
 After #211 step 5, when `remove`'s steps and flags are final, a review of
 `teardown run`'s arguments and exit codes happens before the release candidate.
+`--dev-teardown` is declared on `teardown run` for direct development runs and
+stays out of the frozen form, because the gate never passes it.
 From that review on the contract is frozen: contract number 1 means exactly the
 form, exit codes and streams above, a change is a new number, and an old number
 is never reused. Until then it can change, and no release ships a pin built
@@ -1290,7 +1314,7 @@ first that `--latest` finds.
 | Update rules and the sweep | Unit tests: merge, replace, downgrade; the sweep keeps the pin's binaries and the grace window and touches only 64-hex regular files, never a symlink. |
 | Download and extraction | `httptest` TLS server serving a release laid out per `release.md` (`releasefetch/releasetest`: four platform archives, a `checksums.txt` listing them, a placeholder bundle), with a client trusting its certificate; a 404, a redirect to `http`, size caps, a `--latest` that is overtaken by a newer release, hostile archives (links, absolute names, `..`, duplicates, a missing `treerig`, devices, oversize and decompression bombs), a bad archive digest and a signature for another tag. Through the entry point: the built binary downloads through the proxy `HTTPS_PROXY` names. |
 | cosign | A real cosign 3 with a throwaway key (see "CI"), skipped without one; and `fakerun`, which asserts the exact argv, the absolute path, the PATH-resolved path being the one run, the refusal of a path inside a worktree root, the checkout or the control home (including a sibling name that shares a prefix, which is not inside, and one directory reached by two spellings, which is: `TestLocateContainment` uses `/proc/self/root` on Linux, and no darwin case-difference test exists), the version check, the exact allowlisted environment of both cosign calls (`TestLocate`, `TestTeardownPinRelease`), the timeouts and the stderr in the refusal. |
-| The gate | Unit tests with `Env.Executable` and `Env.Exec` fakes: the order of checks 1 to 4 (a pinned child with an absent, unreadable, newer, foreign or non-naming pin refuses), the exact refusal text, that `Context` is never built on a refusal, the location and ownership refusals (`teardown.CheckLocation`, `CheckOwnership`, with a stand-in euid), the filtered environment, the runnable no-pin text for a release and a development build, and the exec errors. `TestTeardownGate` in `internal/cli` repeats the location case with `TREERIG_CONTROL_HOME` pointing into a checkout that holds a valid pin, and runs with the control home reached through a symlinked directory, with a timeout, to show a pinned child recognises itself instead of exec-ing in a loop. |
+| The gate | Unit tests with `Env.Executable` and `Env.Exec` fakes: the order of checks 1 to 4 (a pinned child with an absent, unreadable, newer, foreign or non-naming pin refuses), the exact refusal text, that `Context` is never built on a refusal, the location and ownership refusals (`teardown.CheckLocation`, `CheckOwnership`, with a stand-in euid), the filtered environment, the runnable no-pin text for a release and a development build, and the exec errors. `TestTeardownRunGate` takes a direct `teardown run` through each of those branches and checks it answers as `worktree remove` does. `TestTeardownGate` in `internal/cli` repeats the location case with `TREERIG_CONTROL_HOME` pointing into a checkout that holds a valid pin, and runs with the control home reached through a symlinked directory, with a timeout, to show a pinned child recognises itself instead of exec-ing in a loop. |
 | Pinned code ran | `TestTeardownGate` in `internal/cli` (integration): two builds, the pinned one stamped `pinned-test` and the invoking one `invoked-9.9.9`, run as `trig`; it asserts the two lines, that only the pinned build can print its version, the refusals, the `EACCES` mapping (a stored binary that hashes right but has no execute bit) and that `--dev-teardown` is the only way around. No Docker. |
 | Snapshot | See "CI". |
 
@@ -1378,7 +1402,7 @@ linux/arm64 and macOS arm64 hardware, and that a release contains the gate.
 | 7. **#147** Smoke test after a release | 6; merged before 6b for the automatic run | Passes on all three runners |
 | 8. **#210** The `teardown run` contract, in five parts, steps 1 to 5 of that issue | 7 | Each below. Step 1 follows #262's first step, steps 2a to 5 follow #240, and steps 1 to 3 land before #211 |
 | 8.1. Step 1: "The `teardown run` contract (#210)" and the 1.0 design's matching sentences | #262 step 1 | Merged, as this text; no code or golden changes |
-| 8.2. Step 2a: hidden `teardown run`, the gate enforced when it is run directly (`--gone --all` refusing `--yes`); step 2b, a separate pull request: `teardown run --contract` | 8.1, #240 | The gate still `exec`s the old argv, so no 0.1.x pin stops working. Direct runs through every gate branch, and `--contract`'s exact line, are tested |
+| 8.2. Step 2a (delivered; step 2b's `--contract` is not): hidden `teardown run`, the gate enforced when it is run directly (`--gone --all` refusing `--yes`); step 2b, a separate pull request: `teardown run --contract` | 8.1, #240 | The gate still `exec`s the old argv, so no 0.1.x pin stops working. Direct runs through every gate branch are tested (2a); `--contract`'s exact line is tested (2b) |
 | 8.3. Step 3: the probe, the stable path (argv built from `RemoveOptions`; `pinnedChildArgs`, `removeValueFlags` and `PinnedChildValueFlags` deleted), the 0.1.x path (`needsConfigHint` deleted), the refusal of a higher number and of `--domain` and `--label-namespace` with a contract-1 pin | 8.2, #243 | A pin answering `treerig-teardown-run 2` is refused as newer than this treerig and never takes the 0.1.x path; a build pinned to itself takes the stable form on Linux and macOS (`teardown_gate_integration_test.go`); a fake old pin that exits 1 for `teardown run --contract` with no prefix takes the 0.1.x path (v0.1.0 does: `unknown flag: --contract`, empty stdout, checked 2026-12-09); a hung probe, capped output, the environment allow-list and the leftover marker are tested with fakes; v0.1.0's and `v0.1.0-rc.3`'s recorded `--contract`, `--help` and `--version` outputs are the old path's fixture, with the tag, the archive's SHA-256 (v0.1.0's is the one `release-smoke.sh` commits, with a test that the two agree; rc.3's is committed beside its fixture) and a regeneration script beside them; the 0.1.x path's registered case is proved by a fake old pin that records its argv, working directory and environment |
 | 8.4. Step 4a: release-smoke with #243's `selftest`, from outside any repository with no `treerig.toml` and v0.1.0 pinned (`worktree list`, `worktree unlock` and `worktree remove <unregistered slug> --yes` exit non-zero and remove nothing); step 4b: the new build's own `list`, `unlock` and `remove` from outside any repository | 8.3 (4a); #211 and #213 (4b) | The smoke legs pass on a dispatch against v0.1.0. A real 0.1.x pin removing a real worktree is #260 |
 | 8.5. Step 5: the freeze review of `teardown run`'s arguments and exit codes | #211 step 5 | Done before the release candidate; the contract is frozen from there |
