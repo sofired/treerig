@@ -5,7 +5,7 @@ Thanks for looking. A few things that make contributions land smoothly.
 ## Before you open a pull request
 
 See "Go" below for the checks to run before opening a pull request. CI runs
-both on Linux and macOS.
+on Linux and macOS; "CI" below says how much of it runs when.
 
 Report security vulnerabilities privately through GitHub (see
 [`SECURITY.md`](SECURITY.md)), not as an issue or pull request.
@@ -262,6 +262,36 @@ one, so a renamed test or package, or an overlapping name, cannot drop one or
 run it twice. When a slow Docker test
 makes a shard the longest, move its name into the shorter of the first two
 lists.
+
+## CI
+
+`go.yml` runs on pull requests, on the merge queue, on pushes to `main` and
+nightly, and runs less where a full run would repeat itself:
+
+- **A pull request** runs Linux in full (format, vet, staticcheck, the build,
+  the tests with `-race` and without cgo, the Docker shards and the release
+  snapshot) and, on macOS, the tests without cgo, the build that ships. A new
+  push cancels the pull request's run in progress.
+- **The merge queue** runs everything, the macOS `-race` run included, on the
+  pull request merged with `main`, before it merges. A pull request in the
+  queue need not be brought up to date with `main` first: the queue tests
+  the combination, so merge `main` in only to resolve a conflict.
+- **A push to `main`** runs as a pull request does, since the queue already
+  ran that commit in full.
+- **The nightly run** (03:17 UTC) runs everything on `main`, as a net for what
+  a trimmed run missed. GitHub emails a failure to whoever last changed the
+  schedule, and stops a schedule after 60 days without activity in the
+  repository.
+- **A change to Markdown only**, outside `internal/` and `.github/`, runs just
+  the `docs` job: the tests that read Markdown (`internal/style`, the TOML
+  examples in `internal/config`, and doctor's documented check IDs in
+  `internal/commands`). `.github/scripts/ci-changes.sh` decides, and a new test
+  that reads a Markdown file joins the `docs` job's list.
+
+Format, vet, staticcheck and the build check run on Linux only, vet and
+staticcheck a second time with `GOOS=darwin`; the macOS minutes go to the
+tests. The ruleset on `main` requires one check, `ci`, which passes when every
+job succeeded or was skipped on purpose.
 
 ## Go
 

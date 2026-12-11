@@ -1,16 +1,88 @@
 name: Go
 
+# Where CI runs and how much of it (CONTRIBUTING.md, "CI"):
+#
+#   pull_request   Linux in full, the macOS tests without cgo only; a change
+#                  to Markdown only (outside internal/ and .github/) runs the
+#                  docs job alone
+#   merge_group    everything, the macOS -race run included: the merge queue
+#                  tests each pull request against main before it merges
+#   push to main   Linux in full, the macOS tests without cgo only, since the
+#                  merge queue ran the commit in full
+#   schedule       everything, nightly, as a net for what a trimmed run missed
+#
+# The one check a ruleset requires is the `ci` job at the end, which passes
+# when every job ran green or was skipped on purpose.
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels that pull request's run in progress,
+# which nobody will read. Every other event has a group of its own (its run
+# id), so a merge group, a push to main or a nightly run is never cancelled
+# or kept waiting.
+concurrency:
+  group: go-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Whether the change reaches code. .github/scripts/ci-changes.sh answers
+  # `code=false` only for a pull request or merge group whose every changed
+  # file is Markdown outside internal/ and .github/; anything else, and every
+  # other event, runs in full.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: .github/scripts/ci-changes.sh
+
+  # A change to Markdown only, checked in a minute or two by every test that
+  # reads Markdown: the repository tests (internal/style: links, heading
+  # anchors, retired words, removed names), the TOML examples in the README
+  # and docs, and doctor's documented check IDs. A new test that reads a
+  # Markdown file is added here (.github/scripts/ci-changes.sh says so too).
+  docs:
+    name: docs
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-go
+
+      - name: The tests that read Markdown
+        run: |
+          go test -count=1 ./internal/style/
+          go test -count=1 -run '^TestExamplesAreToml10$' ./internal/config/
+          go test -count=1 -run '^TestDoctorIDsAreTheDocumentedSet$' ./internal/commands/
+
   go:
     name: go ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -22,21 +94,33 @@ jobs:
 
       - uses: ./.github/actions/setup-go
 
+      # Format, vet, staticcheck and the build check run on Linux only: they
+      # read source, not the machine, and the macOS minutes go to the tests.
+      # Vet and staticcheck run a second time with GOOS=darwin, so a file
+      # built only for macOS is still checked.
       - name: Format
+        if: runner.os == 'Linux'
         run: test -z "$(gofmt -l cmd internal)"
 
       # Both builds: the integration tests are files the default build never compiles.
       - name: Vet
+        if: runner.os == 'Linux'
         run: |
           go vet ./...
           go vet -tags integration ./...
+          GOOS=darwin go vet ./...
+          GOOS=darwin go vet -tags integration ./...
 
       - name: Staticcheck
+        if: runner.os == 'Linux'
         run: |
           go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
           go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags integration ./...
+          GOOS=darwin go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
+          GOOS=darwin go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags integration ./...
 
       - name: Build
+        if: runner.os == 'Linux'
         run: go build -o dist/treerig ./cmd/treerig
 
       # Every test, once: the integration build compiles every file the plain
@@ -48,7 +132,11 @@ jobs:
       # binary it builds itself). The macOS leg is the one that proves the lock
       # layer on APFS and the kern.proc sysctls. Tests that need a real Docker
       # daemon run in the docker job, alongside this one.
+      # On macOS this -race run waits for the merge queue or the nightly run:
+      # a pull request and a push to main run the macOS tests without cgo,
+      # below, which is the build that ships.
       - name: Tests
+        if: runner.os == 'Linux' || (github.event_name != 'pull_request' && github.event_name != 'push')
         env:
           TREERIG_TEST_SKIP_DOCKER: '1'
         run: go test -race -count=1 -tags integration ./...
@@ -96,6 +184,8 @@ jobs:
   #
   # fail-fast is off so one shard failing still reports the others.
   docker:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: >-
       docker ubuntu-latest (${{ matrix.leg }},
       ${{ matrix.shard == 'rest' && 'other packages' || matrix.shard == 'slow' && 'router + cli' || format('commands {0}/3', matrix.shard) }})
@@ -175,6 +265,8 @@ jobs:
   # pin --release) with a throwaway key.
   release-snapshot:
     name: release snapshot
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -186,7 +278,7 @@ jobs:
 
       - name: ShellCheck
         run: |
-          shellcheck -s sh install.sh packaging/completions.sh packaging/verify-snapshot.sh .github/scripts/commands-shards.sh .github/scripts/validate-tag.sh .github/scripts/release-smoke.sh internal/cli/testdata/fakedocker/docker
+          shellcheck -s sh install.sh packaging/completions.sh packaging/verify-snapshot.sh .github/scripts/commands-shards.sh .github/scripts/ci-changes.sh .github/scripts/validate-tag.sh .github/scripts/release-smoke.sh internal/cli/testdata/fakedocker/docker
           shellcheck -s bash internal/cli/testdata/regenerate-corpus.sh
 
       # Installed once and put on PATH, so the reproducibility step below can
@@ -398,3 +490,34 @@ jobs:
             dist/treerig.rb
           retention-days: 14
           if-no-files-found: error
+
+  # The one check the ruleset requires. It runs whatever happened above, and
+  # passes only when the jobs the change called for all succeeded: the code
+  # jobs when `changes` said code=true, the docs job when it said false. Any
+  # other answer, or a failure, cancellation or timeout anywhere, fails it, so
+  # it can never pass with nothing tested.
+  ci:
+    name: ci
+    if: always()
+    needs: [changes, docs, go, docker, release-snapshot]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CODE: ${{ needs.changes.outputs.code }}
+          CHANGES: ${{ needs.changes.result }}
+          DOCS: ${{ needs.docs.result }}
+          GO: ${{ needs.go.result }}
+          DOCKER: ${{ needs.docker.result }}
+          SNAPSHOT: ${{ needs.release-snapshot.result }}
+        run: |
+          echo "changes=$CHANGES code=$CODE docs=$DOCS go=$GO docker=$DOCKER release-snapshot=$SNAPSHOT"
+          [ "$CHANGES" = success ] || { echo "::error::the changes job ended $CHANGES"; exit 1; }
+          case $CODE in
+            true) want="$GO $DOCKER $SNAPSHOT" ;;
+            false) want=$DOCS ;;
+            *) echo "::error::the changes job answered code='$CODE', neither true nor false"; exit 1 ;;
+          esac
+          for result in $want; do
+            [ "$result" = success ] || { echo "::error::a job this change needs ended $result"; exit 1; }
+          done

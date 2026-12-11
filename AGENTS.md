@@ -151,13 +151,16 @@ break them are not merged.
 - Update the README, the pages under `docs/` (`docs/hooks.md` among them) or
   `CONTRIBUTING.md` in the same pull request when the behaviour they describe
   changes.
-- CI (`go.yml`) runs only on pull requests and on pushes to
-  `main`. A pushed branch without a pull request gets no CI run.
+- CI (`go.yml`) runs on pull requests, the merge queue, pushes to `main` and
+  nightly; a pushed branch without a pull request gets no CI run. A pull
+  request runs macOS without `-race` and a Markdown-only one runs only the
+  `docs` job; the merge queue runs everything (`CONTRIBUTING.md`, "CI"). The
+  one required check is `ci`.
 - CodeRabbit reviews every pull request under its 100-file limit. Before
   marking one ready, answer each of its findings with a fix or a reasoned
-  reply on the pull request, and bring the branch up to date with `main`.
-  When a pull request merges, check whether other open ones now need
-  updating or retargeting.
+  reply on the pull request. The merge queue tests a pull request against
+  `main`, so merge `main` in only to resolve a conflict; when a pull request
+  merges, check whether a stacked one now needs retargeting.
 - Pull requests are usually squash-merged, and GitHub deletes the head
   branch on merge. Delete your local branch and its worktree yourself, and
   run `git fetch --prune` to drop the remote-tracking ref. `git branch
