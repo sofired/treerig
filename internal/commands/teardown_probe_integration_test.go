@@ -32,7 +32,9 @@ var pidFile string
 
 func main() {
 	_ = os.WriteFile(pidFile, []byte(fmt.Sprint(os.Getpid())), 0o600)
-	for {
+	// A minute, then it leaves by itself: the test checks the probe killed it
+	// long before, and nothing is killed later by a pid that may be reused.
+	for i := 0; i < 60; i++ {
 		time.Sleep(time.Second)
 	}
 }
@@ -55,15 +57,6 @@ func TestTeardownProbeTimesOut(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("building the stand-in: %v\n%s", err, output)
 	}
-	// Registered before anything can fail, so no stand-in outlives the test.
-	t.Cleanup(func() {
-		if raw, err := os.ReadFile(pidFile); err == nil {
-			if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
-				_ = syscall.Kill(pid, syscall.SIGKILL)
-			}
-		}
-	})
 
 	f := newGateFixture(t)
 	// The stand-in is built for this machine, so the pin must expect this

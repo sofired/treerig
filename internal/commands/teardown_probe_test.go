@@ -237,6 +237,27 @@ func TestTeardownProbe(t *testing.T) {
 		}
 	})
 
+	t.Run("a probe that started but would not stop is refused as such, not as a failure to run", func(t *testing.T) {
+		f := newGateFixture(t)
+		f.pinnedFile(t)
+		f.probeErr = errors.New("The teardown probe left processes running (process group 42) after 5s; stop them with kill -KILL -42.")
+		wantRefusal(t, f.remove(commands.RemoveOptions{Yes: true}), "Refusing to remove this worktree: the pinned teardown binary "+f.stored(f.digest)+
+			" did not finish `teardown run --contract` cleanly (The teardown probe left processes running (process group 42) after 5s; stop them with kill -KILL -42). Nothing was removed.")
+		if len(f.calls) != 0 {
+			t.Errorf("exec calls %v", f.calls)
+		}
+	})
+
+	t.Run("an Env with no arguments is refused before the probe", func(t *testing.T) {
+		f := newGateFixture(t)
+		f.pinnedFile(t)
+		f.env.Args = nil
+		err := f.remove(commands.RemoveOptions{Yes: true})
+		if err == nil || !strings.Contains(err.Error(), "this process has no arguments to pass it") || len(f.probes) != 0 || len(f.calls) != 0 {
+			t.Fatalf("err = %v, probes %d, exec calls %v; want the refusal before any probe", err, len(f.probes), f.calls)
+		}
+	})
+
 	t.Run("a cancelled context stops the gate, not a refusal", func(t *testing.T) {
 		f := newGateFixture(t)
 		f.pinnedFile(t)

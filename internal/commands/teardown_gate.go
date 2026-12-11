@@ -466,6 +466,13 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
+		var started *run.StartError
+		if env.Runner != nil && !errors.As(err, &started) {
+			// It started, so it is no failure to run the pin: osrun's only
+			// other error is a probe whose processes would not stop.
+			return refuseRemove(target, fmt.Sprintf("the pinned teardown binary %s did not finish `teardown run --contract` cleanly (%s).",
+				text.Printable(check.Path), text.OneLine(strings.TrimSuffix(err.Error(), "."), 200)), err)
+		}
 		return refuseRun(env, target, check.Path, controlHome, again, err)
 	}
 	outcome := classifyProbe(result)
@@ -574,6 +581,9 @@ func refuseRun(env *Env, target, path, controlHome, again string, err error) err
 // text that starts with a hyphen stays the target. The flags #211 adds
 // (--keep-directory, --gone, --all) join it, in the contract's order, when
 // RemoveOptions has them.
+//
+// The gate refuses an Env with no Args before the probe, so env.Args[0] is
+// always there.
 func stableChildArgs(env *Env, options RemoveOptions) []string {
 	argv := []string{env.Args[0], "teardown", "run"}
 	if options.Yes {

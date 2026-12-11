@@ -125,6 +125,11 @@ func classifyProbe(result run.Result) probeOutcome {
 			return probeOutcome{kind: probeNewer, newer: n}
 		}
 	}
+	// Any other exit 1 is a 0.1.x release, whatever it printed: the design's
+	// row, since every 0.1.x build fails `--contract` as an unknown flag with
+	// exit 1. A pin that crashes with exit 1 is taken for one too and run in
+	// the old form; it is still the file the user pinned and verified, and
+	// that form is what every pin was run with before the probe.
 	if result.ExitCode == 1 && !strings.HasPrefix(result.Stdout, prefix) {
 		return probeOutcome{kind: probeOld}
 	}

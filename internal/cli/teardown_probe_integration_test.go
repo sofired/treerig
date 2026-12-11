@@ -54,9 +54,8 @@ func main() {
 	cwd, _ := os.Getwd()
 	if len(args) == 1 && args[0] == "sleeper" {
 		signal.Ignore(syscall.SIGTERM)
-		for {
-			time.Sleep(time.Second)
-		}
+		park()
+		return
 	}
 	if len(args) != 3 || args[0] != "teardown" || args[2] != "--contract" {
 		note("run " + cwd + " " + strings.Join(os.Args, " "))
@@ -78,13 +77,21 @@ func main() {
 			}
 			_ = os.WriteFile(record+".child", []byte(fmt.Sprint(child.Process.Pid)), 0o600)
 			time.Sleep(200 * time.Millisecond)
-			for {
+			for end := time.Now().Add(time.Minute); time.Now().Before(end); {
 				fmt.Println(strings.Repeat("x", 1000))
 			}
+			return
 		}
-		for {
-			time.Sleep(time.Second)
-		}
+		park()
+	}
+}
+
+// park sleeps for a minute, then returns: the tests check the probe stopped
+// the stand-in long before, and nothing is killed later by a pid that may be
+// reused.
+func park() {
+	for i := 0; i < 60; i++ {
+		time.Sleep(time.Second)
 	}
 }
 `
@@ -105,18 +112,6 @@ func buildProbeStub(t *testing.T, invoked, dir, mode string) (record string) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("building the stand-in: %v\n%s", err, output)
 	}
-	// Registered before any run can fail an assertion: whatever the stand-in
-	// started (the flood probe, its SIGTERM-ignoring child) is killed at the end.
-	t.Cleanup(func() {
-		for _, name := range []string{".pid", ".child"} {
-			if raw, err := os.ReadFile(record + name); err == nil {
-				if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
-					_ = syscall.Kill(-pid, syscall.SIGKILL)
-					_ = syscall.Kill(pid, syscall.SIGKILL)
-				}
-			}
-		}
-	})
 	pin := runTreerig(t, invoked, dir, []string{"teardown", "pin", "--file", stub, "--sha256", fileSHA256(t, stub), "--release", "stub-label", "--yes"}, treerigOptions{})
 	if pin.Code != 0 {
 		t.Fatalf("pin = %+v", pin)
@@ -145,7 +140,6 @@ func wantGone(t *testing.T, pidFile, what string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 	// An orphan is reaped by init a moment after it dies.
 	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
