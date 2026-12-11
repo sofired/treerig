@@ -11,8 +11,10 @@ name: Go
 #                  merge queue ran the commit in full
 #   schedule       everything, nightly, as a net for what a trimmed run missed
 #
-# The one check a ruleset requires is the `ci` job at the end, which passes
-# when every job ran green or was skipped on purpose.
+# The one check a ruleset requires is the `ci` job at the end. It passes only
+# when every job the change calls for succeeded: go, docker and release
+# snapshot for a code change, docs for a Markdown-only one. The other set is
+# skipped.
 on:
   push:
     branches: [main]
@@ -113,11 +115,15 @@ jobs:
 
       - name: Staticcheck
         if: runner.os == 'Linux'
+        # Built once for the runner: under GOOS=darwin, `go run` would build a
+        # macOS binary that cannot start here. GOOS only picks the files checked.
         run: |
-          go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
-          go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags integration ./...
-          GOOS=darwin go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
-          GOOS=darwin go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -tags integration ./...
+          GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@2025.1.1
+          sc="$RUNNER_TEMP/bin/staticcheck"
+          "$sc" ./...
+          "$sc" -tags integration ./...
+          GOOS=darwin "$sc" ./...
+          GOOS=darwin "$sc" -tags integration ./...
 
       - name: Build
         if: runner.os == 'Linux'

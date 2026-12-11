@@ -290,8 +290,10 @@ nightly, and runs less where a full run would repeat itself:
 
 Format, vet, staticcheck and the build check run on Linux only, vet and
 staticcheck a second time with `GOOS=darwin`; the macOS minutes go to the
-tests. The ruleset on `main` requires one check, `ci`, which passes when every
-job succeeded or was skipped on purpose.
+tests. The ruleset on `main` requires one check, `ci`. It passes only when
+every job the change calls for succeeded: `go`, `docker` and `release
+snapshot` for a code change, `docs` for a Markdown-only one. The other set is
+skipped.
 
 ## Go
 
