@@ -82,6 +82,9 @@ release may change commands, output and exit codes. [Upgrading to
 
 - A pinned port that another process holds says what the check saw
   ([#237](https://github.com/sofired/treerig/pull/237)).
+- A lock recovery no longer refuses over an unrelated process, such as an
+  SSH session on macOS, that has an empty argument
+  ([#300](https://github.com/sofired/treerig/pull/300)).
 
 ## [0.1.0] - 2026-10-21
 
