@@ -85,7 +85,7 @@ func TestTeardownProbe(t *testing.T) {
 		{"a number too large to hold", run.Result{Stdout: "treerig-teardown-run 99999999999999999999999\n"}, func(f *gateFixture) string {
 			return unrecognised(f, `it exited with code 0 and printed "treerig-teardown-run 99999999999999999999999"`, again(f))
 		}},
-		{"a crash with exit 1 whose output starts with the prefix is not a 0.1.x release", run.Result{ExitCode: 1, Stdout: "treerig-teardown-runner failed\n"}, func(*gateFixture) string { return "old" }},
+		{"output that only resembles the prefix, with exit 1, is a 0.1.x release", run.Result{ExitCode: 1, Stdout: "treerig-teardown-runner failed\n"}, func(*gateFixture) string { return "old" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newGateFixture(t)
