@@ -556,6 +556,9 @@ func TestTeardownRunContractThroughBinaries(t *testing.T) {
 		if err := os.WriteFile(stored, []byte("tampered"), 0o700); err != nil {
 			t.Fatal(err)
 		}
+		if refused := runTreerig(t, invoked, dir, []string{"teardown", "run", "--yes"}, treerigOptions{}); refused.Code != 1 || !strings.Contains(refused.Stderr, "not the pinned "+pinnedDigest) {
+			t.Fatalf("the removing form with a tampered store = %+v, want the digest refusal", refused)
+		}
 		check(t, "tampered stored binary", invoked, dir, treerigOptions{})
 	})
 
