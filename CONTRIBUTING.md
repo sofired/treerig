@@ -272,8 +272,9 @@ nightly, and runs less where a full run would repeat itself:
   the tests with `-race` and without cgo, the Docker shards and the release
   snapshot) and, on macOS, the tests without cgo, the build that ships. A new
   push cancels the pull request's run in progress.
-- **The merge queue** runs everything, the macOS `-race` run included, on the
-  pull request merged with `main`, before it merges. A pull request in the
+- **The merge queue** runs everything for a code change, the macOS `-race`
+  run included, on the pull request merged with `main`, before it merges (a
+  Markdown-only change runs the `docs` job, as below). A pull request in the
   queue need not be brought up to date with `main` first: the queue tests
   the combination, so merge `main` in only to resolve a conflict.
 - **A push to `main`** runs as a pull request does, since the queue already
@@ -282,8 +283,9 @@ nightly, and runs less where a full run would repeat itself:
   a trimmed run missed. GitHub emails a failure to whoever last changed the
   schedule, and stops a schedule after 60 days without activity in the
   repository.
-- **A change to Markdown only**, outside `internal/` and `.github/`, runs just
-  the `docs` job: the tests that read Markdown (`internal/style`, the TOML
+- **A pull request or merge group that changes Markdown only**, outside
+  `internal/` and `.github/`, runs just the `docs` job (a push to `main` and
+  the nightly run always run in full): the tests that read Markdown (`internal/style`, the TOML
   examples in `internal/config`, and doctor's documented check IDs in
   `internal/commands`). `.github/scripts/ci-changes.sh` decides, and a new test
   that reads a Markdown file joins the `docs` job's list.

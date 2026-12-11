@@ -154,8 +154,8 @@ break them are not merged.
 - CI (`go.yml`) runs on pull requests, the merge queue, pushes to `main` and
   nightly; a pushed branch without a pull request gets no CI run. A pull
   request runs macOS without `-race` and a Markdown-only one runs only the
-  `docs` job; the merge queue runs everything (`CONTRIBUTING.md`, "CI"). The
-  one required check is `ci`.
+  `docs` job; the merge queue runs everything for a code change
+  (`CONTRIBUTING.md`, "CI"). The one required check is `ci`.
 - CodeRabbit reviews every pull request under its 100-file limit. Before
   marking one ready, answer each of its findings with a fix or a reasoned
   reply on the pull request. The merge queue tests a pull request against

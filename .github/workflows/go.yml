@@ -5,8 +5,9 @@ name: Go
 #   pull_request   Linux in full, the macOS tests without cgo only; a change
 #                  to Markdown only (outside internal/ and .github/) runs the
 #                  docs job alone
-#   merge_group    everything, the macOS -race run included: the merge queue
-#                  tests each pull request against main before it merges
+#   merge_group    everything for a code change, the macOS -race run
+#                  included: the merge queue tests each pull request against
+#                  main before it merges; Markdown only runs the docs job
 #   push to main   Linux in full, the macOS tests without cgo only, since the
 #                  merge queue ran the commit in full
 #   schedule       everything, nightly, as a net for what a trimmed run missed
