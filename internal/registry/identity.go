@@ -180,6 +180,40 @@ func (s *IdentityService) gitValue(ctx context.Context, worktree string, args []
 	return strings.TrimSpace(result.Stdout), nil
 }
 
+// ErrNoMainWorktree is MainWorktree's answer for a repository whose common
+// directory is not a main worktree's .git: a bare repository, or one with a
+// separate git directory.
+var ErrNoMainWorktree = errors.New("no main worktree")
+
+// MainWorktree is the directory of the repository's main worktree, found from
+// dir, any worktree of it: the parent of the common Git directory. A bare
+// repository has none, whatever its directory is called, and neither does one
+// whose common directory is not named .git.
+func (s *IdentityService) MainWorktree(ctx context.Context, dir string) (string, error) {
+	raw, err := s.gitValue(ctx, dir, []string{"rev-parse", "--path-format=absolute", "--git-common-dir"})
+	if err != nil {
+		return "", err
+	}
+	common, err := CanonicalPath(raw)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Base(common) != ".git" {
+		return "", fmt.Errorf("the repository at %s has %w", common, ErrNoMainWorktree)
+	}
+	// A bare repository may be named .git too (/store/.git): its parent is no
+	// main worktree. --git-dir names the repository explicitly, which the
+	// hardened settings require for a bare one.
+	bare, err := s.gitValue(ctx, dir, []string{"--git-dir=" + common, "rev-parse", "--is-bare-repository"})
+	if err != nil {
+		return "", err
+	}
+	if bare == "true" {
+		return "", fmt.Errorf("the repository at %s is bare, so it has %w", common, ErrNoMainWorktree)
+	}
+	return filepath.Dir(common), nil
+}
+
 // CanonicalPath is realpath(3) that tolerates a trailing segment which does
 // not exist yet: it resolves the longest existing prefix and rejoins
 // whatever is missing.

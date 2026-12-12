@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 
 	"github.com/sofired/treerig/internal/commands"
 	"github.com/sofired/treerig/internal/registry/registrytest"
@@ -109,29 +108,6 @@ func TestTeardownRunForm(t *testing.T) {
 			t.Errorf("%s: err = %v, want an unknown flag", flag, err)
 		}
 	}
-}
-
-// The gate hands a pin the flags that take a value untouched; `teardown run`
-// has one (--config), and it must be among them.
-func TestTeardownRunValueFlagsAreKnownToTheGate(t *testing.T) {
-	root, _ := testProgram()
-	run, _, err := root.Find([]string{"teardown", "run"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	known := commands.PinnedChildValueFlags()
-	run.Flags().VisitAll(func(f *pflag.Flag) {
-		// The gate strips these two instead of stepping over their values.
-		if f.Name == verboseFlag || f.Name == progressFlag {
-			return
-		}
-		if f.NoOptDefVal == "" && !slices.Contains(known, "--"+f.Name) {
-			t.Errorf("--%s takes a value, which the gate's pinnedChildArgs does not step over", f.Name)
-		}
-		if f.NoOptDefVal == "" && f.Shorthand != "" {
-			t.Errorf("--%s has the short form -%s, which the gate does not read", f.Name, f.Shorthand)
-		}
-	})
 }
 
 // contractRun runs `teardown run args...` in a tree whose Env builder fails the

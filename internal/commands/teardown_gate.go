@@ -11,17 +11,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/sofired/treerig/internal/binstore"
-	"github.com/sofired/treerig/internal/brand"
 	"github.com/sofired/treerig/internal/clierr"
-	"github.com/sofired/treerig/internal/config"
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/semver"
@@ -79,76 +75,6 @@ func newerHint(commandName string, pin teardown.Pin, version string) string {
 	}
 	return fmt.Sprintf("The running build (%s) is newer than the pinned release (%s). Pin the new build with %s to update it.",
 		text.Printable(version), text.Printable(pin.Release), pinCommandFor(commandName, version))
-}
-
-// needsConfigHint is the sentence that goes with the notice of a run through a
-// pinned release older than the running build, when the pin may not find the
-// treerig.toml it reads first. This build removes a named worktree from
-// anywhere, but an older pin (0.1.x) reads a treerig.toml first, knows only a
-// slug or a UUID, and stops with "No treerig.toml found", which would read as
-// if the worktree needed one. It also walks up to the filesystem root, where
-// this build stops at the repository's, so the two can differ:
-//
-//   - this build finds a file (or --config names one): no hint;
-//   - this build finds none and the pin's walk (pinWalkFindsConfig) finds none:
-//     the pin will stop, so the hint;
-//   - this build finds none, the pin's walk finds a file, and the working
-//     directory is in no repository: the pin uses that file, as 0.1.x always
-//     did, so no hint;
-//   - this build finds none, the pin's walk finds a file, and the working
-//     directory is in a repository: the pin would use a file above the
-//     repository, so the hint.
-//
-// All treerig knows of the pin is that it is older, so the sentence says
-// "may" and says of the walk only what holds under both, and gives the two
-// ways that work with every pin. A file pin is the caller's own binary, a pin
-// that is not older than the running build is as capable as it is, and a
-// development build is older than no release, so none of them gets the hint;
-// "" when there is nothing to say.
-//
-// TODO(#210): the teardown-run contract replaces this guess with a probe, and
-// the gate runs an old pin from the target's main worktree with --config.
-func needsConfigHint(env *Env, version string, pin teardown.Pin) string {
-	if pin.IsFile() || !semver.Newer(version, pin.Release) || env.ConfigPath != "" {
-		return ""
-	}
-	file, inRepository, err := config.Discover(env.Cwd)
-	if err != nil || file != "" {
-		return ""
-	}
-	if pinFound, err := pinWalkFindsConfig(env.Cwd); err != nil || (pinFound && !inRepository) {
-		return ""
-	}
-	return fmt.Sprintf("This pin (%s) may need a %s: it looks for one from the working directory up to the filesystem root, so it may use a file above this repository or stop with \"No %s found\". Pass --config <that repository's %s>, or run the removal from inside the worktree's repository.",
-		text.Printable(pin.Release), brand.ConfigFile, brand.ConfigFile, brand.ConfigFile)
-}
-
-// pinWalkFindsConfig mirrors the search of a 0.1.x teardown pin: from startDir
-// up to the filesystem root, the nearest regular treerig.toml, ignoring .git.
-// It says whether there is one.
-//
-// TODO(#210): goes with needsConfigHint, which the teardown-run contract
-// removes.
-func pinWalkFindsConfig(startDir string) (bool, error) {
-	current, err := layout.Resolve(startDir)
-	if err != nil {
-		return false, err
-	}
-	for {
-		info, statErr := os.Stat(filepath.Join(current, brand.ConfigFile))
-		switch {
-		case statErr == nil && info.Mode().IsRegular():
-			return true, nil
-		case statErr == nil, errors.Is(statErr, os.ErrNotExist), errors.Is(statErr, syscall.ENOTDIR):
-		default:
-			return false, statErr
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return false, nil
-		}
-		current = parent
-	}
 }
 
 // withHint puts hint, when there is one, after detail.
@@ -327,9 +253,10 @@ func ownershipProblem(commandName, version string, control layout.Control, binar
 //     this user, ask the binary through the descriptor that was verified which
 //     removal contract it speaks (the probe), and exec it through the same
 //     descriptor: with `teardown run`'s stable argv built from the options for
-//     contract 1, with the caller's own argv for a 0.1.x release, and an
-//     environment without loader variables. Every failure of a pin that exists
-//     refuses.
+//     contract 1, with `worktree remove <uuid>` run from the target's main
+//     worktree for a 0.1.x release (its homes made absolute), and an
+//     environment without loader variables. Every failure of a pin that
+//     exists refuses.
 func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 	if env.Executable == nil || env.Exec == nil {
 		return nil
@@ -489,7 +416,7 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 	}
 
 	var argv []string
-	configHint := ""
+	var plan oldPinPlan
 	switch outcome.kind {
 	case probeStable:
 		// Contract 1 declares neither of the flags #211 removes, so a removal
@@ -502,13 +429,14 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 		}
 		argv = stableChildArgs(env, options)
 	default:
-		// A 0.1.x release: it knows only `worktree remove`, so it is run with
-		// the caller's argv, as before the probe existed.
-		//
-		// TODO(#210): step 3b replaces this with `worktree remove <uuid>` run
-		// from the target's main worktree, and deletes the filter and the guess.
-		argv = pinnedChildArgs(env.Args)
-		configHint = needsConfigHint(env, version, pin)
+		// A 0.1.x release: it knows only `worktree remove`, reads a
+		// treerig.toml first and takes a slug or a UUID. Resolve the target
+		// here, read-only, and run the pin from the target's main worktree.
+		plan, err = planOldPin(ctx, env, options, home, controlHome, userHome, target, pinCommandFor(name, version))
+		if err != nil {
+			return err
+		}
+		argv = plan.argv
 	}
 
 	// The probe can take up to its timeout, and a signal caught meanwhile would
@@ -523,12 +451,29 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 		return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s (%s). Pin it again with %s.",
 			text.Printable(check.Path), text.OneLine(err.Error(), 200), again), err)
 	}
+	// The exec keeps the working directory, so a 0.1.x pin is run from where
+	// it finds its treerig.toml. The change comes before the notice, so that
+	// no refusal follows a line saying the pin is running except the exec's
+	// own failure; the process stays there if the exec then fails, which
+	// only ends it.
+	envv := childEnviron(env.Environ)
+	if plan.dir != "" {
+		if env.Chdir == nil {
+			return refuseRemove(target, fmt.Sprintf("could not run the pinned teardown binary %s from %s (this process cannot change its working directory). Pin a newer release with %s.",
+				text.Printable(check.Path), text.Printable(plan.dir), pinCommandFor(name, version)), nil)
+		}
+		if err := env.Chdir(plan.dir); err != nil {
+			return refuseRemove(target, fmt.Sprintf("could not change into %s to run the pinned teardown binary (%s). Check that the directory exists and that you can enter it, or pin a newer release with %s.",
+				text.Printable(plan.dir), text.OneLine(reasonWithoutPath(err), 200), pinCommandFor(name, version)), err)
+		}
+		envv = withOldPinEnviron(envv, plan.set)
+	}
 	notice := fmt.Sprintf("Running the pinned teardown binary %s (release %s) to remove %s.",
 		text.Printable(check.Path), text.Printable(pin.Release), target)
-	env.Logger.Info(withHint(withHint(notice, hint), configHint))
+	env.Logger.Info(withHint(notice, hint))
 	// The caller's argv[0] is kept, so the program still calls itself trig or
 	// treerig and not the hash it is stored under.
-	err = env.Exec(execPath, argv, childEnviron(env.Environ))
+	err = env.Exec(execPath, argv, envv)
 	// Exec returns only when it failed; a nil return from a fake is refused
 	// too, since nothing may go on in this process unpinned.
 	if err == nil {
@@ -600,52 +545,4 @@ func stableChildArgs(env *Env, options RemoveOptions) []string {
 		argv = append(argv, options.Identifier)
 	}
 	return argv
-}
-
-// removeValueFlags are the flags of `worktree remove` that take their value
-// as the next argument (--flag value, not --flag=value). The list is kept
-// here by hand, since this package cannot see the command line's flag set;
-// internal/cli's tests check it against that flag set (PinnedChildValueFlags).
-var removeValueFlags = map[string]bool{"--domain": true, "--label-namespace": true, "--config": true}
-
-// PinnedChildValueFlags is removeValueFlags, sorted: the flags whose next
-// argument the gate hands the pinned child untouched.
-func PinnedChildValueFlags() []string {
-	return slices.Sorted(maps.Keys(removeValueFlags))
-}
-
-// pinnedChildArgs is argv as the pinned teardown binary is run with it: the
-// caller's own arguments without -v/--verbose and --progress, which an older
-// pinned build does not know and would refuse after the gate has already
-// announced the removal. The value of a flag in removeValueFlags is never
-// stripped. Arguments after a bare "--" and argv[0] are kept as they are. A -v
-// inside a cluster of other short flags is left alone: no flag of `worktree
-// remove` has a short form but -h and -v.
-//
-// TODO(#210): the stable teardown-run contract replaces this filter.
-func pinnedChildArgs(args []string) []string {
-	if len(args) == 0 {
-		return args
-	}
-	out := []string{args[0]}
-	rest := args[1:]
-	for i := 0; i < len(rest); i++ {
-		a := rest[i]
-		switch {
-		case a == "--":
-			return append(out, rest[i:]...)
-		case removeValueFlags[a] && i+1 < len(rest):
-			// The next token is this flag's value, whatever it looks like.
-			out = append(out, a, rest[i+1])
-			i++
-		case a == "--verbose", strings.HasPrefix(a, "--verbose="), strings.HasPrefix(a, "--progress="):
-		case a == "--progress" && i+1 < len(rest):
-			i++ // and its value
-		case len(a) > 1 && a[0] == '-' && strings.Trim(a[1:], "v") == "":
-			// -v, or -vv
-		default:
-			out = append(out, a)
-		}
-	}
-	return out
 }

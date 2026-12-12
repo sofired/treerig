@@ -116,6 +116,11 @@ type Env struct {
 	// test's own image (a go test binary included): see
 	// internal/cli's TestEnvBuilderRelocationWiring.
 	Exec func(path string, argv, envv []string) error
+	// Chdir changes this process's working directory, which the exec keeps:
+	// the gate runs a 0.1.x pin from the target's main worktree, where that
+	// release finds its treerig.toml. os.Chdir from cli.MainProcess, nil
+	// wherever Exec is.
+	Chdir func(dir string) error
 }
 
 // ProgressMode is how progress is shown: --progress's value.

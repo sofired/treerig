@@ -159,9 +159,10 @@ and the file must be a regular file.
 ## Teardown pin
 
 If you pinned a 0.1.x release ([Teardown pin](teardown-pin.md)), `worktree
-remove` runs that release, which behaves as 0.1.0 does: its own output, a
-worktree named only by its slug or UUID, and a `treerig.toml` needed. Pin a
-newer release once there is one.
+remove` runs that release, which behaves as 0.1.0 does: its own output and its
+own confirmation. treerig resolves the worktree you name for it, and for a
+registered worktree passes it the `treerig.toml` it reads first. Pin a newer
+release once there is one.
 
 `worktree remove` now asks the pinned binary which removal contract it speaks
 before it runs it, and refuses, removing nothing, a pin that answers a newer
@@ -172,8 +173,24 @@ recognise (pin it again). A pin that speaks the contract takes neither
 before running it. Name the worktree by its UUID or host instead of using
 `--domain`, and leave `--label-namespace` out, since the pin reads the label
 namespace from the registration. For a pin newer than treerig, update treerig or
-pin a release this build knows: `treerig teardown pin --release <version>`. A
-0.1.x pin is run as before.
+pin a release this build knows: `treerig teardown pin --release <version>`.
+
+A 0.1.x pin, which cannot answer, is no longer given your arguments as they
+stand. `worktree remove` finds the worktree itself (the one you named by slug,
+UUID, host or path, or the one you are in), changes into its repository's main
+worktree, and runs the pin there as `worktree remove <uuid>` with
+`--config <that worktree's treerig.toml>` (or the `--config` you gave), `--yes`
+only if you passed it (otherwise the pin asks as before), and
+`--label-namespace` if you gave one. `-v` and `--progress` are never passed;
+`--domain` is used to find a registered worktree and passed on only for an
+unregistered one. It refuses, removing nothing, when the name is ambiguous or
+the registry cannot be read, or when it cannot find the main worktree or a
+`treerig.toml` there and you gave no `--config`: pass `--config <file>`, or pin
+a newer release. A worktree this machine has not registered is named to the pin
+by the text you gave, with your `--domain`, `--config`, `--yes` and
+`--label-namespace`, from where you ran it; the pin reports its own error,
+`not registered` or `No treerig.toml found`, and removes nothing. The old "may
+need a `treerig.toml`" sentence is gone.
 
 ## Git
 

@@ -74,9 +74,11 @@ With no argument the command acts on the worktree you are in.
 
 `worktree remove` hands the removal to the pinned teardown binary (see
 [Teardown pin](teardown-pin.md)), and a pin installed before this change (0.1.x)
-knows only a slug or a UUID: given a host or a path it stops with an error and
-removes nothing. Install a newer pin with `treerig teardown pin` to use the
-other forms.
+knows only a slug or a UUID, so treerig finds the worktree you named (or the one
+you are in) by any of the forms and gives the pin its UUID. A worktree this
+machine has not registered is named to such a pin by the text you gave, with
+your flags, and the pin stops with its own error and removes nothing. Install a
+newer pin with `treerig teardown pin` to have it resolve the forms itself.
 
 ## Running without a treerig.toml
 
@@ -139,12 +141,12 @@ a worktree to remove, so a bare `worktree remove` outside a repository asks for
 a pin first.
 
 A pinned teardown binary from before this change (0.1.x) still reads a
-`treerig.toml` first, so a removal through such a pin from a directory without
-one stops with `No treerig.toml found`. When the pin is a release older than the
-build you run, treerig says before it runs the pin that it may need one. Such a
-pin walks up to the filesystem root, so it may use a file above the repository
-or stop: pass `--config <that repository's treerig.toml>`, or run the removal
-from inside the worktree's repository (see [Teardown pin](teardown-pin.md)).
+`treerig.toml` first, so treerig runs it from the main worktree of the
+repository of the worktree you are removing (or the one you are in), with that
+worktree's `treerig.toml` as `--config`, or the `--config` you gave. When the
+main worktree has none and you gave no `--config`, treerig refuses before it
+runs the pin and removes nothing: pass `--config <file>` (see
+[Teardown pin](teardown-pin.md)).
 
 ## Removing a worktree
 
@@ -205,9 +207,11 @@ Before `worktree remove` does anything else, it decides which code does the remo
   (`treerig teardown pin`, [Teardown pin](teardown-pin.md)), it checks the pinned
   file's sha256 against the pin, asks it which removal contract it speaks, then
   replaces itself with that file, passing it what you asked for (a 0.1.x pin gets
-  your arguments as they were) and your environment. The pinned binary lives in the control home,
-  outside every checkout, and the control home is refused if it is inside a git
-  work tree or if its pin store is owned by someone else or writable by others.
+  `worktree remove <uuid>`, with a registered worktree's UUID, run from the
+  worktree's main worktree) and your environment. The pinned binary lives in the
+  control home, outside every checkout, and the control home is refused if it is
+  inside a git work tree or if its pin store is owned by someone else or
+  writable by others.
   The exec drops the `LD_*`, `DYLD_*`, `GODEBUG` and `GOFLAGS` variables from the
   environment, and prints two lines on stderr: one before the exec naming the file
   and the release, one from the pinned binary after it, naming its version. A pin
