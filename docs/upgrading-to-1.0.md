@@ -81,6 +81,11 @@ script:
 - A service's `state` `absent` is `not_created`; a running service with
   `detail` `unhealthy` is `unhealthy`; a restarting one is `restarting`, not
   `starting`; an exited one has `exitCode`.
+- An `unknown` service's `detail` is Docker's own word for the state, or one of
+  treerig's own strings: `exited 137, cause not read` or `exited` (Compose gave
+  no exit code).
+- `doctor` reports a worktree whose identity marker cannot be read as one
+  `unknown` line, where the missing-worktrees check failed as a whole.
 - `status --json` gains a top-level `state` and `hint`, and each of its
   `services` has the `url` `urls --json` printed, while it would load.
 
@@ -157,6 +162,18 @@ If you pinned a 0.1.x release ([Teardown pin](teardown-pin.md)), `worktree
 remove` runs that release, which behaves as 0.1.0 does: its own output, a
 worktree named only by its slug or UUID, and a `treerig.toml` needed. Pin a
 newer release once there is one.
+
+`worktree remove` now asks the pinned binary which removal contract it speaks
+before it runs it, and refuses, removing nothing, a pin that answers a newer
+contract than this treerig knows (update treerig, or pin an older release), one
+that does not answer within 30 seconds and one whose answer treerig does not
+recognise (pin it again). A pin that speaks the contract takes neither
+`--domain` nor `--label-namespace`: with one of them `worktree remove` refuses
+before running it. Name the worktree by its UUID or host instead of using
+`--domain`, and leave `--label-namespace` out, since the pin reads the label
+namespace from the registration. For a pin newer than treerig, update treerig or
+pin a release this build knows: `treerig teardown pin --release <version>`. A
+0.1.x pin is run as before.
 
 ## Git
 

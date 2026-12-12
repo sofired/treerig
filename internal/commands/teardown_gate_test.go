@@ -15,6 +15,8 @@ import (
 	"github.com/sofired/treerig/internal/binstore"
 	"github.com/sofired/treerig/internal/commands"
 	"github.com/sofired/treerig/internal/registry/registrytest"
+	"github.com/sofired/treerig/internal/run"
+	"github.com/sofired/treerig/internal/run/fakerun"
 	"github.com/sofired/treerig/internal/stateformat"
 	"github.com/sofired/treerig/internal/teardown"
 	"github.com/sofired/treerig/internal/teardown/teardowntest"
@@ -39,6 +41,12 @@ type gateFixture struct {
 	execErr error
 	// beforeExec, when set, runs inside the fake Exec before it reads its path.
 	beforeExec func()
+	// probe and probeErr answer the gate's `teardown run --contract`, which
+	// the fixture's runner takes before Git's fake does; probes records each.
+	// The default is contract 1's line.
+	probe    run.Result
+	probeErr error
+	probes   []run.Spec
 }
 
 // newGateFixture builds a gateFixture whose argv is `trig worktree remove --yes`.
@@ -52,6 +60,15 @@ func newGateFixture(t *testing.T) *gateFixture {
 	f.env.Args = []string{"trig", "worktree", "remove", "--yes"}
 	f.env.Environ = []string{"PATH=/usr/bin", "LD_PRELOAD=/x.so", "HOME=" + f.home, "DYLD_INSERT_LIBRARIES=/y.dylib", "GODEBUG=x=1", "GOFLAGS=-mod=mod", "LD_LIBRARY_PATH=/z", "LDX=kept"}
 	f.env.Executable = func() (string, error) { return f.running, nil }
+	git := f.env.Runner.(*fakerun.Runner).Handler
+	f.probe = run.Result{Stdout: teardown.ContractLine() + "\n"}
+	f.env.Runner = &fakerun.Runner{Handler: func(ctx context.Context, spec run.Spec) (run.Result, error) {
+		if len(spec.Args) == 3 && spec.Args[0] == "teardown" && spec.Args[2] == "--contract" {
+			f.probes = append(f.probes, spec)
+			return f.probe, f.probeErr
+		}
+		return git(ctx, spec)
+	}}
 	f.env.Exec = func(path string, argv, envv []string) error {
 		if f.beforeExec != nil {
 			f.beforeExec()
@@ -74,6 +91,11 @@ func (f *gateFixture) remove(options commands.RemoveOptions) error {
 		options.Version = "0.0.0-dev"
 	}
 	return commands.Remove(context.Background(), f.env, options)
+}
+
+// asOldPin makes the probe answer as v0.1.0 does: exit 1 and no contract line.
+func (f *gateFixture) asOldPin() {
+	f.probe = run.Result{ExitCode: 1, Stderr: "Error: unknown flag: --contract\n"}
 }
 
 // pinnedFile pins the fixture's own binary and returns its digest.
@@ -251,8 +273,8 @@ func TestTeardownGate(t *testing.T) {
 			t.Fatalf("exec calls = %d, want 1", len(f.calls))
 		}
 		call := f.calls[0]
-		if strings.Join(call.argv, " ") != "trig worktree remove --yes" || call.argv[0] != "trig" {
-			t.Fatalf("argv = %q, want the caller's, argv[0] included", call.argv)
+		if strings.Join(call.argv, " ") != "trig teardown run --yes --" || call.argv[0] != "trig" {
+			t.Fatalf("argv = %q, want the stable form built from the options, with the caller's argv[0]", call.argv)
 		}
 		if got, want := strings.Join(call.envv, " "), "PATH=/usr/bin HOME="+f.home+" LDX=kept"; got != want {
 			t.Fatalf("env = %q, want the caller's without the loader and runtime variables: %q", got, want)
@@ -266,7 +288,36 @@ func TestTeardownGate(t *testing.T) {
 		}
 	})
 
-	t.Run("hands the pinned child no -v, --verbose or --progress, which an older pin would refuse", func(t *testing.T) {
+	t.Run("builds the stable child's argv from the options, never from what was typed", func(t *testing.T) {
+		for _, c := range []struct {
+			name    string
+			options commands.RemoveOptions
+			verbose bool
+			config  string
+			want    string
+		}{
+			{"nothing", commands.RemoveOptions{}, false, "", "trig teardown run --"},
+			{"yes", commands.RemoveOptions{Yes: true}, false, "", "trig teardown run --yes --"},
+			{"verbose", commands.RemoveOptions{}, true, "", "trig teardown run -v --"},
+			{"all of them, in the contract's order", commands.RemoveOptions{Identifier: "feature-login", Yes: true}, true, "conf/treerig.toml", "trig teardown run --yes -v --config conf/treerig.toml -- feature-login"},
+			{"a worktree text that starts with a hyphen stays the target", commands.RemoveOptions{Identifier: "-v"}, false, "", "trig teardown run -- -v"},
+		} {
+			f := newGateFixture(t)
+			f.pinnedFile(t)
+			// What was typed does not matter: flags this build does not model, and --progress, never reach the pin.
+			f.env.Args = []string{"trig", "--progress", "plain", "worktree", "remove", "--bogus", "x"}
+			f.env.Verbose, f.env.ConfigPath = c.verbose, c.config
+			if err := f.remove(c.options); !errors.Is(err, errExecStopped) {
+				t.Errorf("%s: err = %v", c.name, err)
+				continue
+			}
+			if got := strings.Join(f.calls[0].argv, " "); got != c.want {
+				t.Errorf("%s: argv = %q, want %q", c.name, got, c.want)
+			}
+		}
+	})
+
+	t.Run("hands a 0.1.x pin no -v, --verbose or --progress, which it would refuse", func(t *testing.T) {
 		for _, c := range []struct{ name, args, want string }{
 			{"short", "trig worktree remove x -v --yes", "trig worktree remove x --yes"},
 			{"repeated short", "trig worktree remove -vv x", "trig worktree remove x"},
@@ -283,6 +334,7 @@ func TestTeardownGate(t *testing.T) {
 		} {
 			f := newGateFixture(t)
 			f.pinnedFile(t)
+			f.asOldPin()
 			f.env.Args = strings.Fields(c.args)
 			// The fake pinned child: like a 0.1.x build, it knows none of the flags.
 			f.env.Exec = func(path string, argv, envv []string) error {
@@ -612,6 +664,7 @@ func TestTeardownGate(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				f := newGateFixture(t)
+				f.asOldPin()
 				tc.setup(t, f)
 				_ = f.remove(commands.RemoveOptions{Identifier: "feature-x", Yes: true, Version: tc.version})
 				if len(f.calls) != 1 {

@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -168,8 +169,8 @@ func TestTeardownGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
-		wantStart := "Running the pinned teardown binary " + stored + " (release pinned-label) to remove this worktree.\n" +
-			"[treerig] ERROR: Refusing to remove this worktree: could not run the pinned teardown binary " + stored + " (permission denied). " +
+		// The probe is the first thing run, so the refusal comes before any notice.
+		wantStart := "[treerig] ERROR: Refusing to remove this worktree: could not run the pinned teardown binary " + stored + " (permission denied). " +
 			"If the filesystem holding the control home (" + filepath.Join(dir, "control-home", "control-home") + ") cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME. Nothing was removed.\n"
 		if result.Code != 1 || result.Stdout != "" || result.Stderr != wantStart {
 			t.Fatalf("remove = %+v\nwant stderr\n%s", result, wantStart)
@@ -481,6 +482,112 @@ func main() {
 		}
 		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "bin")); !os.IsNotExist(err) {
 			t.Fatalf("bin/: %v; nothing of the invoked build may run", err)
+		}
+	})
+}
+
+// treeListing is every path under dir with its mode, size and modification
+// time, for showing that a command touched nothing there.
+func treeListing(t *testing.T, dir string) string {
+	t.Helper()
+	var lines []string
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		lines = append(lines, path+" "+info.Mode().String()+" "+strconv.FormatInt(info.Size(), 10)+" "+info.ModTime().String())
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// `teardown run --contract` through real processes: one line on stdout,
+// nothing on stderr, exit 0, under every gate setup, and nothing written
+// under the treerig home. It answers where the removing form refuses.
+func TestTeardownRunContractThroughBinaries(t *testing.T) {
+	pinned := buildVersioned(t, "pinned-test")
+	invoked := buildVersioned(t, "invoked-9.9.9")
+	released := buildVersioned(t, "0.1.0-rc.3")
+	pinnedDigest := fileSHA256(t, pinned)
+	const want = "treerig-teardown-run 1\n"
+
+	check := func(t *testing.T, name, binary, dir string, opts treerigOptions) {
+		t.Helper()
+		before := treeListing(t, dir)
+		result := runTreerig(t, binary, dir, []string{"teardown", "run", "--contract"}, opts)
+		if result.Code != 0 || result.Stdout != want || result.Stderr != "" {
+			t.Errorf("%s: --contract = %+v, want exactly %q on stdout, nothing on stderr, exit 0", name, result, want)
+		}
+		if after := treeListing(t, dir); after != before {
+			t.Errorf("%s: the scratch root changed:\n%s\nwas\n%s", name, after, before)
+		}
+	}
+
+	t.Run("answers where the removing form refuses: a development build with no pin", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		if refused := runTreerig(t, invoked, dir, []string{"teardown", "run", "--yes"}, treerigOptions{}); refused.Code != 1 {
+			t.Fatalf("the removing form = %+v, want a refusal", refused)
+		}
+		check(t, "development build, no pin", invoked, dir, treerigOptions{})
+		check(t, "named like the program", invoked, dir, treerigOptions{argv0: "trig"})
+	})
+
+	t.Run("answers on a release build with no pin, without relocating it", func(t *testing.T) {
+		check(t, "release build, no pin", released, scratchTeardownRoot(t), treerigOptions{})
+	})
+
+	t.Run("answers with a pin, from the invoked build, a release build and the pinned binary itself", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		if pin := runTreerig(t, pinned, dir, []string{"teardown", "pin", "--file", pinned, "--sha256", pinnedDigest, "--release", "pinned-label", "--yes"}, treerigOptions{}); pin.Code != 0 {
+			t.Fatalf("pin = %+v", pin)
+		}
+		stored := filepath.Join(dir, "control-home", "control-home", "teardown", pinnedDigest)
+		check(t, "invoked build", invoked, dir, treerigOptions{})
+		check(t, "release build", released, dir, treerigOptions{})
+		check(t, "pinned binary", stored, dir, treerigOptions{argv0: "treerig"})
+		// A tampered pin store refuses a removal; the probe does not look at it.
+		if err := os.WriteFile(stored, []byte("tampered"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if refused := runTreerig(t, invoked, dir, []string{"teardown", "run", "--yes"}, treerigOptions{}); refused.Code != 1 || !strings.Contains(refused.Stderr, "not the pinned "+pinnedDigest) {
+			t.Fatalf("the removing form with a tampered store = %+v, want the digest refusal", refused)
+		}
+		check(t, "tampered stored binary", invoked, dir, treerigOptions{})
+	})
+
+	t.Run("answers with TREERIG_HOME malformed, where every command that reads it fails", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		result := runTreerig(t, invoked, dir, []string{"teardown", "run", "--contract"}, treerigOptions{env: map[string]string{"TREERIG_HOME": "relative/not/absolute"}})
+		if result.Code != 0 || result.Stdout != want || result.Stderr != "" {
+			t.Errorf("--contract = %+v", result)
+		}
+		if status := runTreerig(t, invoked, dir, []string{"teardown", "status"}, treerigOptions{env: map[string]string{"TREERIG_HOME": "relative/not/absolute"}}); status.Code == 0 {
+			t.Errorf("teardown status = %+v; the malformed home was meant to break it", status)
+		}
+	})
+
+	t.Run("answers from a directory that holds a broken treerig.toml", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		if err := os.WriteFile(filepath.Join(dir, "treerig.toml"), []byte("not [valid"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		check(t, "broken config", invoked, dir, treerigOptions{})
+	})
+
+	t.Run("refuses any other argument or flag, and prints nothing", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		for _, extra := range [][]string{{"--yes"}, {"--gone"}, {"-v"}, {"--config", "t.toml"}, {"--dev-teardown"}, {"--", "feature-login"}} {
+			result := runTreerig(t, invoked, dir, append([]string{"teardown", "run", "--contract"}, extra...), treerigOptions{})
+			if result.Code != 1 || result.Stdout != "" || result.Stderr != "[treerig] ERROR: --contract takes no other argument or flag.\n" {
+				t.Errorf("--contract %q = %+v", extra, result)
+			}
 		}
 	})
 }

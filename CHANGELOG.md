@@ -45,6 +45,13 @@ release may change commands, output and exit codes. [Upgrading to
   `TREERIG_ROOT`), while a path given with `--config` is used as given
   ([#290](https://github.com/sofired/treerig/pull/290);
   [upgrading](docs/upgrading-to-1.0.md#where-treerigtoml-is-found)).
+- `worktree remove` asks the pinned teardown binary which removal contract it
+  speaks before it runs it: a pin that answers a newer contract, does not answer
+  within 30 seconds, or answers something treerig does not recognise is refused
+  with nothing removed, and a pin that speaks the contract is not given
+  `--domain` or `--label-namespace`, which are refused
+  ([#297](https://github.com/sofired/treerig/pull/297);
+  [upgrading](docs/upgrading-to-1.0.md#teardown-pin)).
 - One set of state words in text and JSON, with `removing` for a worktree being
   removed ([#225](https://github.com/sofired/treerig/pull/225);
   [upgrading](docs/upgrading-to-1.0.md#state-words)).
@@ -80,8 +87,15 @@ release may change commands, output and exit codes. [Upgrading to
 
 ### Fixed
 
+- `doctor` reports a worktree whose identity marker cannot be read as one
+  `unknown` line; `status --json` `detail` can hold `exited 137, cause not read`
+  or `exited` ([#294](https://github.com/sofired/treerig/pull/294);
+  [upgrading](docs/upgrading-to-1.0.md#json)).
 - A pinned port that another process holds says what the check saw
   ([#237](https://github.com/sofired/treerig/pull/237)).
+- A lock recovery no longer refuses over an unrelated process, such as an
+  SSH session on macOS, that has an empty argument
+  ([#300](https://github.com/sofired/treerig/pull/300)).
 
 ## [0.1.0] - 2026-10-21
 

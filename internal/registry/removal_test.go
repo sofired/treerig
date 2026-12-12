@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sofired/treerig/internal/registry"
+	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/stateformat"
 )
 
@@ -401,6 +402,84 @@ func TestRemovalMarker(t *testing.T) {
 		}
 		if data, _ := os.ReadFile(file); string(data) != "format 2\n" {
 			t.Fatalf("the newer marker was changed: %q", data)
+		}
+	})
+
+	t.Run("carries on over a marker it cannot look at, saying so, and still refuses it everywhere else", func(t *testing.T) {
+		store, controlHome := setup(t)
+		file := filepath.Join(controlHome, "repositories", repoA, "worktrees", wtA+".removing")
+		registrytest.PlantUnopenable(t, file)
+		if _, err := os.Lstat(file); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := store.CheckRemovable(wtA); err != nil {
+			t.Fatalf("CheckRemovable refused a marker it cannot look at: %v", err)
+		}
+		// Nothing but an explicit removal recovers: Removing, MarkRemoving
+		// and ClearRemoving (what `up` uses) keep refusing.
+		if _, err := store.Removing(wtA); err == nil {
+			t.Fatal("Removing read a marker it cannot open")
+		}
+		if err := store.MarkRemoving(ctx, wtA, "feature-login", testWriter); err == nil {
+			t.Fatal("MarkRemoving replaced a marker it cannot look at")
+		}
+		if err := store.ClearRemoving(ctx, wtA, testWriter); err == nil {
+			t.Fatal("ClearRemoving deleted a marker it cannot look at")
+		}
+
+		cleared, err := store.BeginRemoval(ctx, wtA, "feature-login", testWriter)
+		if err != nil || cleared == nil || cleared.File != file {
+			t.Fatalf("BeginRemoval = %+v, %v; want the unreadable marker reported as replaced", cleared, err)
+		}
+		if !strings.Contains(cleared.Error(), "Could not read the removal marker") {
+			t.Fatalf("the warning does not say the marker could not be read: %q", cleared.Error())
+		}
+		if data, err := os.ReadFile(file); err != nil || string(data) != registry.RemovalMarkerContents() {
+			t.Fatalf("marker = %q, %v; want a current one", data, err)
+		}
+	})
+
+	t.Run("refuses, and touches nothing, when the marker fails to read for a reason that may pass", func(t *testing.T) {
+		store, controlHome := setup(t)
+		file := filepath.Join(controlHome, "repositories", repoA, "worktrees", wtA+".removing")
+		if err := os.WriteFile(file, []byte(registry.RemovalMarkerContents()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		store.FailMarkerRead(&os.PathError{Op: "read", Path: file, Err: syscall.EIO})
+
+		if err := store.CheckRemovable(wtA); !errors.Is(err, syscall.EIO) {
+			t.Fatalf("CheckRemovable = %v, want the I/O error", err)
+		}
+		if _, err := store.BeginRemoval(ctx, wtA, "feature-login", testWriter); !errors.Is(err, syscall.EIO) {
+			t.Fatalf("BeginRemoval = %v, want the I/O error", err)
+		}
+		if removed, err := store.Remove(ctx, wtA, "feature-login", testWriter); removed || !errors.Is(err, syscall.EIO) {
+			t.Fatalf("Remove = %v, %v; want it refused with the I/O error", removed, err)
+		}
+		if data, err := os.ReadFile(file); err != nil || string(data) != registry.RemovalMarkerContents() {
+			t.Fatalf("the marker was changed: %q, %v", data, err)
+		}
+		if found, _ := store.Find(wtA); found == nil {
+			t.Fatal("the registration was deleted")
+		}
+	})
+
+	t.Run("deletes a marker it cannot look at with the registration, and says so", func(t *testing.T) {
+		store, controlHome := setup(t)
+		file := filepath.Join(controlHome, "repositories", repoA, "worktrees", wtA+".removing")
+		registrytest.PlantUnopenable(t, file)
+
+		removed, err := store.Remove(ctx, wtA, "feature-login", testWriter)
+		var cleared *registry.ClearedMarker
+		if !removed || !errors.As(err, &cleared) || cleared.File != file || !strings.Contains(err.Error(), "Could not read the removal marker") {
+			t.Fatalf("Remove = %v, %v; want the registration gone and the unreadable marker reported", removed, err)
+		}
+		if _, statErr := os.Lstat(file); !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatalf("the marker survived: %v", statErr)
+		}
+		if found, _ := store.Find(wtA); found != nil {
+			t.Fatalf("still registered: %+v", found)
 		}
 	})
 

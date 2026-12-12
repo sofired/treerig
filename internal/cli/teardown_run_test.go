@@ -2,6 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +13,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/sofired/treerig/internal/commands"
+	"github.com/sofired/treerig/internal/registry/registrytest"
 )
 
 // completeOutput is what `__complete args...` prints for a fresh tree.
@@ -62,7 +66,7 @@ func TestTeardownRunIsHidden(t *testing.T) {
 		t.Errorf("completing %q = %q", "teardo", rootWords)
 	}
 	flags := completeOutput(t, "teardown", "run", "--")
-	for _, name := range []string{"--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "--config", "--domain", "--label-namespace"} {
+	for _, name := range []string{"--contract", "--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "--config", "--domain", "--label-namespace"} {
 		if strings.Contains(flags, name) {
 			t.Errorf("completing teardown run's flags offers %s: %q", name, flags)
 		}
@@ -75,7 +79,7 @@ func TestTeardownRunIsHidden(t *testing.T) {
 // The form is `[--yes] [--keep-directory] [--gone [--all]] [-v] [--config
 // <path>] -- [<worktree>]`, with --dev-teardown for the person who types it.
 // Nothing else parses: not --domain or --label-namespace, which contract 1
-// does not declare, and not --contract until step 2b.
+// does not declare.
 func TestTeardownRunForm(t *testing.T) {
 	parse := func(args ...string) (*cobra.Command, error) {
 		root, _ := testProgram()
@@ -85,11 +89,11 @@ func TestTeardownRunForm(t *testing.T) {
 		}
 		return run, run.ParseFlags(args)
 	}
-	run, err := parse("--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "-v", "--config", "t.toml", "--", "-v")
+	run, err := parse("--contract", "--yes", "--keep-directory", "--gone", "--all", "--dev-teardown", "-v", "--config", "t.toml", "--", "-v")
 	if err != nil {
 		t.Fatalf("the form does not parse: %v", err)
 	}
-	for _, name := range []string{"yes", "keep-directory", "gone", "all", "dev-teardown", "verbose"} {
+	for _, name := range []string{"yes", "keep-directory", "gone", "all", "dev-teardown", "verbose", "contract"} {
 		if got, _ := run.Flags().GetBool(name); !got {
 			t.Errorf("--%s was not set", name)
 		}
@@ -100,7 +104,7 @@ func TestTeardownRunForm(t *testing.T) {
 	if got := run.Flags().Args(); !slices.Equal(got, []string{"-v"}) {
 		t.Errorf("after --, args = %q, want a hyphenated worktree text left alone", got)
 	}
-	for _, flag := range []string{"--domain=x", "--label-namespace=x", "--contract", "--json"} {
+	for _, flag := range []string{"--domain=x", "--label-namespace=x", "--json"} {
 		if _, err := parse(flag); err == nil || !strings.Contains(err.Error(), "unknown flag") {
 			t.Errorf("%s: err = %v, want an unknown flag", flag, err)
 		}
@@ -128,4 +132,77 @@ func TestTeardownRunValueFlagsAreKnownToTheGate(t *testing.T) {
 			t.Errorf("--%s has the short form -%s, which the gate does not read", f.Name, f.Shorthand)
 		}
 	})
+}
+
+// contractRun runs `teardown run args...` in a tree whose Env builder fails the
+// test if it is asked for: the probe builds nothing. It returns stdout.
+func contractRun(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	p := &program{
+		buildEnv: func(string) (*commands.Env, error) {
+			t.Error("--contract built an Env")
+			return nil, errors.New("no env")
+		},
+		exitCode: new(int),
+	}
+	var stdout bytes.Buffer
+	root := buildProgram("treerig", "0.0.0", p, &stdout, io.Discard)
+	root.SetArgs(append([]string{"teardown", "run"}, args...))
+	err := root.Execute()
+	if err == nil && p.deferred != nil {
+		err = p.deferred
+	}
+	return stdout.String(), err
+}
+
+// `--contract` prints contract 1's line and nothing else, builds no Env, and
+// answers whatever is wrong with the working directory or TREERIG_HOME.
+func TestTeardownRunContract(t *testing.T) {
+	if out, err := contractRun(t, "--contract"); err != nil || out != "treerig-teardown-run 1\n" {
+		t.Fatalf("err = %v, stdout %q; want the one line", err, out)
+	}
+	t.Run("with the working directory deleted and TREERIG_HOME malformed", func(t *testing.T) {
+		t.Setenv("TREERIG_HOME", "relative/not/absolute")
+		gone := registrytest.TempDir(t)
+		t.Chdir(gone)
+		if err := os.Remove(gone); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Getwd(); err == nil {
+			t.Skip("this platform still answers Getwd for a deleted directory")
+		}
+		if out, err := contractRun(t, "--contract"); err != nil || out != "treerig-teardown-run 1\n" {
+			t.Fatalf("err = %v, stdout %q; want the one line", err, out)
+		}
+	})
+}
+
+// Without --contract, --help still prints teardown run's help: only the probe
+// refuses it.
+func TestTeardownRunHelpWithoutContract(t *testing.T) {
+	p := &program{exitCode: new(int)}
+	var stdout bytes.Buffer
+	root := buildProgram("treerig", "0.0.0", p, &stdout, io.Discard)
+	root.SetArgs([]string{"teardown", "run", "--help"})
+	if err := root.Execute(); err != nil || p.deferred != nil || !strings.Contains(stdout.String(), "teardown run") {
+		t.Fatalf("err = %v, deferred = %v, stdout %q; want teardown run's help", err, p.deferred, stdout.String())
+	}
+}
+
+// With any other argument or flag, --contract is a usage error and prints
+// nothing: the probe asks one question.
+func TestTeardownRunContractTakesNothingElse(t *testing.T) {
+	const want = "--contract takes no other argument or flag."
+	for _, args := range [][]string{
+		{"--contract", "--yes"}, {"--contract", "--keep-directory"}, {"--contract", "--gone"}, {"--contract", "--all"},
+		{"--contract", "--dev-teardown"}, {"--contract", "-v"}, {"--contract", "--verbose"}, {"--contract", "--progress", "plain"},
+		{"--contract", "--config", "t.toml"}, {"--contract", "--", "feature-login"}, {"--contract", "feature-login"},
+		{"--yes", "--contract"}, {"--contract", "--gone", "--all", "--yes"},
+		{"--contract", "--help"}, {"--contract", "-h"}, {"--help", "--contract"}, {"--contract", "a", "b"},
+	} {
+		out, err := contractRun(t, args...)
+		if err == nil || err.Error() != want || out != "" {
+			t.Errorf("%q: err = %v, stdout %q; want %q and nothing printed", args, err, out, want)
+		}
+	}
 }

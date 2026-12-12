@@ -1254,7 +1254,8 @@ func checkoutIsLoaded(loaded *config.Loaded) checkoutSource {
 // needs. *registry.Registry satisfies it without declaring so.
 type checkoutRegistry interface {
 	Current(ctx context.Context) (*registry.WorktreeRegistration, error)
-	PruneCandidates(ctx context.Context) ([]registry.RegisteredWorktree, error)
+	// List is this repository's own registrations.
+	List(ctx context.Context) ([]registry.RegisteredWorktree, error)
 	// Entries is every worktree Git lists for this repository, with its
 	// identity and what is on disk beneath it.
 	Entries(ctx context.Context) ([]registry.WorktreeEntry, error)
@@ -1359,7 +1360,8 @@ func resolutionCheck(id, instance, subject string, resolution hooks.Resolution, 
 }
 
 // lostWorktreeChecks warns about each registration of this repository that Git
-// no longer lists (reg.PruneCandidates), judged by worktreestate: one whose
+// no longer lists, or whose directory is gone (registry.LostRegistrations over what
+// reg.List and reg.Entries say, so Git is asked once), judged by worktreestate: one whose
 // directory is gone, on positive evidence, is `directory missing`; one that
 // might be gone, or whose state cannot be told, is `unknown`, with the cause; one
 // whose removal was interrupted is `removing`; and one whose directory is there
@@ -1367,11 +1369,11 @@ func resolutionCheck(id, instance, subject string, resolution hooks.Resolution, 
 // Docker nothing here, so a state would only guess).
 // Docker is not asked: this is the state of the directory, not of what runs.
 func lostWorktreeChecks(ctx context.Context, opts doctorOptions, reg checkoutRegistry) ([]Check, error) {
-	candidates, err := reg.PruneCandidates(ctx)
+	registrations, err := reg.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if len(candidates) == 0 {
+	if len(registrations) == 0 {
 		return nil, nil
 	}
 	entries, entriesErr := reg.Entries(ctx)
@@ -1380,6 +1382,14 @@ func lostWorktreeChecks(ctx context.Context, opts doctorOptions, reg checkoutReg
 			return nil, ctxErr
 		}
 		return nil, entriesErr
+	}
+	// One entry whose identity marker cannot be read (IdentityErr) carries no
+	// identity, so its registration is among the candidates, and
+	// worktreestate reads it as `unknown`, with that marker's error as the
+	// cause: one line, not the scan.
+	candidates := registry.LostRegistrations(registrations, entries)
+	if len(candidates) == 0 {
+		return nil, nil
 	}
 	subjects := make([]worktreestate.Subject, len(candidates))
 	for i, record := range candidates {

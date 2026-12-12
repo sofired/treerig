@@ -203,8 +203,9 @@ Before `worktree remove` does anything else, it decides which code does the remo
 
 - **A pin wins, for every build.** If you pinned a teardown binary
   (`treerig teardown pin`, [Teardown pin](teardown-pin.md)), it checks the pinned
-  file's sha256 against the pin, then replaces itself with that file, passing the
-  same arguments and environment. The pinned binary lives in the control home,
+  file's sha256 against the pin, asks it which removal contract it speaks, then
+  replaces itself with that file, passing it what you asked for (a 0.1.x pin gets
+  your arguments as they were) and your environment. The pinned binary lives in the control home,
   outside every checkout, and the control home is refused if it is inside a git
   work tree or if its pin store is owned by someone else or writable by others.
   The exec drops the `LD_*`, `DYLD_*`, `GODEBUG` and `GOFLAGS` variables from the

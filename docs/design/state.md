@@ -202,7 +202,7 @@ still needs.
 | Control home | `files.SecureControlDirectories`, so every command that writes under it | `the control home <path>` |
 | Identity markers | `IdentityService` reads | `the identity marker <path>` |
 | Registrations | `Store.Find`, `Initialization` and every writer; `Scan` reports the file as a problem | `the registration <path>` |
-| Removal marker | `Store.Removing`, so `up` and `worktree remove` (before it touches anything, for a newer format only: see below), and the state of a worktree in `status`, `worktree list` and the overview, which then reads `unknown`, the hint giving the refusal's reason first and without the path (`Its removal marker is format 2, written by a newer treerig, …`) | `the removal marker <path>` |
+| Removal marker | `Store.Removing`, so `up`, and `worktree remove` (before it touches anything, for a newer format only: a marker that can never be read is replaced with a warning, see below), and the state of a worktree in `status`, `worktree list` and the overview, which then reads `unknown`, the hint giving the refusal's reason first and without the path (`Its removal marker is format 2, written by a newer treerig, …`) | `the removal marker <path>` |
 | Shared records | `Store.FindShared` and every writer; `SharedRecords` reports a problem | `the shared-service record <path>` |
 | Router state | `router.ReadState`, so `Ensure`, `CheckPorts` and port allocation | `the router state <path>` |
 | Lock holder records | taking, clearing and describing a lock | the lock's refusal, above |
@@ -262,7 +262,7 @@ project. treerig's other proof points are teardown, reap, connect and disconnect
 | Control home | An empty marker alone in an otherwise empty directory is written. An empty marker beside other content is refused ("its marker … is empty but the directory already holds treerig state"). Any other contents, a smaller number or text that is not exactly `format <n>` and a newline included, are refused as "not treerig's own format" and never rewritten. |
 | Identity markers | `Invalid identity marker: <file>. A marker is the line "format 1" and then the checkout's UUID. To start over, move the file aside: …` Never rewritten: the markers are the checkout's identity, and a guess would orphan its registration. |
 | Registrations, shared records | `… has an unrecognized version or shape: <file>`: skipped by listings, refused by writers, and blocking port allocation. |
-| Removal marker | `Removal marker is not in a format treerig wrote. It only records that a removal began: delete it, …: <file>` (a symbolic link is refused as `Removal marker must be a regular file, not a symbolic link: <file>`, and a FIFO, directory or device as `Removal marker must be a regular file: <file>`): the worktree reads `unknown` with that as its hint, and `up` refuses. An explicit `worktree remove` is the way out: it deletes what is there when it is not a regular file (that one entry, never followed, so a symbolic link goes but not its target, and a FIFO, a device or an empty directory goes; a directory with something in it is refused: delete it by hand), replaces it with a current marker atomically, without opening the old one, warns naming the file, and deletes it with the registration. A marker of a newer format is never touched by anything: `worktree remove` refuses it too. A file that is not there is no removal. |
+| Removal marker | `Removal marker is not in a format treerig wrote. It only records that a removal began: delete it, …: <file>` (a symbolic link is refused as `Removal marker must be a regular file, not a symbolic link: <file>`, and a FIFO, directory or device as `Removal marker must be a regular file: <file>`): the worktree reads `unknown` with that as its hint, and `up` refuses. An explicit `worktree remove` is the way out: it deletes what is there when it is not a regular file (that one entry, never followed, so a symbolic link goes but not its target, and a FIFO, a device or an empty directory goes; a directory with something in it is refused: delete it by hand), replaces it with a current marker atomically, without opening the old one, warns naming the file, and deletes it with the registration. A marker that can never be read (EACCES, EPERM, ENXIO, EOPNOTSUPP) is replaced the same way, with a warning, though `up` and the state readers refuse it; any other read error (EIO, EMFILE, a short read) may pass or hide a newer marker, so it refuses the removal and touches nothing. A marker of a newer format is never touched by anything: `worktree remove` refuses it too, except one it cannot read at all: a newer marker behind EACCES or EPERM looks like any unreadable one, and is replaced (the accepted cost of a way out). A file that is not there is no removal. |
 | Router state | `The router state <file> is not readable. Remove it and run this again; the router picks its ports afresh.` That advice is safe only for unreadable state, not newer, and the router re-picks its ports. |
 | Teardown pin | `Refusing to use the teardown pin <path>: it is not a pin this build wrote. Delete <control home>/teardown/ and pin again.` Never rewritten. |
 | Lock holder record | No record: nothing to recover. |
@@ -282,7 +282,10 @@ section that covers it:
   carry the record's refusal; a newer shared record is not told to be moved
   aside.
 - **This checkout / this worktree** carries an identity marker's refusal, once:
-  the missing-checkouts scan that would repeat it is skipped.
+  the missing-worktrees scan that would repeat it is skipped. A marker the scan
+  reads in another worktree that cannot be read does not fail the scan: that
+  worktree's registration reads `unknown`, with the marker's refusal as the
+  cause, and Git is asked once.
 - **Locks** warns for a lock whose record a newer treerig wrote.
 
 `doctor` does not look at Docker resources, so a container, network or image of

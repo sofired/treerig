@@ -344,6 +344,31 @@ func TestDoctorInACheckout(t *testing.T) {
 			"registered, but Git no longer lists it, and treerig cannot tell whether its directory is gone. Git does not list it and no directory was recorded for it: run 'treerig worktree remove feature-gone' if it is gone.")
 	})
 
+	t.Run("an identity marker it cannot read costs one unknown line, not the missing-worktree scan, and Git is asked once", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		withDoctorDocker(w, "24.0.0", "2.24.0")
+		writeCheckoutConfig(t, w.Root, acme, "")
+		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		other := w.Worktree("broken", "feature/broken")
+		w.Register(other, acme, "feature-broken", brand.LabelNamespace, "api")
+		// A marker a newer treerig wrote: this build refuses to read it.
+		marker := filepath.Join(w.Base, "common", "worktrees", "broken", brand.MarkerDir, "worktree-id")
+		if err := os.WriteFile(marker, []byte("format 2\nwritten-by-the-future\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		env := doctorEnv(t, w, w.Root)
+		before := listCalls(w)
+
+		_, report, _ := runDoctor(t, env)
+		if strings.Contains(report, "missing worktrees") {
+			t.Fatalf("the missing-worktree scan failed:\n%s", report)
+		}
+		wantLine(t, report, "warn", "feature-broken.acme.localhost", "registered, but Git no longer lists it, and treerig cannot tell whether its directory is gone.")
+		if got := listCalls(w) - before; got != 1 {
+			t.Fatalf("Git was asked to list worktrees %d times by doctor, want once", got)
+		}
+	})
+
 	t.Run("runs the verify hook with its output on stderr, and passes when it exits 0", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		withDoctorDocker(w, "24.0.0", "2.24.0")
@@ -688,4 +713,16 @@ func TestDoctorJSON(t *testing.T) {
 			t.Fatal("no checkout.hooks.verify check")
 		}
 	})
+}
+
+// listCalls is how many times the world's fake Git has been asked to list the
+// repository's worktrees.
+func listCalls(w *commandstest.World) int {
+	n := 0
+	for _, call := range w.Runner.Calls() {
+		if call.Command == "git" && slices.Contains(call.Args, "worktree") && slices.Contains(call.Args, "list") {
+			n++
+		}
+	}
+	return n
 }
