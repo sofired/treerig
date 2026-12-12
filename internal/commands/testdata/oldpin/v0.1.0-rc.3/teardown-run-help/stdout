@@ -1,0 +1,24 @@
+The pinned teardown binary is the build of treerig that `worktree remove` runs
+in place of whichever build you invoke, so that code from a branch does not run
+during a removal. These commands install the pin and check it. A development
+build's `worktree remove` refuses without a pin. A release build's removes with
+itself. Either runs the pinned binary when one exists. `worktree remove
+--dev-teardown` removes with the build you invoke instead.
+
+Usage:
+  treerig teardown [flags]
+  treerig teardown [command]
+
+Available Commands:
+  pin         pin a treerig release, or a treerig binary you have verified, as
+              the teardown binary
+  status      check the teardown pin and its stored binary
+
+Flags:
+  -h, --help   help for teardown
+
+Global Flags:
+      --config string   path to treerig.toml (default: nearest above cwd)
+  -V, --version         output the version number
+
+Use "treerig teardown [command] --help" for more information about a command.
