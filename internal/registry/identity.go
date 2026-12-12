@@ -180,14 +180,14 @@ func (s *IdentityService) gitValue(ctx context.Context, worktree string, args []
 	return strings.TrimSpace(result.Stdout), nil
 }
 
-// MainWorktree is the directory of the repository's main worktree, found from
-// dir, any worktree of it: the parent of the common Git directory. A bare
-// repository, whose common directory is not named .git, has none.
 // ErrNoMainWorktree is MainWorktree's answer for a repository whose common
 // directory is not a main worktree's .git: a bare repository, or one with a
 // separate git directory.
 var ErrNoMainWorktree = errors.New("no main worktree")
 
+// MainWorktree is the directory of the repository's main worktree, found from
+// dir, any worktree of it: the parent of the common Git directory. A bare
+// repository, whose common directory is not named .git, has none.
 func (s *IdentityService) MainWorktree(ctx context.Context, dir string) (string, error) {
 	raw, err := s.gitValue(ctx, dir, []string{"rev-parse", "--path-format=absolute", "--git-common-dir"})
 	if err != nil {
