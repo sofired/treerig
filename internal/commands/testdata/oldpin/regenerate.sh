@@ -76,16 +76,20 @@ scratch=$(cd "$scratch" && pwd -P)
 case $scratch in "${HOME:-/nonexistent}"/.treerig*) die "scratch root $scratch is under ~/.treerig" ;; esac
 mkdir -p "$scratch/home" "$scratch/treerig" "$scratch/tmp" "$scratch/cwd" "$scratch/out"
 
-# record <binary> <fixture directory> <name> <arguments...>: runs the binary
-# with nothing from the caller's environment and writes <name>/{exit,stdout,stderr}.
+# record <binary> <fixture directory> <name> <expected exit> <arguments...>:
+# runs the binary with nothing from the caller's environment and writes
+# <name>/{exit,stdout,stderr}. Any other exit status stops the script before the
+# tree is touched: a binary that cannot run at all (a noexec --dir, say) must
+# not replace the recordings.
 record() {
-  binary=$1 out=$2 name=$3
-  shift 3
+  binary=$1 out=$2 name=$3 expected=$4
+  shift 4
   mkdir -p "$out/$name"
   status=0
   (cd "$scratch/cwd" && env -i PATH=/usr/bin:/bin HOME="$scratch/home" TREERIG_HOME="$scratch/treerig" TMPDIR="$scratch/tmp" \
     "$binary" "$@" >"$out/$name/stdout" 2>"$out/$name/stderr") || status=$?
   printf '%s\n' "$status" >"$out/$name/exit"
+  [ "$status" -eq "$expected" ] || die "$binary $* exited $status, not $expected: $(head -c 200 "$out/$name/stderr")"
 }
 
 for tag in v0.1.0 v0.1.0-rc.3; do
@@ -118,11 +122,11 @@ for tag in v0.1.0 v0.1.0-rc.3; do
   tar xzOf "$work/dl/$archive" treerig | cmp -s - "$work/bin/treerig" || die "$work/bin/treerig is not the treerig inside $archive"
   echo "$tag $archive: sha256 $want"
 
-  record "$work/bin/treerig" "$out" contract teardown run --contract
-  record "$work/bin/treerig" "$out" help --help
-  record "$work/bin/treerig" "$out" version --version
-  record "$work/bin/treerig" "$out" teardown-run-help teardown run --help
-  record "$work/bin/treerig" "$out" worktree-remove-help worktree remove --help
+  record "$work/bin/treerig" "$out" contract 1 teardown run --contract
+  record "$work/bin/treerig" "$out" help 0 --help
+  record "$work/bin/treerig" "$out" version 0 --version
+  record "$work/bin/treerig" "$out" teardown-run-help 0 teardown run --help
+  record "$work/bin/treerig" "$out" worktree-remove-help 0 worktree remove --help
 done
 
 # Both releases' recordings are staged beside the tree's own first, and moved

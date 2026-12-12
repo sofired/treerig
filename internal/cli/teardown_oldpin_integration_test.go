@@ -67,8 +67,9 @@ type oldPinRun struct {
 }
 
 // oldPinGit runs git in dir against the scratch repositories only: the
-// developer's own configuration and every variable that says where a
-// repository is (a hook's GIT_DIR, say) are left out.
+// developer's own configuration, configuration passed in the environment, and
+// every variable that says where a repository is (a hook's GIT_DIR, say) are
+// left out.
 func oldPinGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.Command("git", args...)
@@ -77,7 +78,13 @@ func oldPinGit(t *testing.T, dir string, args ...string) {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
 		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX":
+			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX",
+			"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS":
+			continue
+		}
+		// Command-scope configuration (GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n)
+		// would outlive the global and system files being off.
+		if strings.HasPrefix(name, "GIT_CONFIG_KEY_") || strings.HasPrefix(name, "GIT_CONFIG_VALUE_") {
 			continue
 		}
 		cmd.Env = append(cmd.Env, entry)
