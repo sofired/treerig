@@ -230,7 +230,8 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		if err := os.MkdirAll(conf, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		// A --config that names no file is an error, as it is for the removal.
+		// The file exists, so the relative --config resolves; one that names no
+		// file is refused, as it is for the removal.
 		if err := os.WriteFile(filepath.Join(conf, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
