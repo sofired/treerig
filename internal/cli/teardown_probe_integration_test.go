@@ -107,7 +107,8 @@ func buildProbeStub(t *testing.T, invoked, dir, mode string) (record string) {
 		t.Fatal(err)
 	}
 	stub := filepath.Join(registrytest.TempDir(t), "stub")
-	build := exec.Command("go", "build", "-ldflags", "-X main.mode="+mode+" -X main.record="+record, "-o", stub, source)
+	// Quoted for the linker's flag parser, so a space in TMPDIR stays in the path.
+	build := exec.Command("go", "build", "-ldflags", "-X 'main.mode="+mode+"' -X 'main.record="+record+"'", "-o", stub, source)
 	build.Dir = filepath.Dir(source)
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("building the stand-in: %v\n%s", err, output)

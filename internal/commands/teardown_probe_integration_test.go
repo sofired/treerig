@@ -52,7 +52,8 @@ func TestTeardownProbeTimesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub := filepath.Join(scratch, "stub")
-	build := exec.Command("go", "build", "-ldflags", "-X main.pidFile="+pidFile, "-o", stub, source)
+	// Quoted for the linker's flag parser, so a space in TMPDIR stays in the path.
+	build := exec.Command("go", "build", "-ldflags", "-X 'main.pidFile="+pidFile+"'", "-o", stub, source)
 	build.Dir = scratch
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("building the stand-in: %v\n%s", err, output)

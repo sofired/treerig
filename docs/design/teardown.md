@@ -1029,12 +1029,15 @@ notice, the gate runs the stored binary with `teardown run --contract`:
   `exec`, and `run.Runner` already gives what it needs: `Timeout`, `OutputLimit`
   (the child is stopped when a stream passes it), `KillAfter`, and `osrun`'s
   session-leader children stopped by process group. `osrun` drains the group
-  (SIGTERM, then SIGKILL after `KillAfter`, until it is empty) after a timeout,
-  for an interactive child and, since step 3a, after an output overflow, for
-  every caller and not behind a `Spec` option: it used to send one SIGTERM, and a
-  grandchild that ignores it outlived the probe. So a probe that forked is gone
-  before the gate refuses or execs; a test that floods stdout from a child that
-  has started a SIGTERM-ignoring one covers it (`osrun`, and the gate through a
+  (SIGTERM, then SIGKILL after `KillAfter`) after a timeout, for an interactive
+  child and, since step 3a, after an output overflow, for every caller and not
+  behind a `Spec` option: it used to send one SIGTERM, and a grandchild that
+  ignores it outlived the probe. So a probe stopped for its timeout or its
+  output is gone before the gate refuses, or the drain ends in an error that
+  names what is left (the gate refuses with it). A probe that exits on its own
+  is not drained: what it started in the background can outlive it, as `osrun`
+  leaves any child's background processes. A test that floods stdout from a
+  child that has started a SIGTERM-ignoring one covers the drain (`osrun`, and the gate through a
   built stand-in). The fakes in `internal/run/fakerun` are the seam: the gate's tests
   answer the probe, hang it, flood it or fail to start it without a process; the
   stand-ins in `teardown_probe_integration_test.go` (`internal/cli` and
