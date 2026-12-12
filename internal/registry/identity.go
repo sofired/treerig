@@ -180,6 +180,24 @@ func (s *IdentityService) gitValue(ctx context.Context, worktree string, args []
 	return strings.TrimSpace(result.Stdout), nil
 }
 
+// MainWorktree is the directory of the repository's main worktree, found from
+// dir, any worktree of it: the parent of the common Git directory. A bare
+// repository, whose common directory is not named .git, has none.
+func (s *IdentityService) MainWorktree(ctx context.Context, dir string) (string, error) {
+	raw, err := s.gitValue(ctx, dir, []string{"rev-parse", "--path-format=absolute", "--git-common-dir"})
+	if err != nil {
+		return "", err
+	}
+	common, err := CanonicalPath(raw)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Base(common) != ".git" {
+		return "", fmt.Errorf("the repository at %s has no main worktree", common)
+	}
+	return filepath.Dir(common), nil
+}
+
 // CanonicalPath is realpath(3) that tolerates a trailing segment which does
 // not exist yet: it resolves the longest existing prefix and rejoins
 // whatever is missing.

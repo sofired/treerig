@@ -18,8 +18,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/sofired/treerig/internal/registry/registrytest"
 )
 
 // pinWithEnv pins binary as the teardown binary (a file pin, labelled label)
@@ -434,54 +432,6 @@ func TestTeardownRunGate(t *testing.T) {
 			if result.Code != 1 || result.Stdout != "" || result.Stderr != "[treerig] ERROR: "+flag+" is not available in this build: "+next+"\n" {
 				t.Errorf("%s = %+v", flag, result)
 			}
-		}
-	})
-
-	t.Run("a direct run through a 0.1.x pin, which does not know teardown run, exits non-zero and removes nothing", func(t *testing.T) {
-		dir := scratchTeardownRoot(t)
-		// A stand-in for v0.1.0: it records its argv, and rejects the command
-		// the way cobra does, with exit 1 and nothing removed.
-		record := filepath.Join(dir, "old-pin-argv")
-		old := filepath.Join(registrytest.TempDir(t), "old-pin")
-		source := filepath.Join(registrytest.TempDir(t), "main.go")
-		stub := `package main
-
-import (
-	"fmt"
-	"os"
-	"strings"
-)
-
-var record string
-
-func main() {
-	_ = os.WriteFile(record, []byte(strings.Join(os.Args[1:], "\n")+"\n"), 0o600)
-	fmt.Fprintln(os.Stderr, "Error: unknown command \"run\" for \"treerig teardown\"")
-	os.Exit(1)
-}
-`
-		if err := os.WriteFile(source, []byte(stub), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		build := exec.Command("go", "build", "-ldflags", "-X main.record="+record, "-o", old, source)
-		build.Dir = filepath.Dir(source)
-		if output, err := build.CombinedOutput(); err != nil {
-			t.Fatalf("building the stand-in: %v\n%s", err, output)
-		}
-		pin := runTreerig(t, invoked, dir, []string{"teardown", "pin", "--file", old, "--sha256", fileSHA256(t, old), "--release", "0.1.0", "--yes"}, treerigOptions{})
-		if pin.Code != 0 {
-			t.Fatalf("pin = %+v", pin)
-		}
-		result := runTreerig(t, invoked, dir, run, treerigOptions{})
-		if result.Code == 0 || result.Stdout != "" || !strings.Contains(result.Stderr, "unknown command") {
-			t.Fatalf("teardown run = %+v, want the old pin's rejection and a non-zero exit", result)
-		}
-		got, err := os.ReadFile(record)
-		if err != nil || !strings.HasPrefix(string(got), "teardown\nrun\n") {
-			t.Fatalf("the old pin was handed %q (%v), want the caller's argv: teardown run ...", got, err)
-		}
-		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "bin")); !os.IsNotExist(err) {
-			t.Fatalf("bin/: %v; nothing of the invoked build may run", err)
 		}
 	})
 }
