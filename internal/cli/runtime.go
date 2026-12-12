@@ -41,6 +41,10 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 		if newRunner != nil {
 			runner = newRunner()
 		}
+		var chdir func(string) error
+		if execFn != nil {
+			chdir = os.Chdir
+		}
 		return &commands.Env{
 			CommandName: commandName,
 			Invocation:  invocation,
@@ -60,6 +64,7 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 			StderrIsTTY: stderrIsTTY(),
 			Executable:  executable,
 			Exec:        execFn,
+			Chdir:       chdir,
 			Releases:    releases,
 			PasswdHome:  passwdHome,
 		}, nil

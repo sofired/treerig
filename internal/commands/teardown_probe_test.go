@@ -4,13 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 
+	"github.com/sofired/treerig/internal/brand"
 	"github.com/sofired/treerig/internal/commands"
+	"github.com/sofired/treerig/internal/overview/card"
+	"github.com/sofired/treerig/internal/registry"
+	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run"
+	"github.com/sofired/treerig/internal/run/fakerun"
 )
 
 // probeRefusal is a refusal of the gate for a probe, as the exact message.
@@ -109,8 +117,8 @@ func TestTeardownProbe(t *testing.T) {
 					full = "Refusing to remove " + thisWorktree + ": " + want
 				}
 				wantRefusal(t, err, full)
-				if len(f.calls) != 0 {
-					t.Fatalf("exec calls %v; a refusal removes nothing and runs nothing", f.calls)
+				if len(f.calls) != 0 || len(f.chdirs) != 0 {
+					t.Fatalf("exec calls %v, chdirs %v; a refusal removes nothing and runs nothing", f.calls, f.chdirs)
 				}
 			}
 			if len(f.probes) != 1 {
@@ -118,19 +126,6 @@ func TestTeardownProbe(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("a 0.1.x pin is run with the caller's argv less -v and --progress, as before the probe", func(t *testing.T) {
-		f := newGateFixture(t)
-		f.pinnedFile(t)
-		f.asOldPin()
-		f.env.Args = []string{"trig", "worktree", "remove", "-v", "--domain", "acme.localhost", "feature-login"}
-		if err := f.remove(commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost"}); !errors.Is(err, errExecStopped) {
-			t.Fatal(err)
-		}
-		if got := strings.Join(f.calls[0].argv, " "); got != "trig worktree remove --domain acme.localhost feature-login" {
-			t.Fatalf("argv = %q", got)
-		}
-	})
 
 	t.Run("an answer is never stored: the pin is asked again on the next removal", func(t *testing.T) {
 		f := newGateFixture(t)
@@ -335,4 +330,282 @@ func (r *cancellingRunner) Run(ctx context.Context, spec run.Spec) (run.Result, 
 	result, err := r.Runner.Run(ctx, spec)
 	r.cancel()
 	return result, err
+}
+
+// registerWorktree makes slug a worktree this machine has registered, of a
+// repository whose main worktree is <dir>/repo, with a treerig.toml there when
+// withConfig. It returns the registration's UUID, the worktree's directory and
+// the main worktree's.
+func (f *gateFixture) registerWorktree(t *testing.T, slug, domain string, withConfig bool) (uuid, root, main string) {
+	t.Helper()
+	main = filepath.Join(f.dir, "repo")
+	common := filepath.Join(main, ".git")
+	root = filepath.Join(f.dir, "wt-"+slug)
+	for _, dir := range []string{common, filepath.Join(common, "worktrees", "wt-"+slug), root} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if withConfig {
+		if err := os.WriteFile(filepath.Join(main, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.git.Add(root, "feature", common)
+	f.log.Lines = nil
+	identities := registry.NewIdentityService(root, f.env.Runner, nil)
+	identity, err := registrytest.Register(context.Background(), f.control.ControlHome, identities, root, domain, slug, nil, "complete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = card.WriteIndexCard(f.control.ControlHome, identity.RepositoryID, identity.WorktreeID, card.IndexCard{
+		Project: "acme", LabelNamespace: brand.LabelNamespace, Services: []card.IndexService{}, Domain: domain, Slug: slug, Host: slug + "." + domain, Root: root, Branch: "feature", UpdatedAt: "2026-01-01T00:00:00.000Z",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return identity.WorktreeID, root, main
+}
+
+// A 0.1.x pin gets `worktree remove <uuid>` from the target's main worktree,
+// with --config (docs/design/teardown.md, "The 0.1.x fallback").
+func TestTeardownGateOldPin(t *testing.T) {
+	oldPin := func(f *gateFixture) {
+		f.pinnedFile(t)
+		f.probe = run.Result{ExitCode: 1, Stderr: "Error: unknown flag: --contract\n"}
+	}
+
+	t.Run("resolves a registered worktree to its UUID, runs from its main worktree with --config, and keeps only --yes and --label-namespace", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		uuid, _, main := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.env.Args = []string{"trig", "worktree", "remove", "--domain", "acme.localhost", "-v", "feature-login"}
+		f.env.Verbose = true
+		err := f.remove(commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost", LabelNamespace: "dev.example", Yes: true})
+		if !errors.Is(err, errExecStopped) || len(f.calls) != 1 {
+			t.Fatalf("err = %v, exec calls %d", err, len(f.calls))
+		}
+		want := "trig worktree remove --yes --label-namespace dev.example --config " + filepath.Join(main, "treerig.toml") + " " + uuid
+		if got := strings.Join(f.calls[0].argv, " "); got != want {
+			t.Fatalf("argv = %q\nwant   %q", got, want)
+		}
+		if len(f.chdirs) != 1 || f.chdirs[0] != main {
+			t.Fatalf("chdirs = %v, want the main worktree %s", f.chdirs, main)
+		}
+	})
+
+	t.Run("a --config the user gave wins, made absolute against the original working directory", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		uuid, _, main := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.env.ConfigPath = "conf/treerig.toml"
+		_ = f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+		if got, want := strings.Join(f.calls[0].argv, " "), "trig worktree remove --config "+filepath.Join(f.dir, "conf", "treerig.toml")+" "+uuid; got != want || f.chdirs[0] != main {
+			t.Fatalf("argv = %q (chdirs %v), want %q from %s", got, f.chdirs, want, main)
+		}
+	})
+
+	t.Run("with no name, the worktree it runs in", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		uuid, root, main := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.env.Cwd = root
+		_ = f.remove(commands.RemoveOptions{Yes: true})
+		if len(f.calls) != 1 || !strings.HasSuffix(strings.Join(f.calls[0].argv, " "), " "+uuid) || f.chdirs[0] != main {
+			t.Fatalf("exec calls %+v, chdirs %v", f.calls, f.chdirs)
+		}
+	})
+
+	t.Run("--domain narrows a slug registered under two domains, and is then dropped", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		first, _, _ := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		// A second worktree of another repository, same slug, other domain.
+		f.dir = filepath.Join(f.dir, "other")
+		if err := os.MkdirAll(f.dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		second, _, _ := f.registerWorktree(t, "feature-login", "other.localhost", true)
+		f.env.Cwd = f.dir
+		for domain, want := range map[string]string{"acme.localhost": first, "other.localhost": second} {
+			f.calls = nil
+			_ = f.remove(commands.RemoveOptions{Identifier: "feature-login", Domain: domain})
+			if len(f.calls) != 1 || slices.Contains(f.calls[0].argv, "--domain") || !strings.HasSuffix(strings.Join(f.calls[0].argv, " "), " "+want) {
+				t.Fatalf("--domain %s: exec calls %+v, want UUID %s and no --domain", domain, f.calls, want)
+			}
+		}
+	})
+
+	t.Run("an unregistered target goes through as typed, from where it was run, with --config as it was", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		f.env.ConfigPath = "t.toml"
+		_ = f.remove(commands.RemoveOptions{Identifier: "nobody", Domain: "acme.localhost", Yes: true})
+		if got, want := strings.Join(f.calls[0].argv, " "), "trig worktree remove --yes --domain acme.localhost --config t.toml nobody"; got != want || len(f.chdirs) != 0 {
+			t.Fatalf("argv = %q (chdirs %v), want %q", got, f.chdirs, want)
+		}
+		f2 := newGateFixture(t)
+		oldPin(f2)
+		_ = f2.remove(commands.RemoveOptions{Identifier: "-odd"})
+		if got := strings.Join(f2.calls[0].argv, " "); got != "trig worktree remove -- -odd" {
+			t.Fatalf("argv = %q", got)
+		}
+	})
+
+	t.Run("refuses, giving the pin command, when the main worktree has no treerig.toml and no --config was given", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		_, _, main := f.registerWorktree(t, "feature-login", "acme.localhost", false)
+		err := f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+		want := teardownRefusal("the worktree feature-login", "this pin is from a 0.1.x release, which reads a treerig.toml, and the main worktree "+main+" has none. Pass --config <file>, or pin a newer release with "+pinCommand+".")
+		wantRefusal(t, err, want)
+		if len(f.calls) != 0 {
+			t.Fatalf("exec calls %v", f.calls)
+		}
+	})
+
+	t.Run("refuses when the main worktree cannot be found", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		_, root, _ := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.git.Forget(root)
+		err := f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+		if err == nil || !strings.HasPrefix(err.Error(), "Refusing to remove the worktree feature-login: this pin is from a 0.1.x release, which runs from the repository's main worktree, and treerig cannot find the main worktree of the worktree feature-login (the directory recorded for it cannot be read: ") ||
+			!strings.HasSuffix(err.Error(), "). Pin a newer release with "+pinCommand+". Nothing was removed.") || len(f.calls) != 0 {
+			t.Fatalf("err = %v, exec calls %v", err, f.calls)
+		}
+	})
+
+	t.Run("a treerig.toml that is a directory is no treerig.toml", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		_, _, main := f.registerWorktree(t, "feature-login", "acme.localhost", false)
+		if err := os.Mkdir(filepath.Join(main, "treerig.toml"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+		wantRefusal(t, err, teardownRefusal("the worktree feature-login", "this pin is from a 0.1.x release, which reads a treerig.toml, and the main worktree "+main+" has none. Pass --config <file>, or pin a newer release with "+pinCommand+"."))
+		if len(f.calls) != 0 {
+			t.Fatalf("exec calls %v", f.calls)
+		}
+	})
+
+	t.Run("an ambiguous name is refused, not passed on as an unregistered one", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.dir = filepath.Join(f.dir, "other")
+		if err := os.MkdirAll(f.dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f.registerWorktree(t, "feature-login", "other.localhost", true)
+		f.env.Cwd = f.dir
+		err := f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+		if err == nil || !strings.HasPrefix(err.Error(), "Refusing to remove the worktree feature-login: ") || !strings.HasSuffix(err.Error(), " Nothing was removed.") || len(f.calls) != 0 {
+			t.Fatalf("err = %v, exec calls %v; want a refusal that runs nothing", err, f.calls)
+		}
+	})
+
+	t.Run("a Git that fails for the working directory is an error, not an unregistered worktree", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		inner := f.env.Runner
+		f.env.Runner = &fakerun.Runner{Handler: func(ctx context.Context, spec run.Spec) (run.Result, error) {
+			if spec.Command == "git" && slices.Contains(spec.Args, "--show-toplevel") {
+				return run.Result{ExitCode: 128, Stderr: "fatal: detected dubious ownership in repository\n"}, nil
+			}
+			return inner.Run(ctx, spec)
+		}}
+		err := f.remove(commands.RemoveOptions{Yes: true})
+		if err == nil || !strings.HasPrefix(err.Error(), "Refusing to remove this worktree: ") || !strings.HasSuffix(err.Error(), " Nothing was removed.") || len(f.calls) != 0 {
+			t.Fatalf("err = %v, exec calls %v; want a refusal that runs nothing", err, f.calls)
+		}
+	})
+
+	t.Run("sets the homes the pin would read against its new directory to the absolute ones the gate used, and PWD", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			environ []string
+			want    []string
+		}{
+			{"a relative TREERIG_HOME", []string{"TREERIG_HOME=rel/home", "KEEP=1"}, []string{"KEEP=1", "TREERIG_HOME=%home", "PWD=%main"}},
+			{"an empty TREERIG_CONTROL_HOME", []string{"TREERIG_CONTROL_HOME=", "KEEP=1"}, []string{"KEEP=1", "TREERIG_CONTROL_HOME=%control", "PWD=%main"}},
+			{"neither set", []string{"KEEP=1", "PWD=/elsewhere"}, []string{"KEEP=1", "PWD=%main"}},
+		} {
+			f := newGateFixture(t)
+			oldPin(f)
+			_, _, main := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+			// The gate resolves the homes from Getenv (the fixture's absolute
+			// ones); the child's environment is what Environ holds.
+			f.env.Environ = tc.environ
+			_ = f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+			if len(f.calls) != 1 {
+				t.Fatalf("%s: exec calls %v", tc.name, f.calls)
+			}
+			got := f.calls[0].envv
+			for i, w := range tc.want {
+				w = strings.ReplaceAll(w, "%main", main)
+				w = strings.ReplaceAll(w, "%home", filepath.Dir(f.control.ControlHome))
+				w = strings.ReplaceAll(w, "%control", f.control.ControlHome)
+				tc.want[i] = w
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("%s: env = %q, want %q", tc.name, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("a corrupt registration is an error, not an unregistered worktree", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		_, root, _ := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.env.Cwd = root
+		records, _ := filepath.Glob(filepath.Join(f.control.ControlHome, "repositories", "*", "worktrees", "*.json"))
+		if len(records) != 1 {
+			t.Fatalf("records = %v", records)
+		}
+		if err := os.WriteFile(records[0], []byte("{not json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := f.remove(commands.RemoveOptions{Yes: true})
+		if err == nil || !strings.HasPrefix(err.Error(), "Refusing to remove this worktree: ") || !strings.HasSuffix(err.Error(), " Nothing was removed.") || len(f.calls) != 0 {
+			t.Fatalf("err = %v, exec calls %v; want a refusal that runs nothing", err, f.calls)
+		}
+	})
+
+	t.Run("refuses before saying it is running the pin when it cannot change directory", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			chdir func(string) error
+			want  func(main string) string
+		}{
+			{"no Chdir", nil, func(main string) string {
+				return "the worktree feature-login: could not run the pinned teardown binary %s from " + main + " (this process cannot change its working directory). Pin a newer release with " + pinCommand + "."
+			}},
+			{"a failing Chdir", func(string) error { return syscall.EACCES }, func(main string) string {
+				return "the worktree feature-login: could not change into " + main + " to run the pinned teardown binary (permission denied). Check that the directory exists and that you can enter it, or pin a newer release with " + pinCommand + "."
+			}},
+		} {
+			f := newGateFixture(t)
+			oldPin(f)
+			_, _, main := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+			f.env.Chdir = tc.chdir
+			err := f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+			want := "Refusing to remove " + strings.Replace(tc.want(main), "%s", f.stored(f.digest), 1) + " Nothing was removed."
+			wantRefusal(t, err, want)
+			if len(f.calls) != 0 || strings.Contains(f.logged(), "Running the pinned") {
+				t.Errorf("%s: exec calls %v, stderr %q; want no exec and no notice", tc.name, f.calls, f.logged())
+			}
+		}
+	})
+
+	t.Run("a run by a person of `teardown run` takes the same path", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		f.env.Args = []string{"trig", "teardown", "run", "--yes", "--", "nobody"}
+		_ = f.teardownRun(commands.TeardownRunOptions{Identifier: "nobody", Yes: true}, "--yes", "--", "nobody")
+		if len(f.calls) != 1 || strings.Join(f.calls[0].argv, " ") != "trig worktree remove --yes nobody" {
+			t.Fatalf("exec calls %+v", f.calls)
+		}
+	})
 }

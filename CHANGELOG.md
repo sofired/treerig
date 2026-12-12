@@ -52,6 +52,12 @@ release may change commands, output and exit codes. [Upgrading to
   `--domain` or `--label-namespace`, which are refused
   ([#297](https://github.com/sofired/treerig/pull/297);
   [upgrading](docs/upgrading-to-1.0.md#teardown-pin)).
+- `worktree remove` through a 0.1.x teardown pin finds the worktree itself and
+  runs the pin from its repository's main worktree as `worktree remove <uuid>`
+  with `--config`, instead of passing your arguments on; the "may need a
+  `treerig.toml`" sentence is gone
+  ([#301](https://github.com/sofired/treerig/pull/301);
+  [upgrading](docs/upgrading-to-1.0.md#teardown-pin)).
 - One set of state words in text and JSON, with `removing` for a worktree being
   removed ([#225](https://github.com/sofired/treerig/pull/225);
   [upgrading](docs/upgrading-to-1.0.md#state-words)).

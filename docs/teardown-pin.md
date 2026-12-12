@@ -199,10 +199,15 @@ build refuses. Otherwise:
   again). Such a copy does not take `--domain` or `--label-namespace`: with one
   of them treerig refuses before running it, since the copy reads the worktree's
   label namespace from its registration (name the worktree by its UUID or host
-  instead). A 0.1.x copy, which answers the probe with an error, is run as
-  before, with your arguments less `-v` and `--progress`. Your environment passes
-  through, without the
-  `LD_*`, `DYLD_*`, `GODEBUG` and `GOFLAGS` variables, which change what a
+  instead). A 0.1.x copy, which answers the probe with an error, is given
+  `worktree remove <uuid>` instead, from the main worktree of the repository
+  of the worktree you named (or the one you are in), with that worktree's
+  `treerig.toml` as `--config` (or the one you gave), `--yes` only if you passed
+  it (otherwise the pin asks as before) and `--label-namespace` if you gave one;
+  `-v` and `--progress` are never passed, and `--domain` is used to find a
+  registered worktree and passed on only for an unregistered one: see below.
+  Your environment passes through, without the `LD_*`, `DYLD_*`, `GODEBUG` and
+  `GOFLAGS` variables, which change what a
   program loads or how its runtime behaves before its first line runs. The pinned
   binary prints `Running as the pinned teardown binary (version <version>).`, does
   the removal, asks the confirmation, and exits with its own status. The file
@@ -211,15 +216,19 @@ build refuses. Otherwise:
   be mounted; on macOS, where a file cannot be run through an open descriptor,
   the path is checked again immediately before.
 - A pin from before `worktree remove` worked without a `treerig.toml` (0.1.x)
-  still needs one in the directory it runs from, or named with `--config`. When
-  there is none in reach and the pin is a release older than the running build,
-  the line above ends with a sentence saying the pin may need one: it looks for
-  one from the working directory up to the filesystem root, so it may use a file
-  above this repository or stop with `No treerig.toml found`; pass `--config
-  <that repository's treerig.toml>`, or run the removal from inside the
-  worktree's repository. A file pin, a
-  pin as new as the running build, and a development build get no such
-  sentence.
+  still needs one, and treerig gives it one: it finds the worktree you named,
+  runs the pin from that repository's main worktree and passes that worktree's
+  `treerig.toml` as `--config`, or the `--config` you gave (made absolute
+  against where you typed it). When the name is ambiguous or the registry
+  cannot be read, or when the main worktree has none and you gave no `--config`,
+  or treerig cannot find the main worktree, it refuses before it runs the pin
+  and removes nothing: pass `--config <file>`, or pin a newer release. A
+  worktree this machine has not registered is named to the pin by the text you
+  gave, with your `--domain`, `--config`, `--yes` and `--label-namespace`, from
+  where you ran it; the pin reports its own error, `not registered` or
+  `No treerig.toml found`, and removes nothing. A relative `TREERIG_HOME` or
+  `TREERIG_CONTROL_HOME` is made absolute for the pin, which runs from another
+  directory.
 - It refuses, removes nothing, and says what to run when a development build has
   no pin; whatever the build, when the pin is of a newer format or not one
   treerig wrote; the stored binary is missing

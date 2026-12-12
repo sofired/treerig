@@ -42,9 +42,12 @@ func TestEnvBuilderRelocationWiring(t *testing.T) {
 		if env.Exec != nil {
 			t.Fatalf("Exec is set; Main must never let worktree remove replace this process")
 		}
+		if env.Chdir != nil {
+			t.Fatalf("Chdir is set; Main must never let worktree remove change this process's directory")
+		}
 	})
 
-	t.Run("MainProcess's own (os.Executable, osExec) builds an Env carrying both through", func(t *testing.T) {
+	t.Run("MainProcess's own (os.Executable, osExec) builds an Env carrying all three through", func(t *testing.T) {
 		build := envBuilder("treerig", "treerig worktree remove --yes", console, getenv, strings.NewReader(""), io.Discard, nil, args, os.Executable, osExec, nil, "")
 		env, err := build("")
 		if err != nil {
@@ -55,6 +58,9 @@ func TestEnvBuilderRelocationWiring(t *testing.T) {
 		}
 		if env.Exec == nil {
 			t.Fatalf("Exec is nil; MainProcess must hand worktree remove the real one")
+		}
+		if env.Chdir == nil {
+			t.Fatalf("Chdir is nil; MainProcess must let the gate run a 0.1.x pin from the main worktree")
 		}
 	})
 }

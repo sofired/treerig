@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -47,6 +46,11 @@ type gateFixture struct {
 	probe    run.Result
 	probeErr error
 	probes   []run.Spec
+	// chdirs records each directory the gate changed into.
+	chdirs []string
+	// git is the Git the fixture's runner answers for: the worktrees
+	// registerWorktree adds.
+	git *registrytest.GitRunner
 }
 
 // newGateFixture builds a gateFixture whose argv is `trig worktree remove --yes`.
@@ -60,7 +64,8 @@ func newGateFixture(t *testing.T) *gateFixture {
 	f.env.Args = []string{"trig", "worktree", "remove", "--yes"}
 	f.env.Environ = []string{"PATH=/usr/bin", "LD_PRELOAD=/x.so", "HOME=" + f.home, "DYLD_INSERT_LIBRARIES=/y.dylib", "GODEBUG=x=1", "GOFLAGS=-mod=mod", "LD_LIBRARY_PATH=/z", "LDX=kept"}
 	f.env.Executable = func() (string, error) { return f.running, nil }
-	git := f.env.Runner.(*fakerun.Runner).Handler
+	f.git = registrytest.NewGitRunner()
+	git := f.git.Handler()
 	f.probe = run.Result{Stdout: teardown.ContractLine() + "\n"}
 	f.env.Runner = &fakerun.Runner{Handler: func(ctx context.Context, spec run.Spec) (run.Result, error) {
 		if len(spec.Args) == 3 && spec.Args[0] == "teardown" && spec.Args[2] == "--contract" {
@@ -69,6 +74,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 		}
 		return git(ctx, spec)
 	}}
+	f.env.Chdir = func(dir string) error { f.chdirs = append(f.chdirs, dir); return nil }
 	f.env.Exec = func(path string, argv, envv []string) error {
 		if f.beforeExec != nil {
 			f.beforeExec()
@@ -91,11 +97,6 @@ func (f *gateFixture) remove(options commands.RemoveOptions) error {
 		options.Version = "0.0.0-dev"
 	}
 	return commands.Remove(context.Background(), f.env, options)
-}
-
-// asOldPin makes the probe answer as v0.1.0 does: exit 1 and no contract line.
-func (f *gateFixture) asOldPin() {
-	f.probe = run.Result{ExitCode: 1, Stderr: "Error: unknown flag: --contract\n"}
 }
 
 // pinnedFile pins the fixture's own binary and returns its digest.
@@ -309,54 +310,6 @@ func TestTeardownGate(t *testing.T) {
 			f.env.Verbose, f.env.ConfigPath = c.verbose, c.config
 			if err := f.remove(c.options); !errors.Is(err, errExecStopped) {
 				t.Errorf("%s: err = %v", c.name, err)
-				continue
-			}
-			if got := strings.Join(f.calls[0].argv, " "); got != c.want {
-				t.Errorf("%s: argv = %q, want %q", c.name, got, c.want)
-			}
-		}
-	})
-
-	t.Run("hands a 0.1.x pin no -v, --verbose or --progress, which it would refuse", func(t *testing.T) {
-		for _, c := range []struct{ name, args, want string }{
-			{"short", "trig worktree remove x -v --yes", "trig worktree remove x --yes"},
-			{"repeated short", "trig worktree remove -vv x", "trig worktree remove x"},
-			{"long", "trig worktree remove --verbose x", "trig worktree remove x"},
-			{"long with a value", "trig worktree remove --verbose=true x", "trig worktree remove x"},
-			{"progress with a value", "trig -v --progress plain worktree remove x", "trig worktree remove x"},
-			{"progress joined", "trig worktree remove --progress=plain x", "trig worktree remove x"},
-			{"after the dashes they are the caller's", "trig worktree remove -- -v", "trig worktree remove -- -v"},
-			{"a flag's value is never stripped", "trig worktree remove --domain -v slug", "trig worktree remove --domain -v slug"},
-			{"nor --config's", "trig worktree remove --config -v x", "trig worktree remove --config -v x"},
-			{"nor --config's when it looks like --progress", "trig worktree remove --config --progress x", "trig worktree remove --config --progress x"},
-			{"nor a value after a stripped flag", "trig worktree remove -v --label-namespace --progress x", "trig worktree remove --label-namespace --progress x"},
-			{"others stay", "trig worktree remove --domain d --yes x", "trig worktree remove --domain d --yes x"},
-		} {
-			f := newGateFixture(t)
-			f.pinnedFile(t)
-			f.asOldPin()
-			f.env.Args = strings.Fields(c.args)
-			// The fake pinned child: like a 0.1.x build, it knows none of the flags.
-			f.env.Exec = func(path string, argv, envv []string) error {
-				for i := 1; i < len(argv); i++ {
-					a := argv[i]
-					if a == "--" {
-						break
-					}
-					if a == "--domain" || a == "--label-namespace" || a == "--config" {
-						i++ // its value is the child's to read
-						continue
-					}
-					if a == "-v" || a == "-vv" || strings.HasPrefix(a, "--verbose") || strings.HasPrefix(a, "--progress") || a == "plain" {
-						f.calls = append(f.calls, execCall{path: path, argv: argv})
-						return fmt.Errorf("unknown flag: %s", a)
-					}
-				}
-				f.calls = append(f.calls, execCall{path: path, argv: argv})
-				return errExecStopped
-			}
-			if err := f.remove(commands.RemoveOptions{Yes: true}); !errors.Is(err, errExecStopped) {
-				t.Errorf("%s: err = %v, want the fake child to accept its argv", c.name, err)
 				continue
 			}
 			if got := strings.Join(f.calls[0].argv, " "); got != c.want {
@@ -588,92 +541,12 @@ func TestTeardownGate(t *testing.T) {
 
 	t.Run("appends the newer-build hint to the line it prints before running a stale pin", func(t *testing.T) {
 		f := newGateFixture(t)
-		f.env.ConfigPath = filepath.Join(f.dir, "treerig.toml") // a treerig.toml is in reach: no config hint
 		f.releasePin(t, "1.2.3", "release build")
 		_ = f.remove(commands.RemoveOptions{Yes: true, Version: "1.3.0"})
 		want := "info: Running the pinned teardown binary " + f.stored(binstore.Hash([]byte("release build"))) + " (release 1.2.3) to remove this worktree. " +
 			"The running build (1.3.0) is newer than the pinned release (1.2.3). Pin the new build with `treerig teardown pin --latest` to update it."
 		if !strings.HasPrefix(f.logged(), want+"\n") && f.logged() != want {
 			t.Fatalf("stderr = %q\nwant     %q", f.logged(), want)
-		}
-	})
-
-	t.Run("says what an older pin may need when there is no treerig.toml for it to read, and only then", func(t *testing.T) {
-		const hint = "This pin (1.2.3) may need a treerig.toml: it looks for one from the working directory up to the filesystem root, so it may use a file above this repository or stop with \"No treerig.toml found\". Pass --config <that repository's treerig.toml>, or run the removal from inside the worktree's repository."
-		// tomlAbove makes the fixture directory a repository with a treerig.toml
-		// at its root, which is what the gate's lookup finds from the working
-		// directory. The cases that mark themselves outside find nothing there,
-		// since a temporary directory is in no repository, and skip when TMPDIR
-		// is inside one.
-		tomlAbove := func(t *testing.T, f *gateFixture) {
-			if err := os.Mkdir(filepath.Join(f.dir, ".git"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(f.dir, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		for _, tc := range []struct {
-			name    string
-			version string
-			setup   func(t *testing.T, f *gateFixture)
-			want    bool
-		}{
-			{"a pin older than the running build, with no treerig.toml in reach of either walk", "1.3.0", func(t *testing.T, f *gateFixture) {
-				registrytest.SkipInsideRepository(t, f.dir)
-				f.releasePin(t, "1.2.3", "release build")
-			}, true},
-			{"an older pin in a repository with no treerig.toml anywhere", "1.3.0", func(t *testing.T, f *gateFixture) {
-				registrytest.SkipInsideRepository(t, f.dir)
-				if err := os.Mkdir(filepath.Join(f.dir, ".git"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				f.releasePin(t, "1.2.3", "release build")
-			}, true},
-			{"an older pin outside any repository, where its own walk finds a treerig.toml", "1.3.0", func(t *testing.T, f *gateFixture) {
-				registrytest.SkipInsideRepository(t, f.dir)
-				if err := os.WriteFile(filepath.Join(f.dir, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				f.releasePin(t, "1.2.3", "release build")
-			}, false},
-			{"an older pin in a repository, where its own walk would use a treerig.toml above the repository", "1.3.0", func(t *testing.T, f *gateFixture) {
-				registrytest.SkipInsideRepository(t, f.dir)
-				if err := os.WriteFile(filepath.Join(f.dir, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				repository := filepath.Join(f.dir, "repository")
-				if err := os.MkdirAll(filepath.Join(repository, ".git"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				f.env.Cwd = repository
-				f.releasePin(t, "1.2.3", "release build")
-			}, true},
-			{"a pin equal to the running build", "1.2.3", func(t *testing.T, f *gateFixture) { f.releasePin(t, "1.2.3", "release build") }, false},
-			{"a pin newer than the running build", "1.2.0", func(t *testing.T, f *gateFixture) { f.releasePin(t, "1.2.3", "release build") }, false},
-			{"a release pin under a development build", "0.0.0-dev", func(t *testing.T, f *gateFixture) { f.releasePin(t, "1.2.3", "release build") }, false},
-			{"a file pin", "1.3.0", func(t *testing.T, f *gateFixture) { f.pinnedFile(t) }, false},
-			{"an older pin with a treerig.toml above the working directory", "1.3.0", func(t *testing.T, f *gateFixture) {
-				tomlAbove(t, f)
-				f.releasePin(t, "1.2.3", "release build")
-			}, false},
-			{"an older pin with --config", "1.3.0", func(t *testing.T, f *gateFixture) {
-				f.env.ConfigPath = filepath.Join(f.dir, "elsewhere", "treerig.toml")
-				f.releasePin(t, "1.2.3", "release build")
-			}, false},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				f := newGateFixture(t)
-				f.asOldPin()
-				tc.setup(t, f)
-				_ = f.remove(commands.RemoveOptions{Identifier: "feature-x", Yes: true, Version: tc.version})
-				if len(f.calls) != 1 {
-					t.Fatalf("calls %v, want the pinned run", f.calls)
-				}
-				if got := strings.Contains(f.logged(), hint); got != tc.want {
-					t.Fatalf("hint shown = %v, want %v\nstderr = %q", got, tc.want, f.logged())
-				}
-			})
 		}
 	})
 
