@@ -477,6 +477,19 @@ func TestTeardownGateOldPin(t *testing.T) {
 		}
 	})
 
+	t.Run("refuses when the repository has no main worktree, saying so", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		_, root, _ := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.git.Add(root, "feature", filepath.Join(f.dir, "bare.git"))
+		err := f.remove(commands.RemoveOptions{Identifier: "feature-login"})
+		want := teardownRefusal("the worktree feature-login", "this pin is from a 0.1.x release, which runs from the repository's main worktree, and treerig cannot find the main worktree of the worktree feature-login (its repository has none: it is bare, or keeps its git directory elsewhere). Pin a newer release with "+pinCommand+".")
+		wantRefusal(t, err, want)
+		if len(f.calls) != 0 {
+			t.Fatalf("exec calls %v", f.calls)
+		}
+	})
+
 	t.Run("a treerig.toml that is a directory is no treerig.toml", func(t *testing.T) {
 		f := newGateFixture(t)
 		oldPin(f)
@@ -544,14 +557,14 @@ func TestTeardownGateOldPin(t *testing.T) {
 				t.Fatalf("%s: exec calls %v", tc.name, f.calls)
 			}
 			got := f.calls[0].envv
+			want := make([]string, len(tc.want))
 			for i, w := range tc.want {
 				w = strings.ReplaceAll(w, "%main", main)
 				w = strings.ReplaceAll(w, "%home", filepath.Dir(f.control.ControlHome))
-				w = strings.ReplaceAll(w, "%control", f.control.ControlHome)
-				tc.want[i] = w
+				want[i] = strings.ReplaceAll(w, "%control", f.control.ControlHome)
 			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("%s: env = %q, want %q", tc.name, got, tc.want)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: env = %q, want %q", tc.name, got, want)
 			}
 		}
 	})
