@@ -187,7 +187,8 @@ var ErrNoMainWorktree = errors.New("no main worktree")
 
 // MainWorktree is the directory of the repository's main worktree, found from
 // dir, any worktree of it: the parent of the common Git directory. A bare
-// repository, whose common directory is not named .git, has none.
+// repository has none, whatever its directory is called, and neither does one
+// whose common directory is not named .git.
 func (s *IdentityService) MainWorktree(ctx context.Context, dir string) (string, error) {
 	raw, err := s.gitValue(ctx, dir, []string{"rev-parse", "--path-format=absolute", "--git-common-dir"})
 	if err != nil {
