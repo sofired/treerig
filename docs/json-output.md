@@ -108,7 +108,11 @@ then one per host route, in that order.
 - A service's `state` is `running`, `starting`, `unhealthy`, `restarting`,
   `exited`, `stopped`, `not_created` or `unknown` (what each means is under
   [State words](commands.md)). `exitCode` appears with `exited`. `detail`
-  appears for `unknown`: Docker's own word for the state.
+  appears for `unknown`: usually Docker's own word for the state (`paused`, say),
+  but also two of treerig's own strings: `exited 137, cause not read` (the
+  container exited 137 and Docker was not asked, or would not say, whether the
+  out-of-memory killer did it) and `exited` (Compose gave no exit code). There is
+  no separate field for why.
 - A host route has `"hostRoute": true`, and its `state` is `listening` or
   `not_listening`: whether a connection to its `port` on `127.0.0.1`
   succeeded. Its `service` is the route's name.

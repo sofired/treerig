@@ -81,6 +81,11 @@ script:
 - A service's `state` `absent` is `not_created`; a running service with
   `detail` `unhealthy` is `unhealthy`; a restarting one is `restarting`, not
   `starting`; an exited one has `exitCode`.
+- An `unknown` service's `detail` is Docker's own word for the state, or one of
+  treerig's own strings: `exited 137, cause not read` or `exited` (Compose gave
+  no exit code).
+- `doctor` reports a worktree whose identity marker cannot be read as one
+  `unknown` line, where the missing-worktrees check failed as a whole.
 - `status --json` gains a top-level `state` and `hint`, and each of its
   `services` has the `url` `urls --json` printed, while it would load.
 

@@ -173,8 +173,8 @@ func TestDoctorReportsNewerFormats(t *testing.T) {
 		failure := errors.New("Invalid identity marker: x. A marker is the line \"format 1\" and then the checkout's UUID.")
 		opts.RegistryFor = func(*config.Loaded) (checkoutRegistry, error) {
 			return fakeCheckoutRegistry{
-				current:         func(context.Context) (*registry.WorktreeRegistration, error) { return nil, failure },
-				pruneCandidates: func(context.Context) ([]registry.RegisteredWorktree, error) { return nil, failure },
+				current: func(context.Context) (*registry.WorktreeRegistration, error) { return nil, failure },
+				list:    func(context.Context) ([]registry.RegisteredWorktree, error) { return nil, failure },
 			}, nil
 		}
 		sections, err := doctorSections(context.Background(), opts)

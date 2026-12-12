@@ -280,34 +280,37 @@ func (r *Registry) Entries(ctx context.Context) ([]WorktreeEntry, error) {
 }
 
 // PruneCandidates are registrations whose worktree Git no longer lists, or
-// whose root is gone.
+// whose root is gone (LostRegistrations over this repository's registrations
+// and what Git lists).
 func (r *Registry) PruneCandidates(ctx context.Context) ([]RegisteredWorktree, error) {
-	repositoryID, present, err := r.Identities.RepositoryID(ctx, r.root)
+	registrations, err := r.List(ctx)
+	if err != nil || len(registrations) == 0 {
+		return nil, err
+	}
+	entries, err := r.Entries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !present {
-		return nil, nil
-	}
-	activeIdentities, err := r.Identities.ActiveIdentities(ctx)
-	if err != nil {
-		return nil, err
-	}
+	return LostRegistrations(registrations, entries), nil
+}
+
+// LostRegistrations are the registrations no live worktree carries the
+// identity of: those with no entry that is there on disk under their
+// repository and worktree ID. An entry whose identity could not be read has
+// none, so its registration is among them. It is the one rule `doctor` and
+// PruneCandidates share.
+func LostRegistrations(registrations []RegisteredWorktree, entries []WorktreeEntry) []RegisteredWorktree {
 	active := map[string]bool{}
-	for _, identity := range activeIdentities {
-		if identity.RepositoryID == repositoryID {
-			active[identity.WorktreeID] = true
+	for _, entry := range entries {
+		if entry.Exists && entry.WorktreeID != "" {
+			active[entry.RepositoryID+"/"+entry.WorktreeID] = true
 		}
 	}
-	records, err := r.Store(repositoryID).List()
-	if err != nil {
-		return nil, err
-	}
-	var candidates []RegisteredWorktree
-	for _, record := range records {
-		if !active[record.WorktreeID] {
-			candidates = append(candidates, record)
+	var lost []RegisteredWorktree
+	for _, record := range registrations {
+		if !active[record.RepositoryID+"/"+record.WorktreeID] {
+			lost = append(lost, record)
 		}
 	}
-	return candidates, nil
+	return lost
 }
