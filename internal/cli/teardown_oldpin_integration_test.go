@@ -8,7 +8,8 @@ package cli_test
 // what it is run with, is pinned, and the gate is shown to resolve the
 // worktree to its UUID, change into its main worktree and hand it
 // `worktree remove <uuid>`. No Docker is involved. The recorded answers of the
-// real v0.1.0 and v0.1.0-rc.3 follow as the unit tests' fixture (3b-ii).
+// real v0.1.0 and v0.1.0-rc.3 are the unit tests' fixture, in
+// internal/commands/testdata/oldpin.
 
 import (
 	"context"
