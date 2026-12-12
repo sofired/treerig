@@ -45,7 +45,7 @@ jobs:
   # other event, runs in full.
   changes:
     name: changes
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
@@ -69,7 +69,7 @@ jobs:
     name: docs
     needs: changes
     if: needs.changes.outputs.code == 'false'
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [avrea-ubuntu-latest-2-vcpu, avrea-macos-latest-8-vcpu]
     steps:
       - uses: actions/checkout@v7
 
@@ -196,7 +196,7 @@ jobs:
     name: >-
       docker ubuntu-latest (${{ matrix.leg }},
       ${{ matrix.shard == 'rest' && 'other packages' || matrix.shard == 'slow' && 'router + cli' || format('commands {0}/3', matrix.shard) }})
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     # -timeout 20m stops a hung package. A commands shard is one package, so
     # 25m leaves room for one hang and setup. The package shards run several
     # packages, each with its own 20m, so 35m leaves room for one hang and the
@@ -274,7 +274,7 @@ jobs:
     name: release snapshot
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -507,7 +507,7 @@ jobs:
     name: ci
     if: always()
     needs: [changes, docs, go, docker, release-snapshot]
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 5
     steps:
       - env:

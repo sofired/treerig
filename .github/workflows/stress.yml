@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [avrea-ubuntu-latest-2-vcpu, avrea-macos-latest-8-vcpu]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

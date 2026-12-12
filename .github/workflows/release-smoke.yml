@@ -61,7 +61,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -103,7 +103,7 @@ jobs:
         # linux/amd64, linux/arm64 and darwin/arm64. darwin/amd64, which the
         # release also ships, has no standard hosted runner, so it is the one
         # platform whose archive nothing here runs.
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [avrea-ubuntu-latest-2-vcpu, avrea-ubuntu-24.04-arm-2-vcpu, avrea-macos-latest-8-vcpu]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
