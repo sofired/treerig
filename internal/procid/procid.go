@@ -111,13 +111,20 @@ type Table interface {
 
 // Marked returns the processes started for a worktree: its Compose project
 // name as a whole argv token, or TREERIG_WORKTREE_ID=<wt> / COMPOSE_PROJECT_NAME=<p>
-// in its environment.
+// in its environment. A marker left empty is not looked for: an empty project
+// would match any empty argv entry, as sshd's rewritten process title leaves
+// on macOS, and an empty ID any NAME= entry.
 func Marked(procs []Proc, m Markers) []Proc {
-	wantWorktree := brand.EnvName("WORKTREE_ID") + "=" + m.WorktreeID
-	wantProject := "COMPOSE_PROJECT_NAME=" + m.Project
+	var wants []string
+	if m.WorktreeID != "" {
+		wants = append(wants, brand.EnvName("WORKTREE_ID")+"="+m.WorktreeID)
+	}
+	if m.Project != "" {
+		wants = append(wants, "COMPOSE_PROJECT_NAME="+m.Project)
+	}
 	var found []Proc
 	for _, p := range procs {
-		if containsToken(p.Args, m.Project) || containsEnv(p.Env, wantWorktree, wantProject) {
+		if (m.Project != "" && containsToken(p.Args, m.Project)) || containsEnv(p.Env, wants...) {
 			found = append(found, p)
 		}
 	}
