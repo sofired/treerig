@@ -163,6 +163,18 @@ remove` runs that release, which behaves as 0.1.0 does: its own output, a
 worktree named only by its slug or UUID, and a `treerig.toml` needed. Pin a
 newer release once there is one.
 
+`worktree remove` now asks the pinned binary which removal contract it speaks
+before it runs it, and refuses, removing nothing, a pin that answers a newer
+contract than this treerig knows (update treerig, or pin an older release), one
+that does not answer within 30 seconds and one whose answer treerig does not
+recognise (pin it again). A pin that speaks the contract takes neither
+`--domain` nor `--label-namespace`: with one of them `worktree remove` refuses
+before running it. Name the worktree by its UUID or host instead of using
+`--domain`, and leave `--label-namespace` out, since the pin reads the label
+namespace from the registration. For a pin newer than treerig, update treerig or
+pin a release this build knows: `treerig teardown pin --release <version>`. A
+0.1.x pin is run as before.
+
 ## Git
 
 treerig's own Git reads no longer inherit `GIT_DIR`, `GIT_WORK_TREE` or the

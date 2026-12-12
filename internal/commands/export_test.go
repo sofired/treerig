@@ -89,3 +89,12 @@ func SetReleaseLimitsForTest(limits releasefetch.Limits) (restore func()) {
 
 // ReleaseLimitsForTest reports the bounds `teardown pin --release` uses now.
 func ReleaseLimitsForTest() releasefetch.Limits { return releaseLimits }
+
+// SetProbeTimeoutForTest overrides how long the gate waits for the probe's
+// answer, for a test that needs a probe to time out without waiting out the
+// real thirty seconds. Returns a func that restores the previous value;
+// callers defer it so an override never leaks into another test.
+func SetProbeTimeoutForTest(d time.Duration) (restore func()) {
+	previous := probeTimeoutOverride.Swap(int64(d))
+	return func() { probeTimeoutOverride.Store(previous) }
+}

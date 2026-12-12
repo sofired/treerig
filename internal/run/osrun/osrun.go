@@ -241,8 +241,9 @@ func (r *Runner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
 	// whether or not treerig itself was ever signalled: SIGTERM (then SIGKILL
 	// after killAfter) whatever the group still holds, and do not return
 	// until it is gone or this wait is itself abandoned. So must those of a
-	// child stopped for its timeout: "timed out and was terminated" is not
-	// true while a grandchild that ignored the SIGTERM runs on. A
+	// child stopped for its timeout, or for overflowing its output: "timed out
+	// and was terminated" is not true while a grandchild that ignored the
+	// SIGTERM runs on. A
 	// non-interactive child that ended on its own leaves what it left
 	// deliberately — Docker left running, say — and that stays Quiesce's
 	// job alone.
@@ -256,7 +257,7 @@ func (r *Runner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
 	// loop's kill timer has fired by then, so the drain starts with SIGKILL
 	// rather than a second SIGTERM and a fresh grace.
 	var drainErr error
-	if interactive || errors.Is(context.Cause(runCtx), errTimedOut) {
+	if cause := context.Cause(runCtx); interactive || errors.Is(cause, errTimedOut) || errors.Is(cause, errOutputOverflow) {
 		label := spec.Label
 		if label == "" {
 			label = filepath.Base(spec.Command) + " command"

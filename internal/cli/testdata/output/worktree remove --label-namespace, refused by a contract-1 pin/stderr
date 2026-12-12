@@ -1,0 +1,1 @@
+[treerig] ERROR: Refusing to remove this worktree: the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it. Nothing was removed.

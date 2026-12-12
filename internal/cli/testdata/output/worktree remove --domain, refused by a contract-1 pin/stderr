@@ -1,0 +1,1 @@
+[treerig] ERROR: Refusing to remove this worktree: the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead. Nothing was removed.

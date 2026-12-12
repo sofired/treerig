@@ -1,0 +1,2 @@
+[treerig] WARNING: Removing with this build's own code (version 0.0.0-dev, sha256 DIGEST), not a pinned teardown binary: code from this build runs during the removal.
+[treerig] ERROR: feature-login.acme.localhost records its resources as labelled under dev.treerig, not dev.wrong. Drop --label-namespace, or pass the recorded one.
