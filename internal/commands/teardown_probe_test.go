@@ -613,7 +613,7 @@ func TestTeardownGateOldPin(t *testing.T) {
 		}
 	})
 
-	t.Run("a fixture release pin, a file pin and an rc pin take the same path: the probe reads the binary, never the label", func(t *testing.T) {
+	t.Run("a pin labelled 0.1.0, 0.1.0-rc.3 or 1.0.0 takes the same path: the probe reads the binary, never the label", func(t *testing.T) {
 		for _, label := range []string{"0.1.0", "0.1.0-rc.3", "1.0.0"} {
 			f := newGateFixture(t)
 			f.releasePin(t, label, "an old build "+label)

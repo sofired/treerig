@@ -25,8 +25,9 @@
 # linux_amd64 recordings, and the SHA-256 in release.txt is that platform's
 # archive. It never touches ~/.treerig: the binaries run only with the five
 # commands above, with an empty environment, under a scratch directory. The
-# recordings are written to the scratch directory and copied into the tree only
-# after both releases succeeded.
+# recordings are written to the scratch directory and moved into the tree only
+# after both releases succeeded (see the last step for what a failure there
+# leaves).
 
 set -euo pipefail
 
@@ -124,8 +125,9 @@ for tag in v0.1.0 v0.1.0-rc.3; do
   record "$work/bin/treerig" "$out" worktree-remove-help worktree remove --help
 done
 
-# All or nothing: both releases' recordings are copied beside the tree's own
-# first, and swapped in only when every copy succeeded.
+# Both releases' recordings are staged beside the tree's own first, and moved
+# in only when every copy succeeded. The moves themselves are not atomic: a
+# failure among them leaves a mix that `git status` shows.
 names='contract help version teardown-run-help worktree-remove-help'
 for tag in v0.1.0 v0.1.0-rc.3; do
   rm -rf "${here:?}/$tag.new"

@@ -50,6 +50,8 @@ download is refused) and cannot make a bad archive pass.
 The binaries are run only with `teardown run --contract`, `--help`, `--version`,
 `teardown run --help` and `worktree remove --help`, under `env -i` with a scratch
 home, never `~/.treerig`. The recordings are written to a scratch directory and
-copied into this one only after both releases succeeded. It runs on `linux_amd64`
-only, the platform whose archive hashes are committed. Review the diff, which
-should be empty.
+staged beside this one; only when both releases succeeded are they moved in. A
+failure during that last move can leave a mix of old and new recordings, which
+`git status` shows: restore the directory with `git restore` and run it again. It
+runs on `linux_amd64` only, the platform whose archive hashes are committed.
+Review the diff, which should be empty.
