@@ -514,8 +514,50 @@ func TestTeardownGateOldPin(t *testing.T) {
 		f.registerWorktree(t, "feature-login", "other.localhost", true)
 		f.env.Cwd = f.dir
 		err := f.remove(commands.RemoveOptions{Identifier: "feature-login"})
-		if err == nil || !strings.HasPrefix(err.Error(), "Refusing to remove the worktree feature-login: ") || !strings.HasSuffix(err.Error(), " Nothing was removed.") || len(f.calls) != 0 {
-			t.Fatalf("err = %v, exec calls %v; want a refusal that runs nothing", err, f.calls)
+		if err == nil || !strings.HasPrefix(err.Error(), "Refusing to remove the worktree feature-login: ") || !strings.HasSuffix(err.Error(), ". Pin a newer release with "+pinCommand+". Nothing was removed.") || len(f.calls) != 0 {
+			t.Fatalf("err = %v, exec calls %v; want a refusal that gives the pin command and runs nothing", err, f.calls)
+		}
+	})
+
+	t.Run("a worktree whose record is corrupt is refused, not passed on as unregistered", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		uuid, _, _ := f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		records, _ := filepath.Glob(filepath.Join(f.control.ControlHome, "repositories", "*", "worktrees", uuid+".json"))
+		if len(records) != 1 {
+			t.Fatalf("records = %v", records)
+		}
+		if err := os.WriteFile(records[0], []byte("{not json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{uuid, "feature-login"} {
+			err := f.remove(commands.RemoveOptions{Identifier: name})
+			if err == nil || !strings.Contains(err.Error(), "an unreadable record") || len(f.calls) != 0 {
+				t.Fatalf("%s: err = %v, exec calls %v; want a refusal that runs nothing", name, err, f.calls)
+			}
+		}
+	})
+
+	t.Run("with --config, a bare removal is of the repository the config names, not the one it is run in", func(t *testing.T) {
+		f := newGateFixture(t)
+		oldPin(f)
+		f.registerWorktree(t, "feature-login", "acme.localhost", true)
+		f.dir = filepath.Join(f.dir, "other")
+		if err := os.MkdirAll(f.dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		second, root, main := f.registerWorktree(t, "feature-api", "other.localhost", true)
+		config := filepath.Join(root, "treerig.toml")
+		if err := os.WriteFile(config, []byte("[project]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// Run from the first repository's directory.
+		f.env.Cwd = filepath.Join(filepath.Dir(f.dir), "wt-feature-login")
+		f.env.ConfigPath = config
+		_ = f.remove(commands.RemoveOptions{Yes: true})
+		want := "trig worktree remove --yes --config " + config + " " + second
+		if len(f.calls) != 1 || strings.Join(f.calls[0].argv, " ") != want || len(f.chdirs) != 1 || f.chdirs[0] != main {
+			t.Fatalf("exec calls %+v, chdirs %v; want %q from %s", f.calls, f.chdirs, want, main)
 		}
 	})
 

@@ -200,6 +200,16 @@ func (s *IdentityService) MainWorktree(ctx context.Context, dir string) (string,
 	if filepath.Base(common) != ".git" {
 		return "", fmt.Errorf("the repository at %s has %w", common, ErrNoMainWorktree)
 	}
+	// A bare repository may be named .git too (/store/.git): its parent is no
+	// main worktree. --git-dir names the repository explicitly, which the
+	// hardened settings require for a bare one.
+	bare, err := s.gitValue(ctx, dir, []string{"--git-dir=" + common, "rev-parse", "--is-bare-repository"})
+	if err != nil {
+		return "", err
+	}
+	if bare == "true" {
+		return "", fmt.Errorf("the repository at %s is bare, so it has %w", common, ErrNoMainWorktree)
+	}
 	return filepath.Dir(common), nil
 }
 

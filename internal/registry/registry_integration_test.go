@@ -12,6 +12,7 @@ package registry_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -391,4 +392,38 @@ func TestIdentityOfALinkedWorktreeOfABareRepository(t *testing.T) {
 	if !found {
 		t.Fatalf("entries = %+v, want the worktree with its identity", entries)
 	}
+}
+
+// MainWorktree is the parent of the common Git directory, except where there
+// is no main worktree: a bare repository has none, whatever its directory is
+// called.
+func TestMainWorktreeWithRealGit(t *testing.T) {
+	ctx := context.Background()
+	base, repoDir := repository(t)
+
+	t.Run("is the repository's directory, from a linked worktree too", func(t *testing.T) {
+		linked := filepath.Join(base, "linked")
+		git(t, "-C", repoDir, "worktree", "add", "-b", "feature/linked", linked)
+		for _, from := range []string{repoDir, linked} {
+			got, err := registry.NewIdentityService(from, execRunner{}, nil).MainWorktree(ctx, from)
+			if err != nil || got != repoDir {
+				t.Errorf("from %s: MainWorktree = %q, %v; want %s", from, got, err, repoDir)
+			}
+		}
+	})
+
+	t.Run("a bare repository has none, even in a directory named .git", func(t *testing.T) {
+		store := filepath.Join(base, "store")
+		if err := os.MkdirAll(store, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		bare := filepath.Join(store, ".git")
+		git(t, "clone", "--bare", repoDir, bare)
+		linked := filepath.Join(base, "bare-linked")
+		git(t, "-C", bare, "worktree", "add", linked, "main")
+		_, err := registry.NewIdentityService(linked, execRunner{}, nil).MainWorktree(ctx, linked)
+		if !errors.Is(err, registry.ErrNoMainWorktree) {
+			t.Fatalf("MainWorktree = %v, want ErrNoMainWorktree", err)
+		}
+	})
 }
