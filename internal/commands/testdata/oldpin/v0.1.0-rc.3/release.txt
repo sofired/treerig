@@ -1,0 +1,3 @@
+tag v0.1.0-rc.3
+archive treerig_0.1.0-rc.3_linux_amd64.tar.gz
+sha256 acee54c0516bb810e1fc85a386c2b68112d978f53dc1de761abaa4354c30d9a4

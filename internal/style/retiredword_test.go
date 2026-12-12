@@ -21,6 +21,7 @@ const retiredWord = "check" + "out"
 // nothing fails the check.
 var retiredWordAllowed = []allowedPath{
 	{prefix: "docs/design/", why: "design notes record what was decided"},
+	{prefix: "internal/commands/testdata/oldpin/", why: "recordings of what the released 0.1.x binaries printed"},
 }
 
 // retiredWordUnswept are the files #218's steps 2 to 4 have not swept yet,

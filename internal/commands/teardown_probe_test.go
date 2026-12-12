@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/sofired/treerig/internal/binstore"
 	"github.com/sofired/treerig/internal/brand"
 	"github.com/sofired/treerig/internal/commands"
 	"github.com/sofired/treerig/internal/overview/card"
@@ -596,6 +597,29 @@ func TestTeardownGateOldPin(t *testing.T) {
 			if len(f.calls) != 0 || strings.Contains(f.logged(), "Running the pinned") {
 				t.Errorf("%s: exec calls %v, stderr %q; want no exec and no notice", tc.name, f.calls, f.logged())
 			}
+		}
+	})
+
+	t.Run("a fixture release pin, a file pin and an rc pin take the same path: the probe reads the binary, never the label", func(t *testing.T) {
+		for _, label := range []string{"0.1.0", "0.1.0-rc.3", "1.0.0"} {
+			f := newGateFixture(t)
+			f.releasePin(t, label, "an old build "+label)
+			f.probe = run.Result{ExitCode: 1}
+			_ = f.remove(commands.RemoveOptions{Identifier: "nobody", Yes: true})
+			if len(f.calls) != 1 || strings.Join(f.calls[0].argv, " ") != "trig worktree remove --yes nobody" || f.calls[0].pathContent == nil || binstore.Hash(f.calls[0].pathContent) != binstore.Hash([]byte("an old build "+label)) {
+				t.Errorf("%s: exec calls %+v", label, f.calls)
+			}
+		}
+	})
+
+	t.Run("says so first, as it does for the stable form, with no guess about a treerig.toml", func(t *testing.T) {
+		f := newGateFixture(t)
+		digest := f.pinnedFile(t)
+		f.probe = run.Result{ExitCode: 1}
+		_ = f.remove(commands.RemoveOptions{Identifier: "nobody", Version: "1.3.0"})
+		want := "info: Running the pinned teardown binary " + f.stored(digest) + " (release my-build) to remove the worktree nobody."
+		if f.logged() != want {
+			t.Fatalf("stderr = %q, want %q", f.logged(), want)
 		}
 	})
 
