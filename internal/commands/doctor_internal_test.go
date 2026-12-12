@@ -254,8 +254,8 @@ func (f *fakeRouterSource) RunningPort(context.Context) (int, bool, error) {
 // fakeCheckoutRegistry is a checkoutRegistry fake, injected via
 // doctorOptions.RegistryFor.
 type fakeCheckoutRegistry struct {
-	current         func(ctx context.Context) (*registry.WorktreeRegistration, error)
-	pruneCandidates func(ctx context.Context) ([]registry.RegisteredWorktree, error)
+	current func(ctx context.Context) (*registry.WorktreeRegistration, error)
+	list    func(ctx context.Context) ([]registry.RegisteredWorktree, error)
 	// entries is what Git lists; nil lists nothing.
 	entries func(ctx context.Context) ([]registry.WorktreeEntry, error)
 }
@@ -273,9 +273,9 @@ func (f fakeCheckoutRegistry) Entries(ctx context.Context) ([]registry.WorktreeE
 	return f.entries(ctx)
 }
 
-// PruneCandidates delegates to f.pruneCandidates.
-func (f fakeCheckoutRegistry) PruneCandidates(ctx context.Context) ([]registry.RegisteredWorktree, error) {
-	return f.pruneCandidates(ctx)
+// List delegates to f.list.
+func (f fakeCheckoutRegistry) List(ctx context.Context) ([]registry.RegisteredWorktree, error) {
+	return f.list(ctx)
 }
 
 /* ------------------------------------------------------------- helpers ---- */
@@ -1945,7 +1945,7 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 				current: func(context.Context) (*registry.WorktreeRegistration, error) {
 					return nil, errors.New("Command failed (git rev-parse): not a git repository")
 				},
-				pruneCandidates: func(context.Context) ([]registry.RegisteredWorktree, error) {
+				list: func(context.Context) ([]registry.RegisteredWorktree, error) {
 					return nil, errors.New("Command failed (git worktree list): not a git repository")
 				},
 			}, nil
@@ -2008,7 +2008,7 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 		opts.RegistryFor = func(*config.Loaded) (checkoutRegistry, error) {
 			return fakeCheckoutRegistry{
 				current: realRegistry.Current,
-				pruneCandidates: func(context.Context) ([]registry.RegisteredWorktree, error) {
+				list: func(context.Context) ([]registry.RegisteredWorktree, error) {
 					return nil, errors.New("git worktree list failed")
 				},
 			}, nil
@@ -2038,8 +2038,8 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 		opts := f.opts()
 		opts.RegistryFor = func(*config.Loaded) (checkoutRegistry, error) {
 			return fakeCheckoutRegistry{
-				current:         func(context.Context) (*registry.WorktreeRegistration, error) { return nil, cancelled(syscall.SIGTERM) },
-				pruneCandidates: func(context.Context) ([]registry.RegisteredWorktree, error) { return nil, nil },
+				current: func(context.Context) (*registry.WorktreeRegistration, error) { return nil, cancelled(syscall.SIGTERM) },
+				list:    func(context.Context) ([]registry.RegisteredWorktree, error) { return nil, nil },
 			}, nil
 		}
 		_, err := doctorSections(context.Background(), opts)

@@ -80,6 +80,10 @@ release may change commands, output and exit codes. [Upgrading to
 
 ### Fixed
 
+- `doctor` reports a worktree whose identity marker cannot be read as one
+  `unknown` line; `status --json` `detail` can hold `exited 137, cause not read`
+  or `exited` ([#294](https://github.com/sofired/treerig/pull/294);
+  [upgrading](docs/upgrading-to-1.0.md#json)).
 - A pinned port that another process holds says what the check saw
   ([#237](https://github.com/sofired/treerig/pull/237)).
 

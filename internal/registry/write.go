@@ -364,17 +364,25 @@ func (s *Store) unlinkRemovalMarker(worktreeID string) error {
 // ClearedMarker is what Store.Remove returns, with the registration removed,
 // when it also deleted a file at the removal marker's path that was no marker
 // this build wrote (garbage, a foreign format, oversized, a symbolic link or
-// another kind of file): an explicit removal is the way out of one, but the
-// user is told what went.
+// another kind of file), or one that can never be looked at (Unreadable: a
+// permission error, say): an explicit removal is the way out of either, but
+// the user is told what went.
 type ClearedMarker struct {
-	// File is the path that was deleted, and Reason why it was no marker.
+	// File is the path that was deleted, and Reason why it was no marker, or
+	// why it could not be looked at.
 	File   string
 	Reason error
+	// Unreadable says the marker could not be read at all, which is not the
+	// same as being no marker: nothing is known of what it held.
+	Unreadable bool
 }
 
 // Error words the warning.
 func (c *ClearedMarker) Error() string {
-	return fmt.Sprintf("%s was not a removal marker this build wrote; this removal cleared it (%s)", c.File, c.Reason)
+	if c.Unreadable {
+		return fmt.Sprintf("Could not read the removal marker %s (%s). This removal goes on and replaces it.", c.File, c.Reason)
+	}
+	return fmt.Sprintf("The removal marker %s is not one this build wrote (%s). This removal goes on and replaces it.", c.File, c.Reason)
 }
 
 // Unwrap is why it was no marker.
@@ -383,8 +391,9 @@ func (c *ClearedMarker) Unwrap() error { return c.Reason }
 // Remove deletes a registration, reporting whether there was one to delete.
 // A record that now names another slug changed concurrently, and is kept. A
 // removal marker of a newer format refuses the removal; one that is no marker
-// this build wrote does not (it is the recovery command), and is deleted with
-// the registration, which Remove reports as a *ClearedMarker.
+// this build wrote, or that cannot be looked at, does not (this is the
+// recovery command), and is deleted with the registration, which Remove
+// reports as a *ClearedMarker.
 //
 // removed is true together with an error only when the registration is gone
 // and either its marker could not be deleted or an unusable one was deleted
@@ -400,15 +409,19 @@ func (s *Store) Remove(ctx context.Context, worktreeID, expectedSlug string, wri
 	removed := false
 	err := s.withRegistryLock(ctx, writer, func(context.Context) error {
 		// Before the record goes: a marker that cannot be deleted must not
-		// leave a deleted record behind it. A newer one is never touched, and
-		// one that cannot be looked at says nothing; an unusable one is no
-		// reason to refuse the command that clears it.
+		// leave a deleted record behind it. A newer one it can read is never
+		// touched (one behind EACCES or EPERM is replaced: see BeginRemoval), and
+		// one that failed to be read for a reason that may pass says nothing;
+		// one that is unusable, or can never be looked at, is no reason to
+		// refuse the command that clears it.
 		var cleared *ClearedMarker
 		switch kind, err := s.examineMarker(worktreeID); kind {
 		case markerNewer, markerFailed:
 			return err
 		case markerUnusable:
 			cleared = &ClearedMarker{File: s.removalMarkerPath(worktreeID), Reason: err}
+		case markerUnreadable:
+			cleared = &ClearedMarker{File: s.removalMarkerPath(worktreeID), Reason: err, Unreadable: true}
 		}
 		current, err := s.Find(worktreeID)
 		if err != nil {

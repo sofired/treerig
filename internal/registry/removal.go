@@ -109,16 +109,38 @@ const (
 	// (garbage, a foreign format, oversized, a symbolic link or another kind of
 	// file): `up` and Removing refuse it, and an explicit removal deletes it.
 	markerUnusable
-	// markerFailed is a marker that could not be looked at (a permission
-	// error, say): nothing can be said about it.
+	// markerUnreadable is a marker that can never be looked at: the open fails
+	// for a reason no retry changes (permission denied, or a file of a kind
+	// that cannot be opened, such as a socket). `up` and Removing refuse it;
+	// an explicit removal carries on over it, with a warning.
+	markerUnreadable
+	// markerFailed is a marker that could not be looked at for a reason that
+	// may pass or may hide a newer treerig's marker (an I/O error, too many
+	// open files, a short read): nothing can be said about it, and nothing
+	// replaces or deletes it. Every command that reads it refuses it.
 	markerFailed
 )
+
+// isPermanentReadError says err means the file can never be read: ENXIO and
+// EOPNOTSUPP (a socket, which cannot be opened), EACCES and EPERM. Any other
+// error (EIO, EMFILE, ENFILE, a short read) may pass, so it refuses and nothing
+// is replaced. EACCES and EPERM may also hide a marker a newer treerig wrote;
+// that marker is replaced like any other this build cannot read, the accepted
+// cost of a way out (docs/design/state.md).
+func isPermanentReadError(err error) bool {
+	return errors.Is(err, syscall.ENXIO) || errors.Is(err, syscall.EOPNOTSUPP) ||
+		errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM)
+}
 
 // examineMarker looks at worktreeID's removal marker and says what it is, with
 // the error Removing gives for each kind that is not absent or current.
 func (s *Store) examineMarker(worktreeID string) (markerKind, error) {
 	file := s.removalMarkerPath(worktreeID)
-	data, err := readMarker(file)
+	read := readMarker
+	if s.readMarkerFile != nil {
+		read = s.readMarkerFile
+	}
+	data, err := read(file)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return markerAbsent, nil
@@ -128,6 +150,8 @@ func (s *Store) examineMarker(worktreeID string) (markerKind, error) {
 		return markerUnusable, clierr.Newf("Removal marker must be a regular file: %s", file)
 	case errors.Is(err, errMarkerTooLarge):
 		data = nil
+	case isPermanentReadError(err):
+		return markerUnreadable, err
 	case err != nil:
 		return markerFailed, err
 	}
@@ -155,9 +179,11 @@ func (s *Store) Removing(worktreeID string) (bool, error) {
 }
 
 // CheckRemovable is the early look `worktree remove` takes at worktreeID's
-// removal marker, before it plans or asks anything: a marker of a newer format,
-// or one that cannot be looked at, is an error; every other state (none, current,
-// or one this build cannot use, which the removal itself clears) is fine.
+// removal marker, before it plans or asks anything: a marker of a newer
+// format, or one that failed to be read for a reason that may pass (markerFailed),
+// is an error; every other state (none, current, one this build cannot use, or
+// one that can never be looked at, which the removal itself replaces with a
+// warning) is fine.
 func (s *Store) CheckRemovable(worktreeID string) error {
 	switch kind, err := s.examineMarker(worktreeID); kind {
 	case markerNewer, markerFailed:
@@ -179,9 +205,11 @@ func (s *Store) MarkRemoving(ctx context.Context, worktreeID, expectedSlug strin
 // BeginRemoval is MarkRemoving for an explicit `worktree remove`, the way out
 // of a marker this build cannot use: a file there that is no marker it wrote
 // (garbage, a foreign format, oversized, a symbolic link or another kind of
-// file) is replaced by a current marker, atomically and without opening it, and
-// reported as a *ClearedMarker so the user is told. A marker of a newer format
-// is still refused and never touched.
+// file), or that can never be looked at (markerUnreadable), is replaced by a current marker,
+// atomically and without opening it, and reported as a *ClearedMarker so the
+// user is told. A marker it can read and that is of a newer format is still
+// refused and never touched; one behind EACCES or EPERM cannot be told from any
+// other unreadable marker, so it is replaced too (docs/design/state.md).
 func (s *Store) BeginRemoval(ctx context.Context, worktreeID, expectedSlug string, writer Writer) (*ClearedMarker, error) {
 	return s.markRemoving(ctx, worktreeID, expectedSlug, writer, true)
 }
@@ -200,9 +228,9 @@ func (s *Store) markRemoving(ctx context.Context, worktreeID, expectedSlug strin
 		switch kind, err := s.examineMarker(worktreeID); {
 		case kind == markerCurrent:
 			return nil
-		case kind == markerUnusable && replaceUnusable:
+		case (kind == markerUnusable || kind == markerUnreadable) && replaceUnusable:
 			file := s.removalMarkerPath(worktreeID)
-			cleared = &ClearedMarker{File: file, Reason: err}
+			cleared = &ClearedMarker{File: file, Reason: err, Unreadable: kind == markerUnreadable}
 			if err := clearNonRegular(file); err != nil {
 				return err
 			}
