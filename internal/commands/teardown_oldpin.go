@@ -9,12 +9,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/sofired/treerig/internal/brand"
+	"github.com/sofired/treerig/internal/config"
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/text"
 )
@@ -43,13 +45,23 @@ type oldPinPlan struct {
 // plan sets both (when the environment has them) to the absolute values the
 // gate resolved, and PWD to the new directory.
 func planOldPin(ctx context.Context, env *Env, options RemoveOptions, home, controlHome, userHome, target, pinCommand string) (oldPinPlan, error) {
+	// A bare `worktree remove` acts on the worktree of the repository its
+	// --config names, as the removal does (ContextWithoutConfig), not on the
+	// one the working directory is in.
+	scope := env.Cwd
+	if options.Identifier == "" && env.ConfigPath != "" {
+		var err error
+		if scope, err = oldPinConfigRoot(env); err != nil {
+			return oldPinPlan{}, refuseRemove(target, lookupReason(err, pinCommand), err)
+		}
+	}
 	reg := registry.New(registry.Options{
-		ControlHome: controlHome, Root: env.Cwd, Runner: env.Runner, Logger: env.Logger,
+		ControlHome: controlHome, Root: scope, Runner: env.Runner, Logger: env.Logger,
 		CommandName: env.CommandName, Invocation: env.Invocation, UserHome: userHome, Environ: env.Environ,
 	})
-	uuid, root, found, err := oldPinTarget(ctx, reg, env, options, userHome)
+	uuid, root, found, err := oldPinTarget(ctx, reg, env, options, scope, userHome)
 	if err != nil {
-		return oldPinPlan{}, refuseRemove(target, strings.TrimSuffix(text.Printable(err.Error()), ".")+".", err)
+		return oldPinPlan{}, refuseRemove(target, lookupReason(err, pinCommand), err)
 	}
 	flags := []string{}
 	if options.Yes {
@@ -124,9 +136,9 @@ func withOldPinEnviron(environ []string, set [][2]string) []string {
 // ambiguous or a state treerig cannot read (a corrupt record, Git failing),
 // which the user fixes; only a directory outside every repository, or one that
 // never registered, is "not found" for a bare `worktree remove`.
-func oldPinTarget(ctx context.Context, reg *registry.Registry, env *Env, options RemoveOptions, userHome string) (uuid, root string, found bool, err error) {
+func oldPinTarget(ctx context.Context, reg *registry.Registry, env *Env, options RemoveOptions, scope, userHome string) (uuid, root string, found bool, err error) {
 	if options.Identifier == "" {
-		if _, _, inside, err := reg.Identities.Repository(ctx, env.Cwd); err != nil || !inside {
+		if _, _, inside, err := reg.Identities.Repository(ctx, scope); err != nil || !inside {
 			// Outside every repository the old binary says so itself.
 			return "", "", false, err
 		}
@@ -145,9 +157,54 @@ func oldPinTarget(ctx context.Context, reg *registry.Registry, env *Env, options
 	case err == nil:
 		return resolved.Record.WorktreeID, resolved.Root, true, nil
 	case errors.Is(err, registry.ErrNoWorktree):
-		return "", "", false, nil
+		// Absent only if no record is unreadable: a damaged one is left out
+		// of the scan, and may be the very worktree that was named.
+		return "", "", false, unreadableRecords(reg.ControlHome, options.Identifier)
 	}
 	return "", "", false, err
+}
+
+// oldPinConfigRoot is the directory the removal would take the repository from
+// when --config names a file: the loaded config's root, or the file's own
+// directory when it cannot be loaded. A file that is not there is an error, as
+// it is for the removal.
+func oldPinConfigRoot(env *Env) (string, error) {
+	file := env.ConfigPath
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(env.Cwd, file)
+	}
+	loaded, err := config.Load(file)
+	switch {
+	case err == nil:
+		return loaded.Root, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return "", err
+	}
+	return filepath.Dir(filepath.Clean(file)), nil
+}
+
+// unreadableRecords is nil unless the registry holds records treerig cannot
+// read and name could be one of them: a UUID names its own file, any other
+// name could be any.
+func unreadableRecords(controlHome, name string) error {
+	scan, err := registry.ScanRegistrations(controlHome)
+	if err != nil {
+		return err
+	}
+	for _, problem := range scan.Problems {
+		if registry.IsUUID(name) && !strings.EqualFold(strings.TrimSuffix(filepath.Base(problem.File), ".json"), name) {
+			continue
+		}
+		return fmt.Errorf("treerig cannot tell whether %s is registered, because the registry has an unreadable record, %s: %s",
+			text.Printable(name), text.Printable(problem.File), text.OneLine(problem.Reason, 200))
+	}
+	return nil
+}
+
+// lookupReason is a refusal's reason for a target that could not be looked up,
+// ending in the next step like the other refusals.
+func lookupReason(err error, pinCommand string) string {
+	return strings.TrimSuffix(text.Printable(err.Error()), ".") + ". Pin a newer release with " + pinCommand + "."
 }
 
 // oldPinArgs is `worktree remove` with flags and the one name, which a hyphen

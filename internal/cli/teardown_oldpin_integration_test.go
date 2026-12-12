@@ -65,6 +65,28 @@ type oldPinRun struct {
 	Env  []string `json:"env"`
 }
 
+// oldPinGit runs git in dir against the scratch repositories only: the
+// developer's own configuration and every variable that says where a
+// repository is (a hook's GIT_DIR, say) are left out.
+func oldPinGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		switch name {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX":
+			continue
+		}
+		cmd.Env = append(cmd.Env, entry)
+	}
+	cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, output)
+	}
+}
+
 // buildOldPinStub builds oldPinStub for this machine.
 func buildOldPinStub(t *testing.T) string {
 	t.Helper()
@@ -137,8 +159,9 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		if err := os.MkdirAll(w.main, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		gitInitCommit(t, w.main)
-		gitRun(t, w.main, "worktree", "add", "-b", "feature/other", w.worktree)
+		oldPinGit(t, w.main, "init", "--initial-branch=main", ".")
+		oldPinGit(t, w.main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--allow-empty", "-m", "initial")
+		oldPinGit(t, w.main, "worktree", "add", "-b", "feature/other", w.worktree)
 		if err := os.WriteFile(filepath.Join(w.main, brand.ConfigFile), []byte("[project]\nname = \"acme\"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -206,6 +229,10 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		if err := os.MkdirAll(conf, 0o755); err != nil {
 			t.Fatal(err)
 		}
+		// A --config that names no file is an error, as it is for the removal.
+		if err := os.WriteFile(filepath.Join(conf, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		result := runIn(t, w, w.worktree, []string{"--config", "conf/treerig.toml", "worktree", "remove"}, treerigOptions{argv0: "trig", env: map[string]string{
 			// runTreerig puts the treerig root under its working directory.
 			"TREERIG_HOME": filepath.Join(w.dir, "control-home"), "HOME": w.dir,
@@ -240,6 +267,12 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 
 	t.Run("a relative --config is read against the physical working directory, not a symbolic link's spelling", func(t *testing.T) {
 		w := setup(t)
+		if err := os.MkdirAll(filepath.Join(w.worktree, "conf"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(w.worktree, "conf", "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		link := filepath.Join(w.dir, "link")
 		if err := os.Symlink(w.worktree, link); err != nil {
 			t.Fatal(err)
