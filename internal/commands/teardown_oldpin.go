@@ -168,5 +168,8 @@ func oldPinReason(root string, err error) string {
 	if root == "" {
 		return "no directory was ever recorded for it"
 	}
+	if errors.Is(err, registry.ErrNoMainWorktree) {
+		return "its repository has none: it is bare, or keeps its git directory elsewhere"
+	}
 	return "the directory recorded for it cannot be read: " + text.OneLine(reasonWithoutPath(err), 200)
 }
