@@ -622,7 +622,8 @@ func TestRunnerTimeoutStopsTheWholeGroup(t *testing.T) {
 func TestRunnerTimeoutDrainsWithSIGKILLOnceTheGraceIsSpent(t *testing.T) {
 	dir := scratch(t)
 	script := filepath.Join(dir, "ignore-term.sh")
-	body := "#!/bin/sh\ntrap '' TERM\nwhile :; do sleep 1; done\n"
+	ready := filepath.Join(dir, "trapped")
+	body := "#!/bin/sh\ntrap '' TERM\n: > '" + ready + "'\nwhile :; do sleep 1; done\n"
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -634,11 +635,16 @@ func TestRunnerTimeoutDrainsWithSIGKILLOnceTheGraceIsSpent(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// The timeout leaves the shell time to set its trap: a SIGTERM that lands
+	// before `trap '' TERM` ends it at once, and the kill timer never fires.
 	result, err := runner.Run(ctx, run.Spec{
-		Command: script, Timeout: 300 * time.Millisecond, KillAfter: 500 * time.Millisecond, AllowFailure: true,
+		Command: script, Timeout: 2 * time.Second, KillAfter: 500 * time.Millisecond, AllowFailure: true,
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(ready); err != nil {
+		t.Fatalf("the script had not set its trap when the timeout fired: %v", err)
 	}
 	if !result.TimedOut {
 		t.Fatalf("got %+v, want a timeout", result)
