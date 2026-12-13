@@ -1,0 +1,20 @@
+remove a worktree's environment: containers, volumes, networks, images, home,
+and registration
+
+Usage:
+  treerig worktree remove [identifier] [flags]
+
+Flags:
+      --dev-teardown             remove with this build's own code, not a pinned
+                                 teardown binary
+      --domain string            narrow a slug registered under more than one
+                                 domain
+  -h, --help                     help for remove
+      --label-namespace string   supply the Docker label namespace when nothing
+                                 on disk records it (a worktree of another
+                                 repository)
+      --yes                      skip the confirmation phrase
+
+Global Flags:
+      --config string   path to treerig.toml (default: nearest above cwd)
+  -V, --version         output the version number
