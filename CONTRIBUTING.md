@@ -78,6 +78,11 @@ description. The notes are written as the work lands, not at the end.
   that changes the command: the line the design's first screen or `help --all`
   screen gives it, or, for a subcommand neither screen lists, a line in the
   same style.
+- A pull request that adds, moves, renames or removes a command, or changes a
+  flag, a stream or an exit code, also changes that command's section in
+  `docs/reference.md`. `TestReferenceNamesEveryCommand`
+  (`internal/style/reference_test.go`) fails when a command has no section, or a
+  section names one that does not exist.
 - A removed name stays only in design notes, release notes, the changelog and
   the two upgrading pages (`docs/upgrading-to-1.0.md` and
   `docs/upgrading-from-a-pre-rename-build.md`); in what still talks to a 0.1.x

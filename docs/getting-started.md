@@ -75,6 +75,8 @@ treerig worktree unlock      # clear a dead holder's lock, once it is checked go
 treerig doctor               # check prerequisites, registry, router; run verify
 ```
 
+[Command reference](reference.md) has each command's flags, streams and exit codes.
+
 `up`, `down` and the other commands that start or stop things say what happened
 in a few lines on stderr. Add `-v` to see Docker Compose's own progress and each
 Docker command treerig runs; a hook's output is always shown, on stderr.

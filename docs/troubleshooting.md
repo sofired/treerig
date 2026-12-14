@@ -227,7 +227,7 @@ then run 'treerig worktree remove' again to finish.
 ## A worktree reads `unknown`, `directory missing` or `removing`
 
 `treerig status`, `treerig list` and the overview use the same
-[state words](commands.md). Three of them mean something is wrong with what
+[state words](state-words.md). Three of them mean something is wrong with what
 treerig looks at, not with your services:
 
 - **`unknown`** names its cause (on stderr in the text forms, as `hint` in

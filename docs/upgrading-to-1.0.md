@@ -58,11 +58,11 @@ pipefail`.
 
 ## State words
 
-One set of [state words](commands.md) replaces the three vocabularies of
+One set of [state words](state-words.md) replaces the three vocabularies of
 0.1.0, in text and in JSON. A worktree is `running`, `starting`, `partly
 running`, `failed`, `stopped`, `not started`, `removing`, `directory missing` or
 `unknown`; JSON writes the same words with underscores (`partly_running`). The
-[Older builds](commands.md#older-builds) table maps each old word to its new
+[Older builds](state-words.md#older-builds) table maps each old word to its new
 one.
 
 ## JSON
@@ -205,4 +205,4 @@ name the worktree, rather than pointing Git at it with `GIT_DIR`.
 
 Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal
 marker while `worktree remove` runs; a 0.1.x pin writes none, which is harmless
-([Older builds](commands.md#older-builds)).
+([Older builds](state-words.md#older-builds)).

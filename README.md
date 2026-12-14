@@ -227,6 +227,7 @@ vulnerability, see [SECURITY.md](SECURITY.md).
 | --- | --- |
 | [Install](docs/install.md) | Homebrew, the install script, packages and archives, building from source, verifying a download, shell completion, the `trig` alias, renaming the binary |
 | [Getting started](docs/getting-started.md) | The config file, the first `up`, and what `up` creates |
+| [Command reference](docs/reference.md) | Every command: synopsis, flags, what goes to stdout and stderr, exit codes, an example |
 | [Troubleshooting](docs/troubleshooting.md) | Common failures, the message you see, and the fix |
 | [How treerig works](docs/concepts.md) | Identity, hostnames, locks, ownership labels, hooks, backup and restore |
 | [Configuration](docs/configuration.md) | Every key of `treerig.toml`, editor support; the annotated [`treerig.example.toml`](treerig.example.toml) |
@@ -239,7 +240,7 @@ vulnerability, see [SECURITY.md](SECURITY.md).
 | [Host routes](docs/host-routes.md) | Route a dev server running on the host at a worktree's hostname |
 | [The overview](docs/overview.md) | The machine-wide page at `http://treerig.localhost` |
 | [Hooks](docs/hooks.md) | The hook protocol |
-| [State words](docs/commands.md) | What `status`, `list` and the overview print |
+| [State words](docs/state-words.md) | What `status`, `list` and the overview print |
 | [Doctor](docs/doctor.md) | What `treerig doctor` checks, and its check ids |
 | [Output and exit codes](docs/output-and-exit-codes.md) | Which stream each command writes to, and how it exits |
 | [Machine-readable output](docs/json-output.md) | The `--json` documents |
@@ -255,7 +256,7 @@ The design notes explain the reasoning behind
 [the config file](docs/design/config.md), [locks](docs/design/locks.md),
 [releases](docs/design/release.md), [routing](docs/design/routing.md),
 [stored state](docs/design/state.md) and [teardown](docs/design/teardown.md).
-Every command also explains itself: `treerig <command> --help`. The docs are
+Every command also explains itself: `treerig <command> --help`, and the [command reference](docs/reference.md) lists them all. The docs are
 also on [GitHub](https://github.com/sofired/treerig/tree/main/docs).
 
 ## Status and roadmap

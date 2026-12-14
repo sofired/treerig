@@ -450,7 +450,7 @@ with a short budget.
 - The overview page shows when it was generated, since it is refreshed only by
   `up`, `down`, `remove`, `rename` and `list --all --refresh`.
 
-`ready`, `pending`, `absent`, `Partial` and `[Running]` go. `docs/commands.md`
+`ready`, `pending`, `absent`, `Partial` and `[Running]` go. `docs/state-words.md`
 already says none of the three vocabularies was frozen before 1.0.
 
 ## Streams

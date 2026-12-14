@@ -92,7 +92,7 @@ lines until the live view arrives (#208). `CI` set, a stderr that is not a termi
 `--progress=plain` select this form; it is the only one today.
 
 `status` and `list` share one set of [state
-words](commands.md). When Docker cannot be asked, each of them still prints
+words](state-words.md). When Docker cannot be asked, each of them still prints
 everything it can (the states that need Docker read `unknown`) and then exits 1
 with the cause on stderr, once. `status` does the same when Compose, not Docker,
 cannot read the worktree. `list` gives Docker about five seconds a label
