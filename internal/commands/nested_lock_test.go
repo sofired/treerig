@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -176,23 +180,57 @@ func TestNestedWorktreeLock(t *testing.T) {
 
 // lockProbe tries to take scope's lock for a short while and reports whether
 // it could. A taker in the same process opens the target afresh, so it
-// conflicts with a holder in this process exactly as a second treerig would.
-// A lock it does take is released again before it returns.
-func lockProbe(t *testing.T, scope lock.Scope) (taken bool) {
+// conflicts with a holder in this process exactly as a second treerig would:
+// flock locks belong to the open file description, not the process. A lock it
+// does take is released again before it returns. A lock expected to be held
+// is probed for 300 ms, since only the conflict is awaited; one expected free
+// is probed for up to a second, so a loaded machine does not read as "held".
+func lockProbe(t *testing.T, scope lock.Scope, expectFree bool) bool {
 	t.Helper()
+	budget := 300 * time.Millisecond
+	if expectFree {
+		budget = time.Second
+	}
 	quiet := 24 * time.Hour
 	lk := lock.New(scope, lock.Options{
-		Timeout: 300 * time.Millisecond, Retry: 20 * time.Millisecond, NoticeDelay: &quiet,
+		Timeout: budget, Retry: 20 * time.Millisecond, NoticeDelay: &quiet,
 		Holder: "treerig probe", Logger: logger.Silent{}, Watchdog: -1,
 	})
-	_, err := lk.Acquire(context.Background(), "treerig probe")
-	if err != nil {
+	if _, err := lk.Acquire(context.Background(), "treerig probe"); err != nil {
 		return false
 	}
 	if err := lk.Release(); err != nil {
 		t.Fatalf("Release of the probe's lock: %v", err)
 	}
 	return true
+}
+
+// snapshotFiles reads every regular file under dirs into a map from path to
+// contents, so a test can compare the state before and after. A directory
+// that does not exist counts as empty.
+func snapshotFiles(t *testing.T, dirs ...string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, dir := range dirs {
+		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			out[path] = string(data)
+			return nil
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("snapshot of %s: %v", dir, err)
+		}
+	}
+	return out
 }
 
 // heldWorld is a registered worktree "feature-login" and the scopes of the
@@ -221,53 +259,53 @@ func newHeld(t *testing.T) heldWorld {
 // A top-level rename (#212) renames and then restarts under one hold of the
 // worktree's operation and development-session locks, with the repository's
 // shared lock nested inside for a connect step. These pin the lock behaviour
-// that design rests on (docs/design/locks.md, "Renaming a worktree and
-// restarting it"): the locks are held, unbroken, from the first phase through
-// the second; the nested shared lock is given back alone; and the worktree's
-// own locks cannot be taken again inside the hold, so the restart must run
-// under them rather than call a verb that takes them.
+// that design rests on (docs/design/locks.md, "Renaming and restarting under
+// one hold (#212)"): the locks are held for the whole of a mutate action that
+// asks for the development lock too; the nested shared lock is given back
+// alone; and the worktree's own locks cannot be taken again inside the hold,
+// so the restart must run under them rather than call a verb that takes them.
+//
+// None of it can see a release and retake between two phases, because the
+// restart is not written yet: the process test of #212 step 3, a second
+// process failing to take the lock during the restart, pins that.
 func TestWorktreeLocksHeldAcrossRestart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	t.Run("the operation and development locks stay held from the rename phase through the restart phase, and are free afterwards", func(t *testing.T) {
+	t.Run("the operation and development locks are held for the whole of an exclusive mutate action, and free afterwards", func(t *testing.T) {
 		h := newHeld(t)
-		tc, ref, host, operation, development := h.tc, h.ref, h.host, h.operation, h.development
 
-		held := func(phase string) {
+		held := func(when string) {
 			t.Helper()
-			if lockProbe(t, operation) {
-				t.Errorf("another process took the operation lock during the %s phase", phase)
+			if lockProbe(t, h.operation, false) {
+				t.Errorf("another process took the operation lock %s", when)
 			}
-			if lockProbe(t, development) {
-				t.Errorf("another process took the development lock during the %s phase", phase)
+			if lockProbe(t, h.development, false) {
+				t.Errorf("another process took the development lock %s", when)
 			}
 		}
-		err := commands.MutateForTest(ctx, tc.CommandContext, ref, host, true, func(ctx context.Context) error {
-			held("rename")
-			// Between the phases is where a separate `up` would have let a
-			// second process in; here nothing is released.
-			held("restart")
+		err := commands.MutateForTest(ctx, h.tc.CommandContext, h.ref, h.host, true, func(context.Context) error {
+			held("at the start of the action")
+			held("at the end of the action")
 			return nil
 		})
 		if err != nil {
 			t.Fatalf("hold: %v", err)
 		}
-		if !lockProbe(t, operation) || !lockProbe(t, development) {
+		if !lockProbe(t, h.operation, true) || !lockProbe(t, h.development, true) {
 			t.Fatal("a lock was still held after the hold returned")
 		}
 	})
 
 	t.Run("the shared lock nested for a connect is given back alone, and the worktree's locks stay held", func(t *testing.T) {
 		h := newHeld(t)
-		tc, ref, host, operation, development, shared, repositoryID := h.tc, h.ref, h.host, h.operation, h.development, h.shared, h.ref.RepositoryID
 
-		err := commands.MutateForTest(ctx, tc.CommandContext, ref, host, true, func(ctx context.Context) error {
-			if !lockProbe(t, shared) {
+		err := commands.MutateForTest(ctx, h.tc.CommandContext, h.ref, h.host, true, func(ctx context.Context) error {
+			if !lockProbe(t, h.shared, true) {
 				t.Error("the shared lock was held before the connect step took it")
 			}
-			err := commands.NestSharedForTest(ctx, tc.CommandContext, repositoryID, func(context.Context) error {
-				if lockProbe(t, shared) {
+			err := commands.NestSharedForTest(ctx, h.tc.CommandContext, h.ref.RepositoryID, func(context.Context) error {
+				if lockProbe(t, h.shared, false) {
 					t.Error("another process took the shared lock inside the connect step")
 				}
 				return nil
@@ -275,10 +313,10 @@ func TestWorktreeLocksHeldAcrossRestart(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if !lockProbe(t, shared) {
+			if !lockProbe(t, h.shared, true) {
 				t.Error("the shared lock was still held after the connect step")
 			}
-			if lockProbe(t, operation) || lockProbe(t, development) {
+			if lockProbe(t, h.operation, false) || lockProbe(t, h.development, false) {
 				t.Error("a worktree lock was given back with the shared lock")
 			}
 			return nil
@@ -290,17 +328,18 @@ func TestWorktreeLocksHeldAcrossRestart(t *testing.T) {
 
 	t.Run("a second take of the worktree's locks inside the hold waits on itself, so the restart cannot call a verb that takes them", func(t *testing.T) {
 		h := newHeld(t)
-		tc, ref, host := h.tc, h.ref, h.host
 
-		err := commands.MutateForTest(ctx, tc.CommandContext, ref, host, true, func(ctx context.Context) error {
-			inner, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
-			defer cancel()
-			again := commands.MutateForTest(inner, tc.CommandContext, ref, host, false, func(context.Context) error {
-				t.Error("the inner action ran: the operation lock was taken twice")
-				return nil
-			})
-			if again == nil || !errors.Is(again, context.DeadlineExceeded) {
-				t.Errorf("inner err = %v, want the wait to end at the deadline", again)
+		err := commands.MutateForTest(ctx, h.tc.CommandContext, h.ref, h.host, true, func(ctx context.Context) error {
+			for _, exclusive := range []bool{false, true} {
+				inner, cancelInner := context.WithTimeout(ctx, 300*time.Millisecond)
+				again := commands.MutateForTest(inner, h.tc.CommandContext, h.ref, h.host, exclusive, func(context.Context) error {
+					t.Errorf("the inner action ran (exclusive=%v): a lock was taken twice", exclusive)
+					return nil
+				})
+				cancelInner()
+				if again == nil || !errors.Is(again, context.DeadlineExceeded) {
+					t.Errorf("inner err (exclusive=%v) = %v, want the wait to end at the deadline", exclusive, again)
+				}
 			}
 			return nil
 		})
@@ -309,25 +348,36 @@ func TestWorktreeLocksHeldAcrossRestart(t *testing.T) {
 		}
 	})
 
-	t.Run("a down from another process waits for the hold and touches nothing while it does", func(t *testing.T) {
+	// In-process: the second DownWithContext opens the lock file afresh, and
+	// separate open file descriptions conflict under flock, so it meets the
+	// hold exactly as a second treerig process would.
+	t.Run("an in-process down waits for the hold, calls no Docker and changes no registry or route file", func(t *testing.T) {
 		h := newHeld(t)
-		w, tc, ref, host := h.w, h.tc, h.ref, h.host
-		other := w.Context("", acme, nil)
+		other := h.w.Context("", acme, nil)
+		registryDir := layout.WorktreeLayout(h.w.ControlHome, h.ref.RepositoryID, h.ref.WorktreeID).RegistryDir
+		watched := []string{registryDir, h.w.RouterState.DynamicDir}
+		before := snapshotFiles(t, watched...)
 
-		err := commands.MutateForTest(ctx, tc.CommandContext, ref, host, true, func(ctx context.Context) error {
-			before := len(w.Docker.Calls())
-			waiting, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
-			defer cancel()
-			if err := commands.DownWithContext(waiting, other.CommandContext); err == nil {
-				t.Error("down finished while the hold was open")
+		err := commands.MutateForTest(ctx, h.tc.CommandContext, h.ref, h.host, true, func(context.Context) error {
+			calls := len(h.w.Docker.Calls())
+			// Derived from Background, not the holder's context: the wait must
+			// end because its own deadline passed, not because the hold did.
+			waiting, cancelWait := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			defer cancelWait()
+			err := commands.DownWithContext(waiting, other.CommandContext)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("down err = %v, want the wait to end at its deadline", err)
 			}
-			if calls := w.Docker.Calls()[before:]; len(calls) != 0 {
-				t.Errorf("Docker was called while the hold was open: %v", calls)
+			if got := h.w.Docker.Calls()[calls:]; len(got) != 0 {
+				t.Errorf("Docker was called while the hold was open: %v", got)
 			}
 			return nil
 		})
 		if err != nil {
 			t.Fatalf("hold: %v", err)
+		}
+		if after := snapshotFiles(t, watched...); !reflect.DeepEqual(before, after) {
+			t.Errorf("registry or route files changed while down waited:\nbefore %v\nafter  %v", before, after)
 		}
 	})
 }

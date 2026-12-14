@@ -1239,8 +1239,7 @@ a yes-or-no question whose default is No.
   takes. The Compose project name and volumes don't change. It prints the plan
   first, refuses during an `up -f` session, and `--no-restart` leaves the
   services stopped. If the `up` fails, the rename stands and the message says to
-  run `treerig up`. This goes into [locks.md](locks.md), with the nested-lock
-  test, before it is built. It prints the new URL only when the worktree runs
+  run `treerig up`. The lock design is in [locks.md](locks.md#renaming-and-restarting-under-one-hold-212). It prints the new URL only when the worktree runs
   and the router does: `feature-x is now login: http://login.myapp.localhost`.
 - **`route add`** waits for the route as `up` does. On timeout it keeps the
   route, warns, and exits 0.
