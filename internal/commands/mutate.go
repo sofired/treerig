@@ -157,54 +157,11 @@ func DownWithContext(ctx context.Context, cctx *CommandContext) error {
 	}
 	ref := toRef(registration.RegisteredWorktree)
 	host := layout.WorktreeHost(ref.Slug, registration.Domain)
-	// What Compose last said, for the heartbeat to carry.
-	var latest progress.Latest
-	runtime := cctx.RuntimeFor(cctx.Loaded.Config.LabelNamespace(), &registration.RegisteredWorktree, cctx.RouterPort)
-	runtime = runtime.Observing(latest.Set)
 	wasRunning := false
 	if err := cctx.mutate(ctx, ref, host, false, func(ctx context.Context) error {
-		// Asked first, before anything is changed or announced: a Docker that
-		// does not answer in time ends down with nothing unrouted,
-		// disconnected or stopped, and "Stopping" is said only when something
-		// runs. The question has a deadline of its own, and neither step below
-		// changes its answer.
-		left, err := runtime.Leftover(ctx, ref)
-		if errors.Is(err, backend.ErrLeftoverTimeout) {
-			return clierr.WithCode(fmt.Sprintf("Docker didn't answer within %s while checking what is left of %s. Run '%s doctor' to see why.",
-				runtime.ProbeTimeout(), host, cctx.CommandName), 124)
-		}
-		if err != nil {
-			return err
-		}
-		// Unroutes before the worktree's own teardown, unconditionally —
-		// see unrouteWorktree's own comment for why.
-		if err := unrouteWorktree(cctx, ref); err != nil {
-			return err
-		}
-		// Shared services are disconnected first: `compose down` leaves a
-		// network that something is attached to (decision 22). This needs the
-		// operation lock held here and no other.
-		if err := disconnectShared(ctx, cctx, ref, cctx.Loaded.Config.LabelNamespace(), cctx.Loaded.Config.LabelNamespace()); err != nil {
-			return err
-		}
-		switch {
-		case left.Running:
-			wasRunning = true
-			return cctx.phase(progress.PhaseSpec{Verb: "Stopping", What: host, Note: latest.Get}, func() error {
-				return runtime.Down(ctx, ref)
-			})
-		case left.Any():
-			// Nothing runs, but a stopped container or a network is left:
-			// Compose removes it, and treerig says only that nothing ran. The
-			// phase is quiet, with no opening line, but keeps its heartbeat:
-			// Compose's down has no timeout, and one that hangs must not
-			// leave a pipe or CI silent.
-			cctx.Logger.Detail(fmt.Sprintf("%s has no running service; removing what is left of its Compose project (containers: %t, networks: %t).", host, left.Containers, left.Networks))
-			return cctx.phase(progress.PhaseSpec{Verb: "Removing", What: "what is left of " + host, Quiet: true, Note: latest.Get}, func() error {
-				return runtime.Down(ctx, ref)
-			})
-		}
-		return nil
+		var err error
+		wasRunning, err = downLocked(ctx, cctx, registration, ref)
+		return err
 	}); err != nil {
 		return err
 	}
@@ -217,4 +174,64 @@ func DownWithContext(ctx context.Context, cctx *CommandContext) error {
 	}
 	cctx.Logger.Info(host + " is down.")
 	return nil
+}
+
+// downLocked is `down`'s mutation, for a caller that already holds the
+// worktree's operation lock (mutate, or a hold that spans more than `down`,
+// such as a rename's with --no-restart). registration and ref are the ones to
+// stop, as they read now: the host and the Compose runtime are derived from
+// them here. Which services run is asked here, under the hold, never before
+// it. It reports whether anything was running.
+//
+// It never takes a lock itself, and so never calls mutate, DownWithContext,
+// UpWithContext or Registry.Ensure: a second take of the operation lock by the
+// process that holds it waits on itself. It prints no result; the caller
+// announces after the locks are released.
+func downLocked(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref) (wasRunning bool, err error) {
+	host := layout.WorktreeHost(ref.Slug, registration.Domain)
+	// What Compose last said, for the heartbeat to carry.
+	var latest progress.Latest
+	runtime := cctx.RuntimeFor(cctx.Loaded.Config.LabelNamespace(), &registration.RegisteredWorktree, cctx.RouterPort)
+	runtime = runtime.Observing(latest.Set)
+	// Asked first, before anything is changed or announced: a Docker that
+	// does not answer in time ends down with nothing unrouted,
+	// disconnected or stopped, and "Stopping" is said only when something
+	// runs. The question has a deadline of its own, and neither step below
+	// changes its answer.
+	left, err := runtime.Leftover(ctx, ref)
+	if errors.Is(err, backend.ErrLeftoverTimeout) {
+		return false, clierr.WithCode(fmt.Sprintf("Docker didn't answer within %s while checking what is left of %s. Run '%s doctor' to see why.",
+			runtime.ProbeTimeout(), host, cctx.CommandName), 124)
+	}
+	if err != nil {
+		return false, err
+	}
+	// Unroutes before the worktree's own teardown, unconditionally —
+	// see unrouteWorktree's own comment for why.
+	if err := unrouteWorktree(cctx, ref); err != nil {
+		return false, err
+	}
+	// Shared services are disconnected first: `compose down` leaves a
+	// network that something is attached to (decision 22). This needs the
+	// operation lock held here and no other.
+	if err := disconnectShared(ctx, cctx, ref, cctx.Loaded.Config.LabelNamespace(), cctx.Loaded.Config.LabelNamespace()); err != nil {
+		return false, err
+	}
+	switch {
+	case left.Running:
+		return true, cctx.phase(progress.PhaseSpec{Verb: "Stopping", What: host, Note: latest.Get}, func() error {
+			return runtime.Down(ctx, ref)
+		})
+	case left.Any():
+		// Nothing runs, but a stopped container or a network is left:
+		// Compose removes it, and treerig says only that nothing ran. The
+		// phase is quiet, with no opening line, but keeps its heartbeat:
+		// Compose's down has no timeout, and one that hangs must not
+		// leave a pipe or CI silent.
+		cctx.Logger.Detail(fmt.Sprintf("%s has no running service; removing what is left of its Compose project (containers: %t, networks: %t).", host, left.Containers, left.Networks))
+		return false, cctx.phase(progress.PhaseSpec{Verb: "Removing", What: "what is left of " + host, Quiet: true, Note: latest.Get}, func() error {
+			return runtime.Down(ctx, ref)
+		})
+	}
+	return false, nil
 }

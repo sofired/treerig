@@ -272,6 +272,14 @@ func (d *Docker) Calls() []string {
 	return lines
 }
 
+// Specs is every docker call so far, as it was made, for a test that needs
+// more of a call than its arguments (the environment Compose ran with).
+func (d *Docker) Specs() []run.Spec {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.calls)
+}
+
 var labelName = regexp.MustCompile(`"([^"]+)"`)
 
 // formatToken is one {{ … }} action of an inspect --format template.

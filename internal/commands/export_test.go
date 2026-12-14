@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/sofired/treerig/internal/config"
+	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/releasefetch"
 	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/shared"
@@ -97,4 +99,28 @@ func ReleaseLimitsForTest() releasefetch.Limits { return releaseLimits }
 func SetProbeTimeoutForTest(d time.Duration) (restore func()) {
 	previous := probeTimeoutOverride.Swap(int64(d))
 	return func() { probeTimeoutOverride.Store(previous) }
+}
+
+// MutateForTest exposes mutate to the black-box tests: action runs with ref's
+// operation lock held, and with its development-session lock too when
+// exclusive, as a rename runs.
+func MutateForTest(ctx context.Context, cctx *CommandContext, ref worktree.Ref, host string, exclusive bool, action func(context.Context) error) error {
+	return cctx.mutate(ctx, ref, host, exclusive, action)
+}
+
+// UpLockedForTest exposes upLocked, which a caller holding the worktree's
+// locks runs, with no shared services started. It returns what `up` would
+// announce.
+func UpLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.EnsuredRegistration, ref worktree.Ref, routerPort int, options UpOptions) ([]ServiceURL, []config.HookStage, error) {
+	outcome, err := upLocked(ctx, cctx, registration, ref, nil, routerPort, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return outcome.URLs, outcome.Hooks, nil
+}
+
+// DownLockedForTest exposes downLocked, which a caller holding the
+// worktree's locks runs. It reports whether anything was running.
+func DownLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref) (bool, error) {
+	return downLocked(ctx, cctx, registration, ref)
 }

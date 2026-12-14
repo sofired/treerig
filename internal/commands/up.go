@@ -233,7 +233,6 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 	}
 	ref := toRef(registration.RegisteredWorktree)
 	host := layout.WorktreeHost(ref.Slug, registration.Domain)
-	store := cctx.Registry.Store(ref.RepositoryID)
 	ownNamespace := cctx.Loaded.Config.LabelNamespace()
 
 	// Shared services (docs/design/routing.md, decision 18): started or
@@ -245,232 +244,19 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 		return nil, err
 	}
 
-	// serviceRoutes (named apart from the mutation closure's own routes,
-	// routeSpecsFromConfig below) feeds both urls, printed below, and the
-	// hooks' own TREERIG_URL/TREERIG_SERVICE_URL_<NAME> (#28) — computed once.
-	// Compose gets the same values (#177), built inside the mutation from the
-	// record.
-	serviceRoutes := worktree.Routes(cctx.Loaded.Config.Service, ref.Slug, registration.Domain, routerSvc.Port())
-	urls := urlsFromRoutes(cctx.Loaded.Config.Service, serviceRoutes)
-
-	// hookRoutes are serviceRoutes with each service's loopback port, which
-	// only exists once the mutation has allocated it (#119).
-	hookRoutes := serviceRoutes
-	var ranHooks []config.HookStage
+	// What the mutation reports, announced after the locks are released.
+	var outcome *upOutcome
 	mutation := func(ctx context.Context) error {
-		// The router may have taken minutes to start, and the lock was free
-		// meanwhile: a removal can have finished. Nothing is created unless
-		// the registration and the identity are still the ones Ensure saw.
-		found, err := store.Find(ref.WorktreeID)
-		if err != nil {
-			return err
-		}
-		if found == nil {
-			return clierr.Newf(
-				"%s was removed while '%s up' was waiting for the shared router; run it again to re-register.",
-				host, cctx.CommandName,
-			)
-		}
-		if found.LabelNamespace != nil && *found.LabelNamespace != ownNamespace {
-			return clierr.Newf(
-				"%s was re-labelled under %s while '%s up' was waiting for the shared router; run it again.",
-				host, *found.LabelNamespace, cctx.CommandName,
-			)
-		}
-		identity, err := cctx.Registry.Identities.Inspect(ctx, cctx.Registry.Identities.Root, registry.InspectOptions{})
-		if err != nil {
-			return err
-		}
-		if identity == nil || identity.WorktreeID != ref.WorktreeID {
-			return clierr.Newf(
-				"This checkout's %s markers changed or were removed while '%s up' was waiting for the shared router; run it again.",
-				brand.Name, cctx.CommandName,
-			)
-		}
-
-		// Again, against the record as it stands under the lock: a `route add`
-		// may have finished since the check before the router started.
-		if err := refuseHostRouteClashes(cctx.CommandName, cctx.Loaded.Config, found.HostRoutes); err != nil {
-			return err
-		}
-
-		// A removal that was started and never finished (the worktree reads as
-		// removing) is called off by bringing the worktree up again: the
-		// marker would otherwise outrank everything the containers say. A
-		// marker of a newer format is refused, not cleared.
-		if removing, err := store.Removing(ref.WorktreeID); err != nil {
-			return err
-		} else if removing {
-			if err := store.ClearRemoving(ctx, ref.WorktreeID, cctx.writer()); err != nil {
-				return err
-			}
-		}
-
-		initialization, err := store.Initialization(ref.WorktreeID, ref.Slug)
-		if err != nil {
-			return err
-		}
-		firstTime := initialization == registry.Pending
-
-		worktreeLayout := layout.WorktreeLayout(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID)
-		if err := files.SecureWorktreeDirectories(worktreeLayout, cctx.UserHome); err != nil {
-			return err
-		}
-
-		// Ports exist before anything starts: allocated under the registry
-		// lock (inside this operation lock), refused if something else holds
-		// one, and published by the override the runtime writes (#119).
-		// The worktree's routed URLs for Compose (#177), from the record as it
-		// stands under the lock and the router port the hooks get: one value
-		// for every Compose call below. startSharedForUp, earlier, builds the
-		// same from the registration Ensure returned and the same router port.
-		urlVariables := composeURLVariables(cctx.Loaded.Config, found, routerSvc.Port())
-		inspector := upRuntime(cctx, ownNamespace, nil, urlVariables, nil)
-		// Refused before allocating, so no port is ever recorded for a
-		// service that cannot publish one.
-		if err := inspector.CheckPublishable(ctx, ref); err != nil {
-			return err
-		}
-		ports, err := allocatePorts(ctx, cctx, inspector, ref, host, options)
-		if err != nil {
-			return err
-		}
-		routed := startingRouted(routedServiceNames(cctx.Loaded.Config.Service), options.Services)
-		if err := checkPortsFree(ctx, cctx, inspector, ref, routed, ports); err != nil {
-			return err
-		}
-		// Host routes (#6) are listed beside the services' routes, from the
-		// record as it stands under the lock; `up` itself never writes or
-		// removes one.
-		allRoutes := routesOf(cctx.Loaded.Config, ref.Slug, registration.Domain, routerSvc.Port(), ports, found.HostRoutes)
-		hookRoutes = allRoutes.All()
-		urls = allRoutes.URLs()
-
-		// Every declared service is recorded, not only the ones with a
-		// [service.<name>.index] block (#16): Label (and Purpose alongside it) is
-		// "" for one that never opted in, which keeps it off the page as a
-		// link but still lets the index count it — a stopped, unindexed
-		// service must still turn a running row into partly running, since it is a
-		// real declared service that is not answering, not one the page
-		// simply never knew about. See card.IndexService's own comment.
-		// The card lists the services only: a host process is no container for
-		// the index to count (the index shows host routes from the record).
-		cardURLs := allRoutes.ServiceURLs()
-		services := make([]card.IndexService, len(cardURLs))
-		for i, entry := range cardURLs {
-			var label, purpose string
-			if entry.Label != nil {
-				label = *entry.Label
-			}
-			if entry.Purpose != nil {
-				purpose = *entry.Purpose
-			}
-			services[i] = card.IndexService{Name: entry.Service, URL: entry.URL, Label: label, Purpose: purpose}
-		}
-		if err := card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
-			Project: cctx.Loaded.Config.Project.Name, Domain: registration.Domain,
-			Slug: ref.Slug, Host: host, Root: registration.Root, Branch: registration.Branch,
-			LabelNamespace: ownNamespace, Services: services, UpdatedAt: card.Timestamp(time.Now()),
-		}); err != nil {
-			return err
-		}
-
-		what := "all services"
-		if len(options.Services) > 0 {
-			what = strings.Join(options.Services, ", ")
-		}
-		// What Compose last said, for the heartbeat to carry: without -v a hung
-		// or killed start still leaves its last words.
-		var latest progress.Latest
-		runtime := upRuntime(cctx, ownNamespace, ports, urlVariables, latest.Set)
-		start := func() error {
-			return cctx.phase(progress.PhaseSpec{Verb: "Starting", What: what + " for " + host, Note: latest.Get}, func() error {
-				return runtime.Up(ctx, ref, options.Services)
-			})
-		}
-		err = start()
-		if err != nil && len(sharedUsed) > 0 && backend.IsActiveEndpoints(err) {
-			// Compose wanted to recreate the worktree's network, which a shared
-			// container is attached to, and had already stopped the containers
-			// when it failed: a second `compose up` cannot succeed. Detach the
-			// shared containers, which needs only the operation lock this
-			// closure holds, so the `down` and `up` the message asks for work.
-			if derr := disconnectShared(ctx, cctx, ref, ownNamespace, ownNamespace); derr != nil {
-				cctx.Logger.Warn(fmt.Sprintf("Could not disconnect the shared services from this worktree's network: %v", derr))
-			} else {
-				cctx.Logger.Info("Disconnected the shared services from this worktree's network.")
-			}
-			return clierr.Wrap(fmt.Sprintf("Compose cannot recreate this worktree's network while a shared service is attached to it. Run '%s down' and then '%s up' again; the shared services keep running.", cctx.CommandName, cctx.CommandName), err)
-		}
-		if err != nil {
-			return explainStartFailure(ctx, cctx, inspector, ref, routed, ports, err)
-		}
-		if err := releaseDroppedPorts(ctx, cctx, ref, options); err != nil {
-			return err
-		}
-
-		// Connect the shared services to this worktree's networks: after its
-		// own `compose up` and before its hooks, which may send mail. This
-		// is inside the operation lock, with the shared lock nested.
-		if len(sharedUsed) > 0 {
-			if err := connectWorktree(ctx, cctx, ref, ownNamespace, sharedUsed, true); err != nil {
-				return err
-			}
-		}
-
-		// Routing: route files are rewritten in full on every `up`, but
-		// unconditionally — not only when this worktree currently declares a
-		// [service.<name>] route: a worktree whose last route was dropped
-		// since the last `up` must lose its stale file. Each file targets the
-		// service's loopback port (treerig-loopback:<port>), which was
-		// committed to the registration above, before any file names it
-		// (docs/design/routing.md, decision 9). New files are written before
-		// old ones are removed, and only the ones no longer current are
-		// removed, so a re-up with the same or overlapping routes is never
-		// briefly unrouted.
-		routes := routeSpecsFromConfig(cctx.Loaded.Config.Service, ports)
-		keep := make(map[string]bool, len(routes))
-		for _, route := range routes {
-			name := backend.RouteName(ref, route)
-			rule := backend.RouteRule(route, host)
-			doc := router.NewFragmentDocument(name, rule, ports[route.Service])
-			if err := router.WriteFragment(cctx.RouterState, ref.RepositoryID, ref.WorktreeID, route.Service, doc); err != nil {
-				return clierr.Newf("Could not write %s's route file: %s", route.Service, err)
-			}
-			keep[route.Service] = true
-		}
-		if err := router.RemoveWorktreeFragmentsExcept(cctx.RouterState, ref.RepositoryID, ref.WorktreeID, keep); err != nil {
-			return clierr.Newf("Could not remove this worktree's earlier route files: %s", err)
-		}
-
-		ran, err := hooks.RunLifecycle(ctx, hooks.HookContext{
-			Source: worktree.EnvironmentSource{
-				ProjectName: cctx.Loaded.Config.Project.Name,
-				// The registered domain, not the config's: hooks address the
-				// hostname that is actually routed.
-				Domain:      registration.Domain,
-				ControlHome: cctx.ControlHome,
-				ConfigFile:  cctx.Loaded.File,
-				ProjectRoot: cctx.Loaded.Root,
-			},
-			Ref: ref, Hooks: cctx.Loaded.Config.Hooks, Logger: cctx.Logger, Progress: cctx.Progress, Runner: cctx.Runner, Environ: cctx.Environ,
-			ComposeFile: cctx.ComposeFile(),
-			Routes:      hookRoutes, Shared: sharedAddrs(cctx, ref.RepositoryID),
-			SharedURLs: sharedURLs(cctx, ref.RepositoryID, routerSvc.Port()),
-		}, hooks.LifecycleOptions{Stages: upStages(firstTime)})
-		if err != nil {
-			return err
-		}
-		ranHooks = ran
-
-		return store.CompleteInitialization(ctx, ref.WorktreeID, ref.Slug, cctx.writer())
+		var err error
+		outcome, err = upLocked(ctx, cctx, registration, ref, sharedUsed, routerSvc.Port(), options)
+		return err
 	}
 	// What follows a successful mutation, once the operation lock is back:
 	// the overview is refreshed, and the worktree is announced.
 	refresh := func(ctx context.Context) { index.RefreshBestEffort(ctx, "up") }
 	announce := func() {
 		cctx.Logger.Info(host + " is up.")
-		printURLs(cctx, urls)
+		printURLs(cctx, outcome.URLs)
 	}
 
 	if options.follow == nil {
@@ -481,7 +267,7 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 		// router's lock, and the user should not wait to see the URLs.
 		announce()
 		refresh(ctx)
-		return &UpResult{Registration: *registration, Hooks: ranHooks, URLs: urls}, nil
+		return &UpResult{Registration: *registration, Hooks: outcome.Hooks, URLs: outcome.URLs}, nil
 	}
 	// `dev`: the same mutation, but under the development-session lock too,
 	// which outlives it. The operation lock goes back as soon as the
@@ -495,6 +281,243 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 		return options.follow(ctx, ref, host, cctx.RuntimeFor(ownNamespace, &registration.RegisteredWorktree, routerSvc.Port()))
 	})
 	return nil, err
+}
+
+// upOutcome is what a successful upLocked leaves for its caller to announce
+// once the locks are released.
+type upOutcome struct {
+	// URLs are the worktree's routed URLs, services and host routes, as the
+	// record stood under the hold.
+	URLs []ServiceURL
+	// Hooks are the lifecycle stages that ran, in order.
+	Hooks []config.HookStage
+}
+
+// upLocked is `up`'s mutation, for a caller that already holds the worktree's
+// operation lock (mutate, or a hold that spans more than `up`, such as a
+// rename's). registration and ref are the ones to bring up, as they read now:
+// the host, the service routes and the URLs are derived from them here, never
+// from a value read earlier, so a registration renamed since the caller's last
+// read comes up under its new slug. sharedUsed are the shared services
+// startSharedForUp started, and routerPort is the shared router's port.
+//
+// It never takes a lock itself, and so never calls mutate, UpWithContext,
+// DownWithContext or Registry.Ensure: a second take of the operation lock by
+// the process that holds it waits on itself. It prints no result; the caller
+// announces what it returns after the locks are released.
+func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.EnsuredRegistration, ref worktree.Ref, sharedUsed []string, routerPort int, options UpOptions) (*upOutcome, error) {
+	host := layout.WorktreeHost(ref.Slug, registration.Domain)
+	store := cctx.Registry.Store(ref.RepositoryID)
+	ownNamespace := cctx.Loaded.Config.LabelNamespace()
+
+	// The router may have taken minutes to start, and the lock was free
+	// meanwhile: a removal can have finished. Nothing is created unless
+	// the registration and the identity are still the ones Ensure saw.
+	found, err := store.Find(ref.WorktreeID)
+	if err != nil {
+		return nil, err
+	}
+	if found == nil {
+		return nil, clierr.Newf(
+			"%s was removed while '%s up' was waiting for the shared router; run it again to re-register.",
+			host, cctx.CommandName,
+		)
+	}
+	if found.LabelNamespace != nil && *found.LabelNamespace != ownNamespace {
+		return nil, clierr.Newf(
+			"%s was re-labelled under %s while '%s up' was waiting for the shared router; run it again.",
+			host, *found.LabelNamespace, cctx.CommandName,
+		)
+	}
+	identity, err := cctx.Registry.Identities.Inspect(ctx, cctx.Registry.Identities.Root, registry.InspectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if identity == nil || identity.WorktreeID != ref.WorktreeID {
+		return nil, clierr.Newf(
+			"This checkout's %s markers changed or were removed while '%s up' was waiting for the shared router; run it again.",
+			brand.Name, cctx.CommandName,
+		)
+	}
+
+	// Again, against the record as it stands under the lock: a `route add`
+	// may have finished since the check before the router started.
+	if err := refuseHostRouteClashes(cctx.CommandName, cctx.Loaded.Config, found.HostRoutes); err != nil {
+		return nil, err
+	}
+
+	// A removal that was started and never finished (the worktree reads as
+	// removing) is called off by bringing the worktree up again: the
+	// marker would otherwise outrank everything the containers say. A
+	// marker of a newer format is refused, not cleared.
+	if removing, err := store.Removing(ref.WorktreeID); err != nil {
+		return nil, err
+	} else if removing {
+		if err := store.ClearRemoving(ctx, ref.WorktreeID, cctx.writer()); err != nil {
+			return nil, err
+		}
+	}
+
+	initialization, err := store.Initialization(ref.WorktreeID, ref.Slug)
+	if err != nil {
+		return nil, err
+	}
+	firstTime := initialization == registry.Pending
+
+	worktreeLayout := layout.WorktreeLayout(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID)
+	if err := files.SecureWorktreeDirectories(worktreeLayout, cctx.UserHome); err != nil {
+		return nil, err
+	}
+
+	// Ports exist before anything starts: allocated under the registry
+	// lock (inside this operation lock), refused if something else holds
+	// one, and published by the override the runtime writes (#119).
+	// The worktree's routed URLs for Compose (#177), from the record as it
+	// stands under the lock and the router port the hooks get: one value
+	// for every Compose call below. startSharedForUp, earlier, builds the
+	// same from the registration Ensure returned and the same router port.
+	urlVariables := composeURLVariables(cctx.Loaded.Config, found, routerPort)
+	inspector := upRuntime(cctx, ownNamespace, nil, urlVariables, nil)
+	// Refused before allocating, so no port is ever recorded for a
+	// service that cannot publish one.
+	if err := inspector.CheckPublishable(ctx, ref); err != nil {
+		return nil, err
+	}
+	ports, err := allocatePorts(ctx, cctx, inspector, ref, host, options)
+	if err != nil {
+		return nil, err
+	}
+	routed := startingRouted(routedServiceNames(cctx.Loaded.Config.Service), options.Services)
+	if err := checkPortsFree(ctx, cctx, inspector, ref, routed, ports); err != nil {
+		return nil, err
+	}
+	// Host routes (#6) are listed beside the services' routes, from the
+	// record as it stands under the lock; `up` itself never writes or
+	// removes one.
+	allRoutes := routesOf(cctx.Loaded.Config, ref.Slug, registration.Domain, routerPort, ports, found.HostRoutes)
+	hookRoutes := allRoutes.All()
+	urls := allRoutes.URLs()
+
+	// Every declared service is recorded, not only the ones with a
+	// [service.<name>.index] block (#16): Label (and Purpose alongside it) is
+	// "" for one that never opted in, which keeps it off the page as a
+	// link but still lets the index count it — a stopped, unindexed
+	// service must still turn a running row into partly running, since it is a
+	// real declared service that is not answering, not one the page
+	// simply never knew about. See card.IndexService's own comment.
+	// The card lists the services only: a host process is no container for
+	// the index to count (the index shows host routes from the record).
+	cardURLs := allRoutes.ServiceURLs()
+	services := make([]card.IndexService, len(cardURLs))
+	for i, entry := range cardURLs {
+		var label, purpose string
+		if entry.Label != nil {
+			label = *entry.Label
+		}
+		if entry.Purpose != nil {
+			purpose = *entry.Purpose
+		}
+		services[i] = card.IndexService{Name: entry.Service, URL: entry.URL, Label: label, Purpose: purpose}
+	}
+	if err := card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
+		Project: cctx.Loaded.Config.Project.Name, Domain: registration.Domain,
+		Slug: ref.Slug, Host: host, Root: registration.Root, Branch: registration.Branch,
+		LabelNamespace: ownNamespace, Services: services, UpdatedAt: card.Timestamp(time.Now()),
+	}); err != nil {
+		return nil, err
+	}
+
+	what := "all services"
+	if len(options.Services) > 0 {
+		what = strings.Join(options.Services, ", ")
+	}
+	// What Compose last said, for the heartbeat to carry: without -v a hung
+	// or killed start still leaves its last words.
+	var latest progress.Latest
+	runtime := upRuntime(cctx, ownNamespace, ports, urlVariables, latest.Set)
+	start := func() error {
+		return cctx.phase(progress.PhaseSpec{Verb: "Starting", What: what + " for " + host, Note: latest.Get}, func() error {
+			return runtime.Up(ctx, ref, options.Services)
+		})
+	}
+	err = start()
+	if err != nil && len(sharedUsed) > 0 && backend.IsActiveEndpoints(err) {
+		// Compose wanted to recreate the worktree's network, which a shared
+		// container is attached to, and had already stopped the containers
+		// when it failed: a second `compose up` cannot succeed. Detach the
+		// shared containers, which needs only the operation lock this
+		// closure holds, so the `down` and `up` the message asks for work.
+		if derr := disconnectShared(ctx, cctx, ref, ownNamespace, ownNamespace); derr != nil {
+			cctx.Logger.Warn(fmt.Sprintf("Could not disconnect the shared services from this worktree's network: %v", derr))
+		} else {
+			cctx.Logger.Info("Disconnected the shared services from this worktree's network.")
+		}
+		return nil, clierr.Wrap(fmt.Sprintf("Compose cannot recreate this worktree's network while a shared service is attached to it. Run '%s down' and then '%s up' again; the shared services keep running.", cctx.CommandName, cctx.CommandName), err)
+	}
+	if err != nil {
+		return nil, explainStartFailure(ctx, cctx, inspector, ref, routed, ports, err)
+	}
+	if err := releaseDroppedPorts(ctx, cctx, ref, options); err != nil {
+		return nil, err
+	}
+
+	// Connect the shared services to this worktree's networks: after its
+	// own `compose up` and before its hooks, which may send mail. This
+	// is inside the operation lock, with the shared lock nested.
+	if len(sharedUsed) > 0 {
+		if err := connectWorktree(ctx, cctx, ref, ownNamespace, sharedUsed, true); err != nil {
+			return nil, err
+		}
+	}
+
+	// Routing: route files are rewritten in full on every `up`, but
+	// unconditionally — not only when this worktree currently declares a
+	// [service.<name>] route: a worktree whose last route was dropped
+	// since the last `up` must lose its stale file. Each file targets the
+	// service's loopback port (treerig-loopback:<port>), which was
+	// committed to the registration above, before any file names it
+	// (docs/design/routing.md, decision 9). New files are written before
+	// old ones are removed, and only the ones no longer current are
+	// removed, so a re-up with the same or overlapping routes is never
+	// briefly unrouted.
+	routes := routeSpecsFromConfig(cctx.Loaded.Config.Service, ports)
+	keep := make(map[string]bool, len(routes))
+	for _, route := range routes {
+		name := backend.RouteName(ref, route)
+		rule := backend.RouteRule(route, host)
+		doc := router.NewFragmentDocument(name, rule, ports[route.Service])
+		if err := router.WriteFragment(cctx.RouterState, ref.RepositoryID, ref.WorktreeID, route.Service, doc); err != nil {
+			return nil, clierr.Newf("Could not write %s's route file: %s", route.Service, err)
+		}
+		keep[route.Service] = true
+	}
+	if err := router.RemoveWorktreeFragmentsExcept(cctx.RouterState, ref.RepositoryID, ref.WorktreeID, keep); err != nil {
+		return nil, clierr.Newf("Could not remove this worktree's earlier route files: %s", err)
+	}
+
+	ran, err := hooks.RunLifecycle(ctx, hooks.HookContext{
+		Source: worktree.EnvironmentSource{
+			ProjectName: cctx.Loaded.Config.Project.Name,
+			// The registered domain, not the config's: hooks address the
+			// hostname that is actually routed.
+			Domain:      registration.Domain,
+			ControlHome: cctx.ControlHome,
+			ConfigFile:  cctx.Loaded.File,
+			ProjectRoot: cctx.Loaded.Root,
+		},
+		Ref: ref, Hooks: cctx.Loaded.Config.Hooks, Logger: cctx.Logger, Progress: cctx.Progress, Runner: cctx.Runner, Environ: cctx.Environ,
+		ComposeFile: cctx.ComposeFile(),
+		Routes:      hookRoutes, Shared: sharedAddrs(cctx, ref.RepositoryID),
+		SharedURLs: sharedURLs(cctx, ref.RepositoryID, routerPort),
+	}, hooks.LifecycleOptions{Stages: upStages(firstTime)})
+	if err != nil {
+		return nil, err
+	}
+	if err := store.CompleteInitialization(ctx, ref.WorktreeID, ref.Slug, cctx.writer()); err != nil {
+		return nil, err
+	}
+	return &upOutcome{URLs: urls, Hooks: ran}, nil
+
 }
 
 // refuseHostRouteClashesOf is refuseHostRouteClashes for an `up` that has not
