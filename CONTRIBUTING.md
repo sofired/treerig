@@ -80,8 +80,8 @@ description. The notes are written as the work lands, not at the end.
   same style.
 - A pull request that adds, moves, renames or removes a command, or changes a
   flag, a stream or an exit code, also changes that command's section in
-  `docs/reference.md`. `TestReferenceNamesEveryCommand`
-  (`internal/cli/reference_test.go`) checks that every command has a section,
+  `docs/reference.md`. The `TestReference` tests
+  (`internal/cli/reference_test.go`) check that every command has a section,
   at the heading level its depth gives, and that every section names a command;
   review checks the flags, streams and exit codes, until #278's docs test does.
 - A removed name stays only in design notes, release notes, the changelog and

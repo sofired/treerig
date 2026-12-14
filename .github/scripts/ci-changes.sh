@@ -13,7 +13,7 @@
 # The docs job that a `code=false` run gets instead runs every test that
 # reads Markdown: internal/style, internal/config's TestExamplesAreToml10 and
 # internal/commands' TestDoctorIDsAreTheDocumentedSet and internal/cli's
-# TestReferenceNamesEveryCommand. A new test that reads
+# TestReference tests. A new test that reads
 # a Markdown file joins that job's list (CONTRIBUTING.md, "CI").
 #
 # Environment: EVENT is github.event_name; BASE is the commit the change is

@@ -59,7 +59,9 @@ treerig status            # this worktree's state, each service's, and its URLs 
 treerig down              # stop it; data is kept
 ```
 
-Each command's flags, streams and exit codes are in the [command reference](reference.md).
+When you are done with a worktree, `treerig worktree remove` tears it down, and
+`treerig doctor` checks the setup. Each command's flags, streams and exit codes
+are in the [command reference](reference.md).
 
 `up`, `down` and the other commands that start or stop things say what happened
 in a few lines on stderr. Add `-v` to see Docker Compose's own progress and each

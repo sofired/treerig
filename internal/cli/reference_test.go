@@ -12,6 +12,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// helpCommandLine is one command's line in a help screen's command list.
+var helpCommandLine = regexp.MustCompile(`^  ([a-z0-9][a-z0-9-]*)  +\S`)
+
 // referenceHeading matches a command heading of docs/reference.md: a heading
 // of level 2 or deeper holding the command's path in backticks.
 var referenceHeading = regexp.MustCompile("^(#{2,6}) `([a-z0-9][a-z0-9 -]*)`$")
@@ -114,7 +117,7 @@ func TestReferenceTreeMatchesHelp(t *testing.T) {
 		case line == "Flags:":
 			in = false
 		}
-		if m := regexp.MustCompile(`^  ([a-z][a-z-]*)  +\S`).FindStringSubmatch(line); in && m != nil {
+		if m := helpCommandLine.FindStringSubmatch(line); in && m != nil {
 			fromHelp = append(fromHelp, "## "+m[1])
 		}
 	}
@@ -145,7 +148,7 @@ func TestReferenceCheckFailsOnADrift(t *testing.T) {
 		"missing":    strings.Replace(page, "## `init`", "## init", 1),
 		"extra":      page + "\n## `frobnicate`\n",
 		"hidden":     page + "\n## `urls`\n",
-		"swapped":    strings.Replace(strings.Replace(page, "## `up`", "## `TMP`", 1), "## `dev`", "## `up`", 1),
+		"swapped":    swapSections(page, "## `up`", "## `dev`", "## `down`"),
 		"reordered":  strings.Replace(page, "### `route rm`", "### `route ls`", 1),
 		"wrong path": strings.Replace(page, "### `completion bash`", "### `bash`", 1),
 	}
@@ -158,4 +161,14 @@ func TestReferenceCheckFailsOnADrift(t *testing.T) {
 			t.Errorf("%s: the page check passed a drifted page", name)
 		}
 	}
+}
+
+// swapSections returns page with the section starting at first and the one
+// starting at second (which runs up to next) in each other's place.
+func swapSections(page, first, second, next string) string {
+	a, b, c := strings.Index(page, first), strings.Index(page, second), strings.Index(page, next)
+	if a < 0 || b <= a || c <= b {
+		return page
+	}
+	return page[:a] + page[b:c] + page[a:b] + page[c:]
 }

@@ -82,7 +82,7 @@ jobs:
           go test -count=1 ./internal/style/
           go test -count=1 -run '^TestExamplesAreToml10$' ./internal/config/
           go test -count=1 -run '^TestDoctorIDsAreTheDocumentedSet$' ./internal/commands/
-          go test -count=1 -run '^TestReferenceNamesEveryCommand$' ./internal/cli/
+          go test -count=1 -run '^TestReference' ./internal/cli/
 
   go:
     name: go ${{ matrix.os }}
