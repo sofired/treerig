@@ -188,22 +188,23 @@ func hostForIdentity(cctx *CommandContext, identity registry.WorktreeIdentity) s
 	return layout.WorktreeHost(registry.BranchSlug(identity.Branch, identity.Root), cctx.Loaded.Config.Project.Domain)
 }
 
-// UpWithContext is `up`, operating directly on a CommandContext. Register
-// (or reconcile), make sure the shared router is up, start, then run hooks:
-// prepare on every up, seed only the first time this worktree comes up.
-// The worktree lock is held for the mutation phase; registering and
-// waiting for the router happen unlocked, so a slow router start cannot
-// hold the worktree lock the whole time.
-func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, index Index, options UpOptions) (*UpResult, error) {
+// upPreflight is every refusal `up` makes before Registry.Ensure registers or
+// reconciles the worktree, so before anything is created or locked: the
+// config's start check, the --reallocate-port names, the nested-invocation
+// check, a label namespace that cannot change, and host routes that would
+// clash. It takes no lock. UpWithContext calls it first, and step 3 of #212's
+// rename calls it too, before the rename's hold, so a refused restart changes
+// nothing.
+func upPreflight(ctx context.Context, cctx *CommandContext, options UpOptions) error {
 	// Refuses before anything else here — including refuseRelabelling
 	// below, which can itself make a Docker call — a control character in
 	// [service.<name>.index] label or purpose (#19). The base loader that built
 	// cctx.Loaded stays lenient; only a command about to start something checks.
 	if err := config.CheckStart(cctx.Loaded); err != nil {
-		return nil, err
+		return err
 	}
 	if err := validateReallocation(cctx.Loaded.Config.Service, options.ReallocatePorts); err != nil {
-		return nil, err
+		return err
 	}
 	// Registry.Ensure takes the worktree's operation lock before mutate
 	// does, so the nested-invocation check runs here too, on the identity
@@ -211,17 +212,30 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 	// mutate still checks on its own, against the registered ref.
 	identity, err := cctx.Registry.Identities.Inspect(ctx, cctx.Registry.Identities.Root, registry.InspectOptions{})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// The host is looked up only when refusing: every other up would pay
 	// for a registry read it never uses.
 	if identity != nil && cctx.insideWorktree(identity.WorktreeID) {
-		return nil, ownWorktreeLockRefusal(cctx.CommandName, hostForIdentity(cctx, *identity))
+		return ownWorktreeLockRefusal(cctx.CommandName, hostForIdentity(cctx, *identity))
 	}
 	if err := refuseRelabelling(ctx, cctx, identity); err != nil {
-		return nil, err
+		return err
 	}
 	if err := refuseHostRouteClashesOf(cctx, identity); err != nil {
+		return err
+	}
+	return nil
+}
+
+// UpWithContext is `up`, operating directly on a CommandContext. Register
+// (or reconcile), make sure the shared router is up, start, then run hooks:
+// prepare on every up, seed only the first time this worktree comes up.
+// The worktree lock is held for the mutation phase; registering and
+// waiting for the router happen unlocked, so a slow router start cannot
+// hold the worktree lock the whole time.
+func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, index Index, options UpOptions) (*UpResult, error) {
+	if err := upPreflight(ctx, cctx, options); err != nil {
 		return nil, err
 	}
 	registration, err := cctx.Registry.Ensure(ctx, "")
@@ -248,25 +262,14 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 	var outcome *upOutcome
 	mutation := func(ctx context.Context) error {
 		var err error
-		outcome, err = upLocked(ctx, cctx, registration, ref, sharedUsed, routerSvc.Port(), options)
+		outcome, err = upLocked(ctx, cctx, &registration.WorktreeRegistration, ref, sharedUsed, routerSvc.Port(), options)
 		return err
 	}
-	// What follows a successful mutation, once the operation lock is back:
-	// the overview is refreshed, and the worktree is announced.
-	refresh := func(ctx context.Context) { index.RefreshBestEffort(ctx, "up") }
-	announce := func() {
-		cctx.Logger.Info(host + " is up.")
-		printURLs(cctx, outcome.URLs)
-	}
-
 	if options.follow == nil {
 		if err := cctx.mutate(ctx, ref, host, false, mutation); err != nil {
 			return nil, err
 		}
-		// The announcement first, as `dev` does: the refresh may wait on the
-		// router's lock, and the user should not wait to see the URLs.
-		announce()
-		refresh(ctx)
+		announceUp(ctx, cctx, index, host, outcome)
 		return &UpResult{Registration: *registration, Hooks: outcome.Hooks, URLs: outcome.URLs}, nil
 	}
 	// `dev`: the same mutation, but under the development-session lock too,
@@ -276,11 +279,21 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 	// The announcement comes first: the refresh may wait on the router lock
 	// for up to a minute, and the user should not wait to see the URLs.
 	err = cctx.mutateSession(ctx, ref, host, mutation, func(ctx context.Context) error {
-		announce()
-		refresh(ctx)
+		announceUp(ctx, cctx, index, host, outcome)
 		return options.follow(ctx, ref, host, cctx.RuntimeFor(ownNamespace, &registration.RegisteredWorktree, routerSvc.Port()))
 	})
 	return nil, err
+}
+
+// announceUp is what `up` says once the worktree's locks are released: the
+// host and its URLs first, then the best-effort overview refresh, which may
+// wait on the router's lock for up to a minute, so the user does not wait for
+// it to see the URLs. `up` and `dev` both call it; #209's wait for the routes
+// to answer goes here, once, so `up` and a rename's restart share it.
+func announceUp(ctx context.Context, cctx *CommandContext, index Index, host string, outcome *upOutcome) {
+	cctx.Logger.Info(host + " is up.")
+	printURLs(cctx, outcome.URLs)
+	index.RefreshBestEffort(ctx, "up")
 }
 
 // upOutcome is what a successful upLocked leaves for its caller to announce
@@ -301,11 +314,12 @@ type upOutcome struct {
 // read comes up under its new slug. sharedUsed are the shared services
 // startSharedForUp started, and routerPort is the shared router's port.
 //
-// It never takes a lock itself, and so never calls mutate, UpWithContext,
-// DownWithContext or Registry.Ensure: a second take of the operation lock by
-// the process that holds it waits on itself. It prints no result; the caller
+// It never takes the worktree's operation or development lock, and so never
+// calls mutate, UpWithContext, DownWithContext or Registry.Ensure: a second
+// take of a lock by the process that holds it waits on itself. (connectWorktree
+// nests the shared lock beside them, which is fine.) It prints no result; the caller
 // announces what it returns after the locks are released.
-func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.EnsuredRegistration, ref worktree.Ref, sharedUsed []string, routerPort int, options UpOptions) (*upOutcome, error) {
+func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, sharedUsed []string, routerPort int, options UpOptions) (*upOutcome, error) {
 	host := layout.WorktreeHost(ref.Slug, registration.Domain)
 	store := cctx.Registry.Store(ref.RepositoryID)
 	ownNamespace := cctx.Loaded.Config.LabelNamespace()
@@ -517,7 +531,6 @@ func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.
 		return nil, err
 	}
 	return &upOutcome{URLs: urls, Hooks: ran}, nil
-
 }
 
 // refuseHostRouteClashesOf is refuseHostRouteClashes for an `up` that has not

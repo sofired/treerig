@@ -109,10 +109,10 @@ func MutateForTest(ctx context.Context, cctx *CommandContext, ref worktree.Ref, 
 }
 
 // UpLockedForTest exposes upLocked, which a caller holding the worktree's
-// locks runs, with no shared services started. It returns what `up` would
-// announce.
-func UpLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.EnsuredRegistration, ref worktree.Ref, routerPort int, options UpOptions) ([]ServiceURL, []config.HookStage, error) {
-	outcome, err := upLocked(ctx, cctx, registration, ref, nil, routerPort, options)
+// locks runs; sharedUsed are the shared services to connect. It returns what
+// `up` would announce.
+func UpLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, sharedUsed []string, routerPort int, options UpOptions) ([]ServiceURL, []config.HookStage, error) {
+	outcome, err := upLocked(ctx, cctx, registration, ref, sharedUsed, routerPort, options)
 	if err != nil {
 		return nil, nil, err
 	}
