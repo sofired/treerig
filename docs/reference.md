@@ -81,7 +81,7 @@ treerig status [worktree] [--config <path>] [--json]
 Shows a worktree's services, their state and their URLs. A URL appears only while its service runs and the router's container is up; nothing is fetched over HTTP.
 
 - **Flags:** `--json`.
-- **Stdout:** the table, or with `--json` the document. A worktree that is not registered prints nothing.
+- **Stdout:** the table, or with `--json` the document. A worktree that is not registered prints nothing, or with `--json` a report with no services.
 - **Stderr:** a notice when the worktree is not registered, and why no URL loads when the router is the reason.
 - **Exit:** 0 whatever the state; 1 when it could not read the worktree (Docker did not answer, Compose could not read it, its `treerig.toml` would not load, or its Compose file is too large or not a regular file).
 - **Example:** `treerig status feature-x`
@@ -398,7 +398,7 @@ Shared services run once per repository, in a Compose project of their own, and 
 treerig shared up [name...] [--config <path>] [--recreate] [--reallocate-port <name>:<container port>]...
 ```
 
-Starts the named shared services, or all of them, and reconnects every worktree that uses them. A running service whose definition differs from this worktree's is refused unless you pass `--recreate`.
+Starts the named shared services, or all of them, and reconnects every worktree that uses them. A running service whose definition differs from this worktree's is refused unless you pass `--recreate` with its name (`--recreate` needs at least one name).
 
 - **Flags:** `--recreate` replaces running services with this worktree's definition, keeping their data; `--reallocate-port` moves a container port to a new loopback port, refused while the service runs (repeatable).
 - **Stdout:** nothing.
@@ -557,7 +557,7 @@ Prints help for a command. `treerig help --all` also lists the commands the defa
 
 - **Flags:** `--all`.
 - **Stdout:** the help.
-- **Stderr:** nothing.
-- **Exit:** 0.
+- **Stderr:** nothing, or, when the command path names no command, the nearest help.
+- **Exit:** 0; 1 when the command path names no command.
 - **Example:** `treerig help --all`
 - **Detail:** this page.

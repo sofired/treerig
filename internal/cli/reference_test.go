@@ -15,9 +15,10 @@ import (
 // helpCommandLine is one command's line in a help screen's command list.
 var helpCommandLine = regexp.MustCompile(`^  ([a-z0-9][a-z0-9-]*)  +\S`)
 
-// referenceHeading matches a command heading of docs/reference.md: a heading
-// of level 2 or deeper holding the command's path in backticks.
-var referenceHeading = regexp.MustCompile("^(#{2,6}) `([a-z0-9][a-z0-9 -]*)`$")
+// referenceHeading matches a heading of docs/reference.md that holds
+// anything in backticks, so a section naming no command is compared, and
+// rejected, rather than skipped.
+var referenceHeading = regexp.MustCompile("^(#{2,6}) `([^`]+)`$")
 
 // listedTree lists the commands below cmd that `help --all` shows, as
 // "<level> <path>" entries in the order it prints them, to any depth: a
@@ -151,6 +152,7 @@ func TestReferenceCheckFailsOnADrift(t *testing.T) {
 		"swapped":    swapSections(page, "## `up`", "## `dev`", "## `down`"),
 		"reordered":  strings.Replace(page, "### `route rm`", "### `route ls`", 1),
 		"wrong path": strings.Replace(page, "### `completion bash`", "### `bash`", 1),
+		"no command": strings.Replace(page, "## `init`", "## `not_a_command`", 1),
 	}
 	for name, mutated := range mutations {
 		if mutated == page {
