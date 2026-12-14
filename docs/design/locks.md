@@ -608,8 +608,9 @@ One `Hold` covers both phases:
    `TestWorktreeLocksHeldAcrossRestart` pins that: a second `mutate` inside the
    hold ends at its deadline with the inner action never run.
 
-`Lifecycle.Nest`'s ordering guard covers the shared lock only (it refuses
-anything that does not come after what the surrounding `Hold` took).
+`Lifecycle.Nest`'s ordering guard covers the shared and registry locks it is
+asked to nest (it refuses anything that does not come after what the
+surrounding `Hold` took).
 `Store.Rename` and `CompleteInitialization` take the registry lock directly
 (`withRegistryLock`), so nothing but convention and the rename tests
 (`internal/commands/rename_test.go`) stops a caller from taking it before the
@@ -641,8 +642,11 @@ Step 2 extracts, with no behaviour change:
   an extraction that kept them would run with the old slug, refuse at
   `Store.Initialization` ("no longer owns registration") or start the services
   at the old host. `Registry.Ensure` (which takes the operation lock itself),
-  the router and the shared services run before the hold, and the shared
-  services get the new slug where their URL variables need it. Step 2 adds a
+  the router and the shared services run before the hold, so before the rename
+  commits: the shared services get a registration built as it will read after
+  the rename (same ID, new slug), not one read back from the store. If the
+  rename is then refused (the slug is taken, say), they stay started, which is
+  harmless. Step 2 adds a
   test that `upLocked` uses the slug it is given.
 - **`downLocked`**, `DownWithContext`'s body under locks already held, for
   `--no-restart`: calling `DownWithContext` inside the hold would wait on itself,
@@ -677,7 +681,7 @@ operation, then development. **Today** this is true for the rename's short hold;
 | `up`, `down`, `run` (with `lock = true`), `backup`, `restore`, `route add`/`remove` | The operation lock held | Waits up to 25 minutes with the holder notice, then fails; changes nothing while waiting |
 | `remove`, a second `rename` | The operation lock held | The same wait. Against a held development lock alone (an attached `up -f`) they take the operation lock, fail on the development lock after 1 s naming the session and how to end it, and give the operation lock back |
 | `up -f` / `dev` | The operation lock held | Waits as `up` does; it never reaches the development lock while the hold lasts |
-| `unlock` | Both locks held, by a live process | Refuses, clears nothing: `The <worktree> development session lock is held, so there is nothing to unlock.` plus the holder advice (it probes the development lock first, then the operation lock) |
+| `unlock` | Both locks held, by a live process | Refuses, clears nothing: `The <worktree> development session lock is held, so there is nothing to unlock.` plus the holder advice (it probes the development lock first, then the operation lock; when only the operation lock is held it says `The worktree <name> lock is held …`) |
 | `doctor` | A shared probe that does not wait | Reports both locks held |
 | `shared up`'s reconnect sweep | The operation lock held | Skips this worktree after 5 s with a warning that says its next `up`, or `shared up`, reconnects it |
 | `list`, `status` | They take neither lock | Unaffected |
@@ -746,7 +750,8 @@ part; **Today** it applies to the rename phase, which is short).
 - SIGKILL or a crash frees the kernel locks at once, with a record that has no
   `releasedAt`. Compose runs in its own session and keeps going after treerig
   dies with no lock held. Until those survivors exit, the verbs that take the
-  worktree's locks and judge the record (`up`, `down`, `rename`, `remove`)
+  worktree's locks and judge the record (any of them: `up`, `down`, `rename`,
+  `remove`, `run` with `lock = true`, `backup`, `restore`, `dev`, `route`)
   refuse, naming the processes (the survivor scan: "its previous holder is
   gone, but N processes it started are still running"). The user waits or kills
   them, then retries, or runs `unlock`. `doctor` does not report survivors: its
