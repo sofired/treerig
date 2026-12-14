@@ -437,7 +437,7 @@ with a short budget.
   container Docker lists), while `status` asks Compose for every declared
   service. A declared service that is not routed and was never started makes
   `status` say `partly running` where `list` says `running`. After `up
-  --services …` the left-out services are `not created`, so the worktree reads
+  <service>` the left-out services are `not created`, so the worktree reads
   `partly running` until a plain `up`. #204 did not record every declared
   service in the card: the card is strict about its keys and reads any other
   version as no card, so a new key is a new card version, which every `up`

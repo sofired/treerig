@@ -17,7 +17,7 @@ the order of the table.
 | `unknown` | `unknown` | Docker or Git didn't answer, a record could not be read, or a service is in a state treerig has no word for (or exited without a code), so the state cannot be told. A hint names the cause. |
 | `starting` | `starting` | A service is running and its health check has not passed yet. |
 | `failed` | `failed` | No service runs, and at least one exited with an error, is restarting or is unhealthy. |
-| `partly running` | `partly_running` | Some service runs and at least one other does not: it exited with an error, is restarting, is unhealthy, is stopped, or was never created. After `up --services …` the services left out are `not created`, so the worktree reads `partly running` until a plain `up`. |
+| `partly running` | `partly_running` | Some service runs and at least one other does not: it exited with an error, is restarting, is unhealthy, is stopped, or was never created. After `up <service>` the services left out are `not created`, so the worktree reads `partly running` until a plain `up`. |
 | `running` | `running` | At least one service runs, and every other one is running too or has finished. |
 | `stopped` | `stopped` | An `up` has finished before (the registration is complete), and no service runs now: after `down`, after `docker compose stop` or a reboot, or when every service exited cleanly. Data is kept. |
 | `not started` | `not_started` | Registered, and no `up` has ever finished. |

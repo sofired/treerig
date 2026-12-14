@@ -4,11 +4,12 @@ Every command `treerig help --all` lists, in that order: its synopsis, flags, wh
 
 ## Conventions
 
-- **Flags on every command:** `-h`, `--help`; `-v`, `--verbose` (shows what treerig runs, on stderr); `--progress plain` (one line per change, never redrawn; the only mode today). `-V`, `--version` prints the version and works only before a command: `treerig -V`.
+- **Flags on every command:** `-h`, `--help`; `-v`, `--verbose` (shows what treerig runs, on stderr); `--progress auto|plain` (`plain` prints one line per change and never redraws; `auto`, the default, prints the same lines today). `-V`, `--version` prints the version and is accepted only on its own: `treerig -V`.
 - **`--config <path>`** names the `treerig.toml` to read; without it treerig uses the nearest one in the repository. A command that reads no `treerig.toml` (`init`, `router`, `teardown`, `config schema`, `completion`, `help`) refuses it.
 - **`--json`** prints one machine-readable document on stdout; see [Machine-readable output](json-output.md).
 - **Streams:** results go to stdout. Notices, progress, prompts, warnings and errors go to stderr, and so does the output of every hook. Errors and warnings start with `[treerig] ERROR:` or `[treerig] WARNING:`.
-- **Exit codes:** 0 is success. A refusal or failure treerig reports is 1, with the reason on stderr. A hook's or a `run` command's own exit code becomes treerig's, except that a hook stopped for outliving its `[hooks.timeout]` limit exits 124. See [Output and exit codes](output-and-exit-codes.md).
+- **Exit codes:** 0 is success. A refusal or failure treerig reports is 1, with the reason on stderr. A hook's or a `run` command's own exit code becomes treerig's. 124 means something did not answer in time: a hook past its `[hooks.timeout]` limit, or Docker for `down`. `dev` ends with the status of the signal that ended it: 130, 143 or 129. See [Output and exit codes](output-and-exit-codes.md).
+- **Groups:** a command that only groups subcommands (`worktree`, `config`, `route`, `router`, `shared`, `teardown`, `completion`), run with no subcommand, prints its help on stderr and exits 1.
 - **Naming a worktree:** `status`, `worktree remove` and `worktree unlock` take its UUID, its host, the path to its directory (starting `./`, `../`, `/` or `~`) or its slug. With no name, they act on the worktree you are in. See [Naming a worktree](worktrees.md#naming-a-worktree).
 
 ## `init`
@@ -66,7 +67,7 @@ Stops this worktree's services and keeps its data. With nothing running, it says
 
 - **Flags:** `--config` only.
 - **Stdout:** nothing.
-- **Stderr:** what it stopped, or `Nothing to stop.`
+- **Stderr:** what it stopped, or that nothing was running or registered, ending `Nothing to stop.`
 - **Exit:** 0; 1 on a failure; 124 when Docker does not answer within 30 seconds while it checks what is left, before it changes anything.
 - **Example:** `treerig down`
 - **Detail:** [Output and exit codes](output-and-exit-codes.md), [Worktrees](worktrees.md).
@@ -107,7 +108,7 @@ Alias: `ls`. Lists this repository's worktrees with their state, the URL of the 
 treerig worktree <remove|rename|unlock>
 ```
 
-Groups the commands that manage registered worktrees. On its own it prints its help. Each subcommand has its own section.
+Groups the commands that manage registered worktrees. Each subcommand has its own section.
 
 - **Detail:** [Worktrees](worktrees.md).
 
@@ -119,7 +120,7 @@ treerig worktree remove [worktree] [--config <path>] [--domain <domain>] [--labe
 
 Removes a worktree's environment: containers, volumes, networks, images, home and registration. It proves each resource belongs to the worktree before it removes it, and asks you to type the hostname unless you pass `--yes`.
 
-- **Flags:** `--domain` narrows a slug registered under more than one domain; `--label-namespace` supplies the Docker label namespace when nothing on disk records it; `--yes` skips the confirmation phrase. A development build also takes `--dev-teardown`; see [Teardown pin](teardown-pin.md).
+- **Flags:** `--domain` narrows a slug registered under more than one domain; `--label-namespace` supplies the Docker label namespace when nothing on disk records it; `--yes` skips the confirmation phrase. Every build also accepts `--dev-teardown`, which `--help` does not list: it removes with the invoked build instead of the pinned binary, and warns on every run (see [Teardown pin](teardown-pin.md)).
 - **Stdout:** nothing.
 - **Stderr:** the plan, the confirmation prompt, progress, and any refusal. When a pin is used, two lines naming the pinned binary.
 - **Exit:** 0; 1 on a refusal or failure, including a development build with no pinned teardown binary; a signal after the removal started ends it with that signal and leaves the worktree reading `removing`.
@@ -136,7 +137,7 @@ Changes the slug the worktree you run it from is registered under, and with it i
 
 - **Flags:** `--config` only.
 - **Stdout:** nothing.
-- **Stderr:** its notice.
+- **Stderr:** `Renamed <old host> to <new host>.` and the `up` to run next; or that it is already registered under that slug.
 - **Exit:** 0; 1 on a refusal or failure.
 - **Example:** `treerig worktree rename feature-y`
 - **Detail:** [Renaming a worktree](worktrees.md#renaming-a-worktree).
@@ -277,7 +278,7 @@ Checks prerequisites, the registry, the router and this worktree, and runs its `
 treerig config <validate|show|schema>
 ```
 
-Inspects the project configuration. On its own it prints its help.
+Inspects the project configuration.
 
 - **Detail:** [Configuration](configuration.md).
 
@@ -456,7 +457,7 @@ Pins a treerig release, downloaded and verified with cosign, or a binary you hav
 
 - **Flags:** `--release` names the release to download (no leading `v`), or with `--file` a label for the pin; `--latest` takes the newest release that is not a pre-release; `--file` pins a local binary, and needs `--sha256` and `--release`; `--yes` skips the confirmation phrase.
 - **Stdout:** nothing.
-- **Stderr:** the plan, the prompt and its notices.
+- **Stderr:** the plan it will pin, the confirmation prompt, and `Pinned the teardown binary: release <release> (<platform>), stored at <path>.`
 - **Exit:** 0; 1 on a refusal or failure.
 - **Example:** `treerig teardown pin --latest`
 - **Detail:** [Teardown pin](teardown-pin.md#getting-a-pin).

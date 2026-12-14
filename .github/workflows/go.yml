@@ -63,7 +63,8 @@ jobs:
   # A change to Markdown only, checked in a minute or two by every test that
   # reads Markdown: the repository tests (internal/style: links, heading
   # anchors, retired words, removed names), the TOML examples in the README
-  # and docs, and doctor's documented check IDs. A new test that reads a
+  # and docs, doctor's documented check IDs, and the command reference's
+  # headings against the command tree. A new test that reads a
   # Markdown file is added here (.github/scripts/ci-changes.sh says so too).
   docs:
     name: docs
@@ -81,6 +82,7 @@ jobs:
           go test -count=1 ./internal/style/
           go test -count=1 -run '^TestExamplesAreToml10$' ./internal/config/
           go test -count=1 -run '^TestDoctorIDsAreTheDocumentedSet$' ./internal/commands/
+          go test -count=1 -run '^TestReferenceNamesEveryCommand$' ./internal/cli/
 
   go:
     name: go ${{ matrix.os }}

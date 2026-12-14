@@ -256,8 +256,9 @@ The design notes explain the reasoning behind
 [the config file](docs/design/config.md), [locks](docs/design/locks.md),
 [releases](docs/design/release.md), [routing](docs/design/routing.md),
 [stored state](docs/design/state.md) and [teardown](docs/design/teardown.md).
-Every command also explains itself: `treerig <command> --help`, and the [command reference](docs/reference.md) lists them all. The docs are
-also on [GitHub](https://github.com/sofired/treerig/tree/main/docs).
+Every command also explains itself: `treerig <command> --help`, and the
+[command reference](docs/reference.md) lists them all. The docs are also on
+[GitHub](https://github.com/sofired/treerig/tree/main/docs).
 
 ## Status and roadmap
 
