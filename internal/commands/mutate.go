@@ -185,9 +185,8 @@ func DownWithContext(ctx context.Context, cctx *CommandContext) error {
 //
 // It never takes the worktree's operation or development lock, and so never
 // calls mutate, DownWithContext, UpWithContext or Registry.Ensure: a second
-// take of a lock by the process that holds it waits on itself. Step 3 of #212
-// supplies which services were running; Leftover reports only whether any were. It prints no result; the caller
-// announces after the locks are released.
+// take of a lock by the process that holds it waits on itself. It prints no
+// result; the caller announces after the locks are released.
 func downLocked(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref) (wasRunning bool, err error) {
 	host := layout.WorktreeHost(ref.Slug, registration.Domain)
 	// What Compose last said, for the heartbeat to carry.

@@ -161,6 +161,9 @@ func TestUpLockedAndDownLocked(t *testing.T) {
 		ref := refOf(result)
 		id := w.mailpit(t, tc)
 		network := w.Docker.WorktreeDefaultNetwork(ref)
+		if got := w.Docker.Aliases(id, network); len(got) != 1 {
+			t.Fatalf("aliases = %v after up: the setup's own connect did not happen", got)
+		}
 		// The attachment is dropped, so only upLocked's own connect can restore it.
 		if err := w.Docker.Detach(id, network); err != nil {
 			t.Fatal(err)

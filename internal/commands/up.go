@@ -317,8 +317,8 @@ type upOutcome struct {
 // It never takes the worktree's operation or development lock, and so never
 // calls mutate, UpWithContext, DownWithContext or Registry.Ensure: a second
 // take of a lock by the process that holds it waits on itself. (connectWorktree
-// nests the shared lock beside them, which is fine.) It prints no result; the caller
-// announces what it returns after the locks are released.
+// nests the shared lock beside them, which is fine.) It prints no result; the
+// caller announces what it returns after the locks are released.
 func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, sharedUsed []string, routerPort int, options UpOptions) (*upOutcome, error) {
 	host := layout.WorktreeHost(ref.Slug, registration.Domain)
 	store := cctx.Registry.Store(ref.RepositoryID)
