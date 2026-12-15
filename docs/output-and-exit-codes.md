@@ -177,15 +177,22 @@ follower starts no follower.
 
 How `dev` finds out depends on the system:
 
-- **Linux:** while it follows, treerig looks at stdout and stderr every quarter
-  of a second, and a pipe whose reader is gone ends the session at once, even
-  when nothing writes. A terminal, a file or `/dev/null` is never closed.
+- **Linux:** while it follows, treerig checks whether a reader is still
+  attached to stdout and stderr, and a pipe or socket whose reader is gone ends
+  the session within a second, even when nothing writes. A terminal, a file or
+  `/dev/null` is never closed.
 - **macOS:** macOS has not been confirmed to report a pipe whose reader is
-  gone, so treerig does not rely on the look. A session whose follower writes
-  ends when that write fails; a quiet session ends at treerig's own next write.
+  gone, so treerig does not rely on that check, and a socket is no different.
+  A session whose follower writes ends when that write fails; a quiet session
+  keeps running until it writes or you end it.
 
-Commands treerig starts, `docker`, `git` and hooks, are not affected: they
-get the default action for SIGPIPE, as they would from a shell.
+What treerig writes through its own streams is dropped, as above, and so is
+the output of a lifecycle hook (`prepare`, `seed`, `verify`), which treerig
+captures and shows on stderr: the hook runs to its end and `up` goes on. A
+command that writes straight to the terminal's streams, such as a `run`
+command, a Docker or Git command, or the log follower, is not shielded: when it
+writes to a closed stream it ends as it would in a shell, by SIGPIPE, and the
+command that started it reports that failure as usual.
 
 ## Verbose output
 

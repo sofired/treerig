@@ -109,13 +109,12 @@ func outputClosed(cctx *CommandContext, host string, noContainers bool) error {
 // 1 for exit 0.
 //
 // When stdout or stderr closes (`treerig dev | head -1`), the session ends
-// too: nobody is reading it. treerig learns of it by looking at its streams
-// while it follows (run.CancelOnClosed), or from a write of its own that
-// found no reader. A follower that dies of SIGPIPE is the output closing; one
-// that exits non-zero is only when a stream is known closed at that moment,
-// and otherwise it ended on its own, as above. The follower's process group is stopped, the
-// locks are released, and the session ends with exit 0, its notice dropped if
-// stderr is the closed stream. A stream already closed starts no follower.
+// too: nobody is reading it. treerig learns of it by checking its streams
+// while it follows (run.CancelOnClosed), from a write of its own that found no
+// reader, or from the follower's end (run.OutputClosed). The follower's
+// process group is stopped, the locks are released, and the session ends with
+// exit 0, its notice dropped if stderr is the closed stream. A stream already
+// closed starts no follower.
 func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Compose, ref worktree.Ref, host string) error {
 	parent := ctx
 	ctx, endFollow := run.CancelOnClosed(parent)
@@ -123,6 +122,7 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 	if err := ctx.Err(); err != nil {
 		cause := context.Cause(ctx)
 		if errors.Is(cause, run.ErrStreamsClosed) {
+			// Nothing was probed yet, so the services are taken to be running.
 			return outputClosed(cctx, host, false)
 		}
 		return cause
@@ -141,15 +141,7 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 	stopWatching()
 	watching.Wait()
 
-	// The follower is `docker compose logs -f`, a Go binary, and the Go
-	// runtime dies of SIGPIPE only on a write to fd 1 or 2 (os/signal), which
-	// are the descriptors it inherited from treerig: its SIGPIPE death means
-	// treerig's own stdout or stderr closed, known or not. Any other non-zero
-	// exit (a follower that ignored SIGPIPE, say) is the output closing only
-	// when a stream is known closed by now. Ctrl-C is still the user's own.
-	sigpipe := err == nil && result.Signal == syscall.SIGPIPE
-	failed := err == nil && result.Signal == 0 && result.ExitCode != 0 && result.ExitCode != ctrlC
-	if errors.Is(err, run.ErrStreamsClosed) || sigpipe || failed && run.IsClosed(parent) {
+	if run.OutputClosed(parent, err, result) {
 		return outputClosed(cctx, host, noContainers.Load())
 	}
 	if err != nil {

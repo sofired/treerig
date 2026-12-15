@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // failingWriter fails every write with err.
@@ -84,6 +86,61 @@ func TestClosedStreamsProbe(t *testing.T) {
 		case <-streams.done:
 		default:
 			t.Fatal("the streams were not marked closed")
+		}
+	})
+
+	t.Run("finds a socket whose peer has gone on Linux", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("poll reports a lost peer on Linux; elsewhere a follower ends at its next write")
+		}
+		pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine := os.NewFile(uintptr(pair[0]), "socket")
+		defer mine.Close()
+		streams := newClosedStreams()
+		streams.guard(mine)
+		if streams.probe() {
+			t.Fatal("a socket with a peer was found closed")
+		}
+		if err := unix.Close(pair[1]); err != nil {
+			t.Fatal(err)
+		}
+		if !streams.probe() {
+			t.Fatal("a socket whose peer closed was not found")
+		}
+	})
+
+	t.Run("leaves the descriptor's blocking mode alone", func(t *testing.T) {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		defer w.Close()
+		streams := newClosedStreams()
+		streams.guard(w)
+		// Read through SyscallConn: calling Fd() here would itself switch the
+		// pipe to blocking mode.
+		raw, err := w.SyscallConn()
+		if err != nil {
+			t.Fatal(err)
+		}
+		flags := func() int {
+			var got int
+			if err := raw.Control(func(fd uintptr) { got, _ = unix.FcntlInt(fd, unix.F_GETFL, 0) }); err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		before := flags()
+		if before&unix.O_NONBLOCK == 0 {
+			t.Skip("the pipe is blocking already, so there is nothing to keep")
+		}
+		streams.probe()
+		if after := flags(); after != before {
+			t.Fatalf("flags %#x then %#x", before, after)
 		}
 	})
 

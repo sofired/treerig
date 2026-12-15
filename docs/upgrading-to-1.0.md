@@ -57,8 +57,8 @@ pipefail`.
   Nothing to stop.`; it says `<host> is down.` only when it stopped something.
 - A closed stdout or stderr (`treerig up 2>&1 | head -5`) no longer ends a
   command partway through its work: output is dropped, the command finishes
-  with its own exit status, and a `dev` session ends with exit 0 ([Closed
-  output](output-and-exit-codes.md#closed-output)).
+  with its own exit status, and a `dev` session ends with exit 0. Nothing to
+  change in a script ([Closed output](output-and-exit-codes.md#closed-output)).
 
 ## State words
 

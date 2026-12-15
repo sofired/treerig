@@ -49,11 +49,11 @@ func (c *closedStreams) guard(w io.Writer) io.Writer {
 
 // probe looks at the guarded streams now, without writing, and reports
 // whether any has no reader: a pipe whose reader has exited or closed its
-// end. A stream found so is marked closed, as a dropped write would. On
+// end, or a socket whose peer has. A stream found so is marked closed, as a dropped write would. On
 // Linux a pipe's write end reports it to poll as POLLERR once the last
 // reader is gone. A terminal, a regular file and a device are never closed,
-// whatever poll says of them: only a pipe can lose its reader, and a
-// terminal's hangup is the session's own signals' business. Where poll does
+// whatever poll says of them: only a pipe or a socket can lose its reader, and
+// a terminal's hangup is the session's own signals' business. Where poll does
 // not report it (macOS has not been verified to), probe finds nothing and
 // the dropped write is what ends a follower.
 func (c *closedStreams) probe() bool {
@@ -96,28 +96,46 @@ func (d *droppingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// Fd is the wrapped stream's file descriptor, so the terminal-width probe
-// of help still sees a terminal behind the guard. A writer with no
-// descriptor, a test's buffer, reports -1, which is no terminal.
+// noFd is what Fd reports for a stream with no file descriptor, which is
+// never a terminal.
+const noFd = ^uintptr(0)
+
+// Fd is the wrapped stream's file descriptor, for help's terminal-width probe
+// alone: reading it can switch the descriptor to blocking mode, which the
+// closed-reader probe avoids by going through SyscallConn. A writer with no
+// descriptor, a test's buffer, reports noFd.
 func (d *droppingWriter) Fd() uintptr {
 	if f, ok := d.w.(interface{ Fd() uintptr }); ok {
 		return f.Fd()
 	}
-	return ^uintptr(0)
+	return noFd
 }
 
-// readerGone reports whether the stream is a pipe that poll says has lost its
-// reader. A writer with no descriptor, or any other kind of file, is not.
+// readerGone reports whether the stream is a pipe or a socket that poll says
+// has lost its reader or peer. A writer with no descriptor, or any other kind
+// of file, is not. It reaches the descriptor through SyscallConn, which
+// leaves the file's blocking mode alone.
 func (d *droppingWriter) readerGone() bool {
-	fd := d.Fd()
-	if fd == ^uintptr(0) {
+	conn, ok := d.w.(syscall.Conn)
+	if !ok {
 		return false
 	}
-	var st unix.Stat_t
-	if err := unix.Fstat(int(fd), &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO {
+	raw, err := conn.SyscallConn()
+	if err != nil {
 		return false
 	}
-	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
-	n, err := unix.Poll(fds, 0)
-	return err == nil && n > 0 && fds[0].Revents&(unix.POLLERR|unix.POLLHUP) != 0
+	gone := false
+	_ = raw.Control(func(fd uintptr) {
+		var st unix.Stat_t
+		if err := unix.Fstat(int(fd), &st); err != nil {
+			return
+		}
+		if kind := st.Mode & unix.S_IFMT; kind != unix.S_IFIFO && kind != unix.S_IFSOCK {
+			return
+		}
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+		n, err := unix.Poll(fds, 0)
+		gone = err == nil && n > 0 && fds[0].Revents&(unix.POLLERR|unix.POLLHUP) != 0
+	})
+	return gone
 }

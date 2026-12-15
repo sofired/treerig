@@ -57,15 +57,26 @@ func readPid(t *testing.T, path string) (pid int, ok bool) {
 	return pid, true
 }
 
+// looseRead is readPid for a cleanup, where a file that is missing, empty or
+// not a pid just means there is nothing to kill.
+func looseRead(path string) (pid int, ok bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	pid, err = strconv.Atoi(strings.TrimSpace(string(data)))
+	return pid, err == nil && pid > 0
+}
+
 // killFollowers kills the fake follower's group and its grandchild, whatever
 // of them is still alive.
 func killFollowers(t *testing.T, f upFixture) {
 	t.Helper()
-	if pid, ok := readPid(t, filepath.Join(f.state, "follower.pid")); ok && alive(pid) {
+	if pid, ok := looseRead(filepath.Join(f.state, "follower.pid")); ok && alive(pid) {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
-	if pid, ok := readPid(t, filepath.Join(f.state, "hung.pid")); ok && alive(pid) {
+	if pid, ok := looseRead(filepath.Join(f.state, "hung.pid")); ok && alive(pid) {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 }
@@ -88,7 +99,6 @@ func requireGone(t *testing.T, f upFixture, name string) {
 // left behind, and fails the test.
 func waitExit(t *testing.T, cmd *exec.Cmd, f upFixture) syscall.WaitStatus {
 	t.Helper()
-	cmd.WaitDelay = 5 * time.Second
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {
@@ -195,6 +205,28 @@ func TestClosedStreamsThroughTheBinary(t *testing.T) {
 			requireGone(t, f, "up.pid") // no orphaned Compose child
 		})
 	}
+
+	t.Run("up finishes when a hook writes a great deal to a closed stderr: hook output is shown through a writer that drops errors", func(t *testing.T) {
+		f := newUpFixture(t)
+		if err := os.WriteFile(filepath.Join(f.state, "hook-noisy"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := f.command(binary, "up")
+		open := &syncBuffer{}
+		cmd.Stdout = open
+		cmd.Stderr = closedPipe(t)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		status := waitExit(t, cmd, f)
+		if !status.Exited() || status.ExitStatus() != 0 {
+			t.Fatalf("status = %v, want exit 0\nstdout: %q", status, open.String())
+		}
+		if got := strings.Join(f.stages(t), " "); got != "prepare seed" {
+			t.Fatalf("stages = %q, want both hooks to have run to the end", got)
+		}
+		requireReleased(t, f.worktreeLock(t))
+	})
 
 	// A follower that writes, with SIGPIPE as default and as ignored, and one
 	// that is quiet. The first ends by its own death of SIGPIPE wherever it

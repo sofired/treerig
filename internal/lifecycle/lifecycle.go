@@ -1,6 +1,8 @@
 // Package lifecycle is one signal handler for the whole process, started
 // once in main, plus Hold: the lock-ordered, signal-deferring wrapper every
-// mutating command runs its work through.
+// mutating command runs its work through. It notifies SIGPIPE, so a write to
+// a closed stdout or stderr fails instead of ending the process, and never
+// ignores it, so the commands treerig starts get the default action.
 package lifecycle
 
 import (

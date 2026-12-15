@@ -24,6 +24,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/sofired/treerig/internal/backend"
 	"github.com/sofired/treerig/internal/brand"
@@ -35,18 +36,18 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// upFakeDocker answers every docker call `up` makes. A file named hang-router
-// or hang-up in state makes the router's or the worktree's `compose up`
-// write its grandchild's pid to hung.pid and wait, so only a group kill stops it.
-// `compose logs` prints a line, then follows: it records its own pid in
-// follower.pid and a grandchild that ignores SIGINT in hung.pid, and runs
-// until signalled; while a file named logs-exit exists it instead exits at
-// once with the code the file holds. While a file named logs-chatty exists it
-// instead writes a line every tenth of a second, so it hears of a closed
+// upFakeDocker answers every docker call `up` makes.
+//
+// A file named hang-router or hang-up in state makes the router's or the
+// worktree's `compose up` write its grandchild's pid to hung.pid and wait, so
+// only a group kill stops it. `compose logs` prints a line, then follows: it
+// records its own pid in follower.pid and a grandchild that ignores SIGINT in
+// hung.pid, and runs until signalled. While a file named logs-exit exists it
+// instead exits at once with the code the file holds. While logs-chatty
+// exists it writes a line every tenth of a second, so it hears of a closed
 // stdout from the write itself; while logs-quiet exists it writes one line and
-// then nothing. Both keep the SIGINT-ignoring grandchild in hung.pid. The
-// worktree's `compose up` records its own pid in up.pid. A file named up-fails makes the worktree's
-// `compose up` fail with exit 3.
+// then nothing. The worktree's `compose up` records its own pid in up.pid. A
+// file named up-fails makes it fail with exit 3.
 const upFakeDocker = `#!/bin/sh
 state=%q
 echo "$*" >> "$state/calls"
@@ -173,8 +174,8 @@ func newUpFixture(t *testing.T) upFixture {
 	// Records its stage; while hang-<stage> exists, writes its grandchild's
 	// pid to hung.pid and waits.
 	write(filepath.Join(f.checkout, "hooks", "record"), fmt.Sprintf(
-		"#!/bin/sh\necho \"$TREERIG_STAGE\" >> %q\nif [ -e %q/hang-$TREERIG_STAGE ]; then sh -c 'echo $$ > \"$0/hung.pid\"; exec sleep 60' %q & wait; fi\n",
-		f.log, f.state, f.state), 0o755)
+		"#!/bin/sh\necho \"$TREERIG_STAGE\" >> %q\nif [ -e %q/hook-noisy ]; then i=0; while [ $i -lt 300 ]; do echo \"noise $i\" >&2; i=$((i+1)); done; fi\nif [ -e %q/hang-$TREERIG_STAGE ]; then sh -c 'echo $$ > \"$0/hung.pid\"; exec sleep 60' %q & wait; fi\n",
+		f.log, f.state, f.state, f.state), 0o755)
 	write(filepath.Join(bin, "docker"), fmt.Sprintf(upFakeDocker, f.state), 0o755)
 	git := exec.Command("git", "init", "--initial-branch=feature/login", ".")
 	git.Dir = f.checkout
@@ -296,6 +297,9 @@ func (f upFixture) command(binary string, args ...string) *exec.Cmd {
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = f.checkout
 	cmd.Env = f.env
+	// Set before Start, as WaitDelay must be: a test that waits for the
+	// command bounds how long its output pipes can hold Wait up.
+	cmd.WaitDelay = 5 * time.Second
 	return cmd
 }
 

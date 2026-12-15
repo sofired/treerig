@@ -3,6 +3,7 @@ package run_test
 import (
 	"context"
 	"errors"
+	"syscall"
 	"testing"
 	"time"
 
@@ -80,4 +81,31 @@ func TestCancelOnClosed(t *testing.T) {
 			t.Fatalf("cause = %v, want the parent's", context.Cause(ctx))
 		}
 	})
+}
+
+func TestOutputClosed(t *testing.T) {
+	known := run.WithClosed(context.Background(), nil, func() bool { return true })
+	unknown := context.Background()
+	for _, tc := range []struct {
+		name   string
+		ctx    context.Context
+		err    error
+		result run.Result
+		want   bool
+	}{
+		{"a follower cancelled because a stream closed", unknown, run.ErrStreamsClosed, run.Result{}, true},
+		{"any other error", known, errors.New("boom"), run.Result{}, false},
+		{"a SIGPIPE death, with no stream known closed", unknown, nil, run.Result{ExitCode: 141, Signal: syscall.SIGPIPE}, true},
+		{"a non-zero exit with a stream known closed", known, nil, run.Result{ExitCode: 1}, true},
+		{"a non-zero exit with none known closed", unknown, nil, run.Result{ExitCode: 1}, false},
+		{"Ctrl-C, even with a stream known closed", known, nil, run.Result{ExitCode: 130, Signal: syscall.SIGINT}, false},
+		{"another signal's death, even with a stream known closed", known, nil, run.Result{ExitCode: 143, Signal: syscall.SIGTERM}, false},
+		{"exit 0", known, nil, run.Result{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := run.OutputClosed(tc.ctx, tc.err, tc.result); got != tc.want {
+				t.Fatalf("OutputClosed = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }

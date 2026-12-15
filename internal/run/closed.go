@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"syscall"
 	"time"
 )
 
@@ -22,19 +23,21 @@ var ErrStreamsClosed = errors.New("stdout or stderr is closed")
 
 // ClosedProbeInterval is how often CancelOnClosed asks the probe whether a
 // stream has closed; a variable so a test need not wait out the real interval.
+// A test that sets it must not run in parallel with another that does.
 var ClosedProbeInterval = 250 * time.Millisecond
 
 // WithClosed carries on ctx what the entry point knows of its standard
-// streams: closed, a channel it closes when a write, or the probe, finds the
-// other end of stdout or stderr gone, and probe, which looks at the
-// descriptors at that moment, marks them closed if it finds so, and reports
-// whether either is (nil where there is no way to look). Both are fed by
-// internal/cli's guard of stdout and stderr, which closes the channel on the
-// first write that finds no reader and is what the probe asks. A command that is
-// not following never asks: its writes are dropped and it finishes. A
-// follower, like the log follower of `dev`, ends through CancelOnClosed. Like
-// WithRepeated, it is how the entry point hands a fact to code deep under it
-// without that code importing the entry point's package.
+// streams: closed, a channel it closes when a write or the probe finds the
+// other end of stdout or stderr gone, and probe, which checks the descriptors
+// at that moment, marks them closed if it finds so, and reports whether
+// either is (nil where there is no way to check).
+//
+// Both are fed by internal/cli's guard of stdout and stderr, which closes the
+// channel on the first write that finds no reader and is what the probe asks.
+// A command that is not following never asks: its writes are dropped and it
+// finishes. A follower, like the log follower of `dev`, ends through
+// CancelOnClosed. Like WithRepeated, it is how the entry point hands a fact
+// to code deep under it without that code importing the entry point's package.
 func WithClosed(ctx context.Context, closed <-chan struct{}, probe func() bool) context.Context {
 	return context.WithValue(ctx, closedContextKey{}, closedState{closed: closed, probe: probe})
 }
@@ -97,4 +100,32 @@ func watchClosed(child context.Context, cancel context.CancelCauseFunc, state cl
 			}
 		}
 	}
+}
+
+// ctrlC is the status of a process ended by SIGINT, as a shell reports it.
+const ctrlC = 128 + int(syscall.SIGINT)
+
+// OutputClosed reports whether a follower's end, as Run reported it (err and
+// result), is the output closing rather than the follower failing:
+// CancelOnClosed ended it, or it died of SIGPIPE, or it exited non-zero (not
+// by Ctrl-C) while a stream is known closed (IsClosed(ctx)).
+//
+// A SIGPIPE death counts on its own because of what the follower is: a Go
+// binary, `docker compose logs -f`, run Interactive, so that its fd 1 and 2
+// are the descriptors it inherited from this process. The Go runtime dies of
+// SIGPIPE only on a write to fd 1 or 2 (see os/signal), so that death means
+// this process's own stdout or stderr closed. A follower run any other way, or
+// one that is not a Go program, cannot be judged like this, and an exit
+// status alone says nothing, which is why it needs a stream known closed.
+func OutputClosed(ctx context.Context, err error, result Result) bool {
+	if errors.Is(err, ErrStreamsClosed) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	if result.Signal == syscall.SIGPIPE {
+		return true
+	}
+	return result.Signal == 0 && result.ExitCode != 0 && result.ExitCode != ctrlC && IsClosed(ctx)
 }
