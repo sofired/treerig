@@ -276,7 +276,7 @@ func TestGatherRemoving(t *testing.T) {
 			t.Fatal(err)
 		}
 		got = stateOf(t, w.gather(nil, worktreestate.Subject{Registration: app}), app)
-		if got.State != worktree.StateUnknown || !strings.Contains(got.Hint, "run `worktree remove` again if the worktree is to go") {
+		if got.State != worktree.StateUnknown || !strings.Contains(got.Hint, "run `treerig remove` again if the worktree is to go") {
 			t.Fatalf("got %+v", got)
 		}
 	})
@@ -445,7 +445,7 @@ func TestGatherDirectory(t *testing.T) {
 		w, record, _, _ := setup(t)
 		w.tune = func(o *worktreestate.Options) { o.CommandName = "bt" }
 		got := stateOf(t, w.gather(local(), worktreestate.Subject{Registration: record}), record)
-		if got.Hint != "Git does not list it and no directory was recorded for it: run 'bt worktree remove old-spike' if it is gone." {
+		if got.Hint != "Git does not list it and no directory was recorded for it: run 'bt remove old-spike' if it is gone." {
 			t.Fatalf("got %+v", got)
 		}
 		w.containers(line(repoA, wtA, "web", "paused", "Up 1 minute (Paused)"))
@@ -602,7 +602,7 @@ func TestGatherDirectory(t *testing.T) {
 			t.Fatalf("pruned but the directory is there: %+v", got)
 		}
 		got = stateOf(t, w.gather(local(), worktreestate.Subject{Registration: record}), record)
-		if got.State != worktree.StateUnknown || got.Hint != "Git does not list it and no directory was recorded for it: run 'treerig worktree remove old-spike' if it is gone." {
+		if got.State != worktree.StateUnknown || got.Hint != "Git does not list it and no directory was recorded for it: run 'treerig remove old-spike' if it is gone." {
 			t.Fatalf("pruned, nothing recorded: %+v", got)
 		}
 		if err := os.RemoveAll(parent); err != nil {

@@ -21,7 +21,7 @@ import (
 // two can never coincide. This is the safety net for the day one forgets
 // to: issue #55 found the hard way that a getenv overriding only
 // `TREERIG_HOME` — before #80, when the router's state followed a fixed,
-// per-account XDG/Application Support path instead — let `worktree remove`
+// per-account XDG/Application Support path instead — let `remove`
 // reach the real router's machine-wide lock and rewrite its real index
 // page, with no Docker-resource check (container/network/volume counts)
 // able to notice, since the damage was a plain file write, not a Docker

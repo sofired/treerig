@@ -1,7 +1,7 @@
 // Package binstore is a content-addressed store of executable files: install
 // once per distinct sha256, install is a no-op for anything already there
 // (its own last-used time is refreshed instead), and an old or surplus entry
-// is swept away by Prune. `worktree remove` uses one, under
+// is swept away by Prune. `remove` uses one, under
 // layout.Control.BinDir, to run itself from a copy that sits outside any
 // checkout (#7) — see internal/commands's relocateAndReexec — but nothing
 // here knows that; a store just holds bytes under their own hash, whoever's

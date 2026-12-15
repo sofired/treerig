@@ -263,7 +263,7 @@ name = "api"
 	// which silently turns it into a space or U+FFFD — see TestStartIssues
 	// below for the separate check `up`, `config validate` and `doctor` run
 	// instead, so a command that only reads an already-running worktree's
-	// config (`down`, `worktree remove`, `status`, and so on) can still
+	// config (`down`, `remove`, `status`, and so on) can still
 	// load this file and proceed.
 	t.Run("accepts a control character in the service index label and purpose; only a command about to start something refuses one", func(t *testing.T) {
 		cfg, err := Parse([]byte(minimalTOML+"[service.api]\n[service.api.index]\nlabel = \"a\tb\"\npurpose = \"the \\u202eAPI\"\n"), "test.toml")

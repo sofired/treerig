@@ -537,7 +537,7 @@ func TestServiceRefresh(t *testing.T) {
 	})
 
 	// #1: Refresh must never wait out lock.RouterTimeout (20 minutes) for a
-	// lock someone else holds — it is best-effort, and down/worktree remove/
+	// lock someone else holds — it is best-effort, and down/remove/
 	// up itself must not stall behind it. LockTimeout is overridden short
 	// here only so the test itself does not have to wait 60 real seconds;
 	// production leaves it at defaultLockTimeout.

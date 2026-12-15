@@ -196,7 +196,7 @@ func noPortError(service string, r layout.PortRange, err error) error {
 
 // ReleasePorts drops every port from worktreeID's record under the registry
 // lock. It is idempotent: a record without ports, or no record at all, is
-// success. `worktree remove` calls it once the worktree's containers are
+// success. `remove` calls it once the worktree's containers are
 // gone and before the record itself is deleted, so an interrupted removal
 // leaves the ports reachable.
 func (s *Store) ReleasePorts(ctx context.Context, worktreeID, expectedSlug string, writer Writer) error {

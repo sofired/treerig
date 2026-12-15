@@ -31,7 +31,7 @@ type legendEntry struct {
 // (the design's table in docs/design/cli-1.0.md, "State words", in a clause
 // each), in the order the states are decided.
 var legendEntries = []legendEntry{
-	{worktree.StateRemoving, "a removal was interrupted: '" + brand.Name + " worktree remove' finishes it."},
+	{worktree.StateRemoving, "a removal was interrupted: '" + brand.Name + " remove' finishes it."},
 	{worktree.StateDirectoryMissing, "Git no longer has the worktree's directory."},
 	{worktree.StateUnknown, "treerig couldn't tell (Docker or Git didn't answer, or a record couldn't be read); the row says why."},
 	{worktree.StateStarting, "a health check has not passed yet."},
@@ -256,10 +256,10 @@ func renderRow(entry IndexEntry, unchecked bool) string {
 	guidance := ""
 	switch entry.State {
 	case worktree.StateDirectoryMissing:
-		guidance = fmt.Sprintf(`<div class="guidance">Git no longer has its directory, so run <code>%s worktree remove %s</code></div>`,
+		guidance = fmt.Sprintf(`<div class="guidance">Git no longer has its directory, so run <code>%s remove %s</code></div>`,
 			escapeHTML(brand.Name), escapeHTML(entry.Slug))
 	case worktree.StateRemoving:
-		guidance = fmt.Sprintf(`<div class="guidance">A removal was interrupted — <code>%s worktree remove %s</code> finishes it</div>`,
+		guidance = fmt.Sprintf(`<div class="guidance">A removal was interrupted — <code>%s remove %s</code> finishes it</div>`,
 			escapeHTML(brand.Name), escapeHTML(entry.Slug))
 	case worktree.StateUnknown:
 		if entry.Hint != "" {

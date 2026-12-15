@@ -239,7 +239,7 @@ func ReadIndexCardAt(file string) (*IndexCard, error) {
 	data, err := config.ReadRegularFile(file, maxCardBytes)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			// Gone between the stat and the read (a concurrent `worktree remove`).
+			// Gone between the stat and the read (a concurrent `remove`).
 			return nil, nil
 		}
 		return nil, err

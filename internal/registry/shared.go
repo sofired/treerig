@@ -484,7 +484,7 @@ func (s *Store) describeRepository(repositoryID string) string {
 // record, under the registry lock. It is idempotent: no record is success.
 // `shared down --volumes` calls it once the containers and volumes are gone,
 // and nothing else does: not `shared down`, which keeps the ports, and never
-// `worktree remove` (docs/design/routing.md, decision 19).
+// `remove` (docs/design/routing.md, decision 19).
 func (s *Store) RemoveSharedRecord(ctx context.Context, writer Writer, name string) error {
 	if err := checkSharedName(name); err != nil {
 		return err

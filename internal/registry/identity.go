@@ -311,9 +311,9 @@ func parseIdentityMarker(file, text string) (string, error) {
 			return rest, nil
 		}
 	}
-	return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the checkout's UUID. "+
-		"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `doctor` for `worktree remove` to clear.",
-		file, stateformat.FormatLine(stateformat.IdentityMarker))
+	return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the worktree's UUID. "+
+		"To start over, move the file aside: the worktree then gets a new identity, and its old registration is reported by `%s doctor` for `%s remove` to clear.",
+		file, stateformat.FormatLine(stateformat.IdentityMarker), brand.Name, brand.Name)
 }
 
 // newUUIDv4 generates a random RFC 4122 version-4 UUID.
@@ -568,7 +568,7 @@ func (s *IdentityService) repositoryAt(ctx context.Context, topLevel string) (id
 }
 
 // RemoveWorktreeMarker removes this worktree's identity marker, for
-// `worktree remove`. A no-op if it is already gone; refuses if the marker
+// `remove`. A no-op if it is already gone; refuses if the marker
 // now names a different worktree, which would mean identity changed mid-cleanup.
 func (s *IdentityService) RemoveWorktreeMarker(identity WorktreeIdentity) error {
 	marker := filepath.Join(identity.GitDir, worktreeMarkerRelative)

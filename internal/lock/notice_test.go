@@ -56,8 +56,8 @@ func TestLockNoticeWording(t *testing.T) {
 			wantRetry string
 		}{
 			{"treerig dev", true, false, "End it with Ctrl-C in the terminal running `treerig dev`, then retry."},
-			{"treerig worktree remove", false, true, "Wait for it to finish, or stop it"},
-			{"treerig worktree remove dev", false, true, "Wait for it to finish, or stop it"},
+			{"treerig remove", false, true, "Wait for it to finish, or stop it"},
+			{"treerig remove dev", false, true, "Wait for it to finish, or stop it"},
 			{"treerig --config dev up", false, true, "Wait for it to finish, or stop it"},
 			{"treerig devtool", false, true, "Wait for it to finish, or stop it"},
 			{"treerig run -- dev", false, true, "Wait for it to finish, or stop it"},
