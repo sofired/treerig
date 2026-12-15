@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/sofired/treerig/internal/lifecycle"
+	"github.com/sofired/treerig/internal/lock"
 	"github.com/sofired/treerig/internal/releasefetch"
 	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/shared"
@@ -97,4 +99,19 @@ func ReleaseLimitsForTest() releasefetch.Limits { return releaseLimits }
 func SetProbeTimeoutForTest(d time.Duration) (restore func()) {
 	previous := probeTimeoutOverride.Swap(int64(d))
 	return func() { probeTimeoutOverride.Store(previous) }
+}
+
+// MutateForTest exposes mutate to the black-box tests: action runs with ref's
+// operation lock held, and with its development-session lock too when
+// exclusive, as a rename runs.
+func MutateForTest(ctx context.Context, cctx *CommandContext, ref worktree.Ref, host string, exclusive bool, action func(context.Context) error) error {
+	return cctx.mutate(ctx, ref, host, exclusive, action)
+}
+
+// NestSharedForTest exposes nest for the one nesting there is: the
+// repository's shared lock, taken beside the worktree locks ctx already
+// holds, as a connect step does inside `up`.
+func NestSharedForTest(ctx context.Context, cctx *CommandContext, repositoryID string, action func(context.Context) error) error {
+	scope := lock.SharedScope(cctx.ControlHome, repositoryID)
+	return cctx.nest(ctx, lifecycle.Requests{Shared: &scope}, action)
 }

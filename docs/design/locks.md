@@ -135,8 +135,8 @@ tests skip there.
   lock at `<home>/locks/shared/<repo>` (#123, below).
 - Which verbs take which: `up`, `down`, `run`, `backup` and `restore` take the
   operation lock only, so they work during a development session;
-  `worktree remove` takes the development lock as well, and is refused while
-  one is attached.
+  `worktree remove` and `worktree rename` take the development lock as well,
+  and are refused while one is attached.
 - The survivor scan (`procid.Marked`) counts a process as a worktree's own when
   its environment holds `TREERIG_WORKTREE_ID=<wt>` or `COMPOSE_PROJECT_NAME=<p>`.
   Hooks and commands now set `COMPOSE_PROJECT_NAME` (docs/hooks.md), and
@@ -437,6 +437,7 @@ working in it. Which verbs take it:
 |---|---|---|
 | `dev` | during `up`'s work only | whole session |
 | `worktree remove` | yes | yes (refuses during a session) |
+| `worktree rename` | yes | yes (refuses during a session) |
 | `up`, `down`, `run` (`lock = true`) | yes | no |
 | `backup`, `restore` (#10) | yes | no |
 
@@ -551,8 +552,8 @@ domain, runs the migration callback and replaces the record, so two renames
 callback (`moveRoutes`, `moveIndexCard`) removes the worktree's route files and
 rewrites the index card, with plain file operations; it
 takes no lock and does no Docker call, so the registry hold stays short. The
-inventory that refuses a rename while containers exist runs before, under the
-operation lock alone.
+inventory that refuses a rename while containers exist runs under the operation
+and development locks (inside `mutate` with `exclusive`), before any change.
 
 Crash order: derived state first, the record last. The record is the commit
 point. Route files are removed and the card is rewritten from the card's own
@@ -564,6 +565,221 @@ redoes both, and `up` rewrites both anyway. A crash after it leaves nothing to
 finish. The record is not marked pending first, as `worktree remove` marks it:
 a rename destroys no data, and a pending mark would make the next `up` seed
 again.
+
+### Renaming and restarting under one hold (#212)
+
+Status: the rename above is built, and so is the lock behaviour this design
+relies on, pinned by `TestWorktreeLocksHeldAcrossRestart` in
+`internal/commands/nested_lock_test.go`. The restart is not. `upLocked` and
+`downLocked` arrive with #212 step 2 and the top-level `rename` that calls them
+with step 3. Nothing below describes a command that exists yet unless it says
+**Today**. Everything marked **Target (step 3)** is the design, and no command
+behaves that way.
+
+**What it will do (target).** `rename <new-slug>`
+([cli-1.0.md](cli-1.0.md#everything-else), "Everything else") renames the
+worktree and, if its services were running, starts them again at the new name.
+**Today** `worktree rename` refuses while any container exists and asks for
+`down` first, because a container's environment carries the old
+`TREERIG_SLUG` and `TREERIG_HOST`. The top-level verb will instead leave the
+containers in place and have Compose recreate the ones whose environment
+changed, all under one hold, so that no other treerig process can start, stop
+or remove the worktree between the rename and the restart. A stopped but
+present container is then no longer a refusal: it is left for the next `up` to
+recreate (target).
+
+#### Which locks, in what order
+
+The same ones `worktree rename` takes today (`mutate` with `exclusive`), in the
+fixed order: the operation lock, then the development-session lock, with the
+registry lock taken and released inside for the slug check and the record write
+(`Store.Rename`), and the repository's shared lock nested for a connect step,
+exactly as `up` nests it (`Lifecycle.Nest`). No new scope and no new order.
+One `Hold` covers both phases:
+
+1. Under the held locks: the inventory, the rename (route files, card,
+   record). **Today.**
+2. Still under the same locks, for the services that were running:
+   `upLocked`, the mutation `up` runs, with its hooks, its Compose call and its
+   connect steps. Step 2 extracts it; step 3 calls it. It must not call
+   `UpWithContext`, `Registry.Ensure` or `mutate`: each takes the operation
+   lock again, and a second take by the same process opens the file afresh,
+   conflicts with its own first and waits on itself for the full 25 minutes.
+   `TestWorktreeLocksHeldAcrossRestart` pins that: a second `mutate` inside the
+   hold ends at its deadline with the inner action never run.
+
+`Lifecycle.Nest`'s ordering guard covers the shared and registry locks it is
+asked to nest (it refuses anything that does not come after what the
+surrounding `Hold` took).
+`Store.Rename` and `CompleteInitialization` take the registry lock directly
+(`withRegistryLock`), so nothing but convention and the rename tests
+(`internal/commands/rename_test.go`) stops a caller from taking it before the
+worktree's locks.
+
+The locks are never released between the phases and retaken. A
+`HoldThen`-style hand-off, which gives the operation lock back for a second
+phase, is not used: the point is that the restart is still inside the hold.
+What follows the hold runs without it: the URL announcement, the overview
+refresh and #209's route wait, so a slow router never keeps the worktree
+locked.
+
+What the test pins and what it does not: it pins that the locks are held for the
+whole `mutate(exclusive)` action, across two separate lock probes, and are free
+after it, and that a second take inside the hold waits on itself. It cannot see
+a release-and-retake between two `Hold` calls, because step 3's restart is not
+written. The process test of step 3 (a second process fails to take the lock
+during the restart) pins that.
+
+#### Splitting `up` and `down` (step 2)
+
+Both verbs take the operation lock themselves, so neither can run inside a hold.
+Step 2 extracts, with no behaviour change:
+
+- **`upLocked`**, the body of `UpWithContext`'s mutation. It takes the renamed
+  registration and its ref as parameters, and derives the host, the service
+  routes and the URLs from them. This matters: `UpWithContext` captures `ref`,
+  `host`, `registration.Slug` and `serviceRoutes` before it takes the locks, so
+  an extraction that kept them would run with the old slug, refuse at
+  `Store.Initialization` ("no longer owns registration") or start the services
+  at the old host. `Registry.Ensure` (which takes the operation lock itself),
+  the router and the shared services run before the hold, so before the rename
+  commits: the shared services get a registration built as it will read after
+  the rename (same ID, new slug), not one read back from the store. If the
+  rename is then refused (the slug is taken, say), they stay started, which is
+  harmless. Step 2 adds a
+  test that `upLocked` uses the slug it is given.
+- **`downLocked`**, `DownWithContext`'s body under locks already held, for
+  `--no-restart`: calling `DownWithContext` inside the hold would wait on itself,
+  exactly as `UpWithContext` would.
+
+The decision "which services were running" is made under the hold, from the
+state the hold protects, not from an unlocked read taken before it: a container
+started or stopped in between would otherwise be restarted or missed. The plan
+`rename` prints before the hold is advisory. If what it finds under the hold
+differs, step 3 acts on what it finds and says so (its wording is step 3's).
+
+#### Target (step 3): what the hold lasts
+
+For as long as the restart does, which is as long as `up --build` takes. The
+wait budgets do not change: a second operation lock waits 25 minutes, prints its
+notice after 2 s and every 30 s, and names the holder and how long it has held.
+A restart longer than 25 minutes makes its waiters fail ("Another process holds
+the ... lock") while it carries on; the user retries. Nothing is cleared by age.
+**Today** a `worktree rename` holds the locks for the rename alone, which is
+short; a worktree that was not running holds them only that long under the
+target too. During the restart a waiter's "held by" text may show the old or the
+new slug around the commit point (cosmetic).
+
+#### What another process sees while it is held
+
+The first lock an acquirer needs decides what it sees, since the order is
+operation, then development. **Today** this is true for the rename's short hold;
+**Target (step 3)** for the restart's whole duration.
+
+| Another command | Sees | Result |
+|---|---|---|
+| `up`, `down`, `run` (with `lock = true`), `backup`, `restore`, `route add`/`remove` | The operation lock held | Waits up to 25 minutes with the holder notice, then fails; changes nothing while waiting |
+| `remove`, a second `rename` | The operation lock held | The same wait. Against a held development lock alone (an attached `up -f`) they take the operation lock, fail on the development lock after 1 s naming the session and how to end it, and give the operation lock back |
+| `up -f` / `dev` | The operation lock held | Waits as `up` does; it never reaches the development lock while the hold lasts |
+| `unlock` | Both locks held, by a live process | Refuses, clears nothing: `The <worktree> development session lock is held, so there is nothing to unlock.` plus the holder advice (it probes the development lock first, then the operation lock; when only the operation lock is held it says `The worktree <name> lock is held …`) |
+| `doctor` | A shared probe that does not wait | Reports both locks held |
+| `shared up`'s reconnect sweep | The operation lock held | Skips this worktree after 5 s with a warning that says its next `up`, or `shared up`, reconnects it |
+| `list`, `status` | They take neither lock | Unaffected |
+
+The waiting and refusing messages start with two stems
+(`internal/lock/notice.go`): "Waiting for the <name> lock" while it waits, and
+"Another process holds the <name> lock" when its budget runs out.
+
+A command run from the worktree's own hooks or commands, which a restart's `up`
+hooks are, refuses at once instead of waiting, as for every verb
+(`TestNestedWorktreeLock`).
+
+A command that read the registration before the hold began carries the old slug
+past it. `up` reads it in `Registry.Ensure`, which takes and gives back the
+operation lock, and takes the lock again in `mutate`; a rename that commits in
+between makes `up` refuse at `Store.Initialization` ("Worktree <old> no longer
+owns registration ..."), naming the old host. `down` and `run` work by ID and
+are unaffected. A friendlier message may follow; none is promised here.
+
+**`rename` during `up -f`.** Built for `worktree rename`; the top-level verb
+will inherit it. It takes the operation lock, then fails on the development lock
+after 1 s and says so, before the inventory or any change. Nothing is renamed or
+restarted.
+
+#### Target (step 3): what a failed restart leaves
+
+The rename stands, and the restart is not rolled back.
+
+- **Routes.** With services running, the rename phase removes their **live**
+  route files (`moveRoutes`). Its comment says they are "crash leftovers",
+  because today a rename refuses while containers exist. That becomes false in
+  step 3, and the comment (and `rename.go`'s header) is a step 3 task.
+- **State.** The record and the index card are at the new host. Containers may
+  be running, or half-created, and unrouted at both hosts. `treerig up` restores
+  the routes and finishes the recreation.
+- **The price.** That unrouted window is the price of the single hold:
+  releasing the locks between the phases would shorten it and let another
+  process in, which is the thing this design rules out.
+- **`up <services>` and `depends_on`.** `up <services>` also starts
+  `depends_on` services, so restarting "only the ones that were running" may
+  start more. A step 3 risk, with a test.
+
+#### Crash and signal behaviour
+
+Nothing here is new; it is `Hold`'s (Target for the restart, which is the long
+part; **Today** it applies to the rename phase, which is short).
+
+- SIGINT, SIGTERM and SIGHUP are deferred: the context is cancelled, the runner
+  forwards the signal to Compose, and the process re-raises it only after the
+  action has settled, its children are proven reaped (`Quiesce`) and both locks
+  are released, in reverse order. `osrun` sends SIGTERM to the Compose group and
+  SIGKILL after 10 s (`KillAfter`). `Quiesce` is bounded at about 15 s
+  (`osrun.go`), and runs only on the error or cancel path, not after a clean
+  action.
+- A signal during the rename phase leaves the old slug registered, as today
+  (derived state first, the record last, all idempotent). A signal during the
+  restart leaves the rename standing and the services in whatever state Compose
+  reached, which includes a renamed or half-created container; the next `up`
+  recreates it.
+- If `up` fails after the rename, the rename stands and the locks are released
+  as for any failed action.
+- If `Quiesce` cannot prove the children gone, both locks are abandoned, not
+  released, their records left unreleased, and the process exits 1 (`hold.go`).
+  The next command meets an abandoned lock and judges its holder; `unlock` is
+  the way out.
+- SIGKILL or a crash frees the kernel locks at once, with a record that has no
+  `releasedAt`. Compose runs in its own session and keeps going after treerig
+  dies with no lock held. Until those survivors exit, the verbs that take the
+  worktree's locks and judge the record (any of them: `up`, `down`, `rename`,
+  `remove`, `run` with `lock = true`, `backup`, `restore`, `dev`, `route`)
+  refuse, naming the processes (the survivor scan: "its previous holder is
+  gone, but N processes it started are still running"). The user waits or kills
+  them, then retries, or runs `unlock`. `doctor` does not report survivors: its
+  lock checks pass no markers, so it shows an unreleased record ("recovered
+  automatically the next time this lock is taken") and nothing about the
+  processes. The macOS scan reads another process's environment through
+  `kern.procargs2`, with a `ps` fallback for other users' processes; whether it
+  finds Compose survivors on macOS is not verified here (no macOS machine, and
+  `internal/procid` has no darwin-specific test).
+- `unlock` is the explicit, checked recovery. A lock is never cleared by age: a
+  restart that takes an hour is still held, and nothing may treat it as stale
+  for that.
+
+#### What does not change
+
+The Compose project name, the volumes, the lock file paths (they are keyed by
+IDs, not the slug) and the router and registry lock rules. The registry lock is
+still never held across Docker work, and the router lock is still never held
+while waiting for a worktree lock.
+
+#### Built and not built
+
+| Part | Status |
+|---|---|
+| Operation, development and registry locks around the rename; `rename` refusing during an attached `up -f` | Built (`worktree rename`) |
+| `Nest` of the shared lock inside a hold; the refusal to take the worktree's locks twice | Built, pinned by `TestWorktreeLocksHeldAcrossRestart` |
+| `upLocked`, the mutation of `up` runnable under locks already held, taking the registration and ref it is given; `downLocked`, `DownWithContext`'s body under held locks | Step 2 |
+| Restart under the rename's locks, the "services that were running" decision under the hold, `--no-restart`, the plan, the stub for `worktree rename`, the `moveRoutes` comment fix, the `up <services>` dependency test, and the process test that a second process fails to take the lock during the restart | Step 3 |
 
 ## Shared services (#123)
 
