@@ -640,9 +640,9 @@ func writeMarkerRacingCreators(dir *os.File, marker string) ([]byte, error) {
 // returns that creator's content once the marker is no longer empty, or nil
 // once every poll still found it empty.
 //
-// It takes no context: the whole wait is bounded at markerWaitAttempts times
-// markerWaitInterval (100 ms), and establishControlHome, which reaches it
-// from every command's first file access, has no context of its own to hand.
+// A bounded wait with no context: it ends after markerWaitAttempts times
+// markerWaitInterval (100 ms at most), and establishControlHome, which
+// reaches it, has no context of its own to hand.
 func waitForMarkerWrite(dir *os.File, marker string) ([]byte, error) {
 	for attempt := 0; attempt < markerWaitAttempts; attempt++ {
 		contents, err := readMarkerDirect(dir, marker)

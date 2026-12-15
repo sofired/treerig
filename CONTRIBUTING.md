@@ -110,12 +110,14 @@ alone. Recovery is explicit and goes through `lock.Clear`.
 
 **Library code takes values; the entry point reads the environment.** Only
 `cmd/treerig`'s `main` reads `os.Args` or `os.Environ` directly. Everything
-else — including `cli.MainProcess` itself — receives the name, the working
-directory and environment values as parameters. The runner seam is
+else receives the name, the working directory and environment values as
+parameters. `cli.MainProcess` is the second entry point: it too is handed
+them by `main`, and it sets the process-wide runner and command order once, so
+it is never called concurrently or from a test. The runner seam is
 `run.Runner` (`internal/run`), with `internal/run/fakerun` standing in for
 tests. `internal/style`'s `TestOnlyTheEntryPointReadsTheEnvironment` enforces
-this for `os.Environ`, `os.Getenv`, `os.LookupEnv`, `os.UserHomeDir` and
-`os.TempDir`; an allow-list entry there needs a reason a parameter cannot meet.
+this for the environment readers it lists; an allow-list entry there needs a
+reason a parameter cannot meet.
 
 **Storage identity is a contract.** `internal/brand` names things that end up
 on disk or in Docker — see its own tests. Changing any of them is a

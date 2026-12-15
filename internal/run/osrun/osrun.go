@@ -56,8 +56,8 @@ type target struct {
 type Runner struct {
 	mu      sync.Mutex
 	targets map[target]struct{}
-	// environ is the process environment a nil Spec.Env inherits, which the
-	// command is resolved against; nil when the Runner was built by New.
+	// environ is the environment a Spec with a nil Env runs in, and the one its
+	// command is resolved against; never nil.
 	environ []string
 	// drainBudget, when set, replaces drainBudget as how long a drain of a
 	// child's process group waits in all: for tests that need the drain to
@@ -65,37 +65,25 @@ type Runner struct {
 	drainBudget func(killAfter time.Duration, killed bool) time.Duration
 }
 
-// New is a Runner ready to spawn real subprocesses. A command run with a nil
-// Spec.Env is looked up on this process's PATH by os/exec; the entry point
-// builds its Runner with NewWithEnviron, which resolves against the
-// environment it was handed instead.
-func New() *Runner {
-	return &Runner{targets: make(map[target]struct{})}
-}
-
-// NewWithEnviron is New for a caller that holds the process environment (only
-// the entry point reads it): a command run with a nil Spec.Env, and Which, are
-// resolved against environ's PATH, the one the child inherits.
+// NewWithEnviron is a Runner ready to spawn real subprocesses. environ is the
+// process environment (only the entry point reads it): a Spec with a nil Env
+// gets it as the child's environment, and the command is resolved against its
+// PATH, so the Runner is the one source for both. A nil environ is an empty
+// one, never "ask the process".
 func NewWithEnviron(environ []string) *Runner {
-	r := New()
-	r.environ = environ
-	return r
+	if environ == nil {
+		environ = []string{}
+	}
+	return &Runner{targets: make(map[target]struct{}), environ: environ}
 }
 
-// resolve is run.ResolveExecutable against env, or the Runner's own environ
-// when env is nil. A Runner built by New has neither, so a bare name is
-// looked up by os/exec on this process's PATH, as the child would inherit it.
-func (r *Runner) resolve(command string, env []string) (string, *run.StartError) {
-	if env == nil {
-		env = r.environ
+// envFor is the environment a Spec's child runs in: its own Env, or the
+// Runner's environ when that is nil.
+func (r *Runner) envFor(spec run.Spec) []string {
+	if spec.Env != nil {
+		return spec.Env
 	}
-	if env == nil && !strings.Contains(command, "/") {
-		if path, err := exec.LookPath(command); err == nil {
-			return path, nil
-		}
-		env = []string{}
-	}
-	return run.ResolveExecutable(command, env)
+	return r.environ
 }
 
 var _ run.Runner = (*Runner)(nil)
@@ -119,7 +107,7 @@ func (r *Runner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
 		return run.Result{}, startErr
 	}
 
-	resolved, startErr := r.resolve(spec.Command, spec.Env)
+	resolved, startErr := run.ResolveExecutable(spec.Command, r.envFor(spec))
 	if startErr != nil {
 		return run.Result{}, startErr
 	}
@@ -129,9 +117,7 @@ func (r *Runner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
 		Args: append([]string{spec.Command}, spec.Args...),
 		Dir:  spec.Dir,
 	}
-	if spec.Env != nil {
-		cmd.Env = spec.Env
-	}
+	cmd.Env = r.envFor(spec)
 	interactive := spec.Output == run.Interactive
 	var foreground bool
 	switch {
@@ -410,7 +396,7 @@ func signalChild(pid int, sig syscall.Signal) {
 
 // Which reports whether an executable regular file by that name is on PATH.
 func (r *Runner) Which(name string) bool {
-	_, err := r.resolve(name, nil)
+	_, err := run.ResolveExecutable(name, r.environ)
 	return err == nil
 }
 

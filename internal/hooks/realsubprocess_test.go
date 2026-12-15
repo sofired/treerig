@@ -38,7 +38,7 @@ func TestRunHookOverARealSubprocess(t *testing.T) {
 			Ref:    worktree.Ref{RepositoryID: "repo-a", WorktreeID: "wt-1", Slug: "feature-login"},
 			Hooks:  config.Hooks{Prepare: &script},
 			Logger: logger.Silent{},
-			Runner: osrun.New(),
+			Runner: osrun.NewWithEnviron(os.Environ()),
 		}
 		ran, err := hooks.RunHook(context.Background(), config.Prepare, hctx, hooks.RunOptions{})
 		if ran {

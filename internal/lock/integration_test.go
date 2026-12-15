@@ -174,7 +174,7 @@ func runHolderWithGrandchild(grandchildRole string) int {
 			}
 			childEnv := buildChildEnv(grandchildRole, os.Getenv(nextReadyFileEnv), os.Getenv(markerWorktreeEnv))
 			go func() {
-				_, _ = osrun.New().Run(ctx, run.Spec{
+				_, _ = osrun.NewWithEnviron(os.Environ()).Run(ctx, run.Spec{
 					Command: self, Env: childEnv, InheritLocks: true, AllowFailure: true,
 				})
 			}()
@@ -252,7 +252,7 @@ func runChainHolder() int {
 		grandchildReadyFileEnv+"="+os.Getenv(grandchildReadyFileEnv),
 	)
 	go func() {
-		_, _ = osrun.New().Run(heldCtx, run.Spec{
+		_, _ = osrun.NewWithEnviron(os.Environ()).Run(heldCtx, run.Spec{
 			Command: self, Env: middleEnv, InheritLocks: true, AllowFailure: true,
 		})
 	}()

@@ -6,38 +6,52 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// environmentReaders are the os functions that read the process's
-// environment, directly or through it ($HOME, $TMPDIR). AGENTS.md: only the
-// entry point reads the environment; library code is handed the values.
-var environmentReaders = map[string]bool{
-	"Environ":     true,
-	"Getenv":      true,
-	"LookupEnv":   true,
-	"UserHomeDir": true,
-	"TempDir":     true,
+// environmentReaders are the standard-library functions that read the
+// process's environment, or answer from it ($HOME, $TMPDIR, $PWD, proxy
+// variables), or change it, keyed by import path. AGENTS.md: only the entry
+// point reads the environment; everything else is handed the values.
+var environmentReaders = map[string][]string{
+	"os": {
+		"Environ", "Getenv", "LookupEnv", "UserHomeDir", "TempDir", "UserCacheDir", "UserConfigDir",
+		"Getwd", "ExpandEnv", "Expand", "Setenv", "Unsetenv", "Clearenv",
+	},
+	"os/exec":  {"LookPath"},
+	"net/http": {"ProxyFromEnvironment"},
+	"syscall":  {"Getenv"},
+	"os/user":  {"Current"},
 }
+
+// tempDirCreators put a file or directory in os.TempDir() when handed an empty
+// directory, which reads $TMPDIR.
+var tempDirCreators = []string{"MkdirTemp", "CreateTemp"}
 
 // environmentAllowList is every non-test file outside cmd/treerig that may
-// still name one of environmentReaders, with the reason. A new entry needs a
-// reason that a handed-in value cannot meet.
+// still name one of environmentReaders, keyed by "file:package.Name", with the
+// reason. A new entry needs a reason that a handed-in value cannot meet.
 var environmentAllowList = map[string]string{
-	"internal/registry/registrytest/tempdir.go": "os.TempDir: a test helper (it takes *testing.T) that puts a scratch directory " +
-		"where this machine's own temporary directory is, with a socket-path-length fallback; there is no entry point above a test to hand it in",
-	"internal/registry/registrytest/routerguard.go": "os.LookupEnv: a test helper that compares a test's router state with the one " +
-		"the real environment would resolve, which is the thing it guards; it must read the real one",
-	"internal/overview/render.go": "os.UserHomeDir: userHomeDir is the default for compactPath's home, which only shortens " +
-		"displayed paths to ~/; render_test.go pins it to a fixed value, and passing it down would touch every Render call",
+	"internal/registry/registrytest/tempdir.go:os.TempDir": "a test helper (it takes testing.TB) that puts a scratch " +
+		"directory where this machine's own temporary directory is, with a socket-path-length fallback; " +
+		"there is no entry point above a test to hand it in",
+	"internal/registry/registrytest/routerguard.go:os.LookupEnv": "a test helper that compares a test's router state " +
+		"with the one the real environment would resolve, which is the thing it guards; it must read the real one",
+	"internal/cli/releases.go:http.ProxyFromEnvironment": "the release client honours the standard proxy variables " +
+		"(HTTP_PROXY, HTTPS_PROXY, NO_PROXY), as users expect of an HTTP client; net/http reads them itself",
+	"internal/layout/layout.go:user.Current": "HomeDir's last resort when $HOME is unset, the way Node's os.homedir() " +
+		"falls back to the password database; HOME itself arrives through the getenv parameter",
 }
 
-// Only cmd/treerig and test files read the environment: a non-test file under
-// cmd/treerig/, or any _test.go file, is exempt; anything else naming
-// os.Environ, os.Getenv, os.LookupEnv, os.UserHomeDir or os.TempDir, called or
-// taken as a value, is listed in environmentAllowList or fails here.
+// TestOnlyTheEntryPointReadsTheEnvironment fails on a use of any of
+// environmentReaders, called or taken as a value, outside cmd/treerig and
+// _test.go files, unless environmentAllowList names it. An empty-directory
+// os.MkdirTemp or os.CreateTemp counts, and so does dot-importing any of the
+// packages, which would hide the selector.
 func TestOnlyTheEntryPointReadsTheEnvironment(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -46,52 +60,86 @@ func TestOnlyTheEntryPointReadsTheEnvironment(t *testing.T) {
 	var found []string
 	used := map[string]bool{}
 	scanned := 0
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		rel, _ := filepath.Rel(root, file)
+		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			switch d.Name() {
-			case "testdata", "dist", ".git", "node_modules":
+			if rel == "dist" {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasPrefix(rel, "cmd/treerig/") {
+		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") || strings.HasPrefix(rel, "cmd/treerig/") {
 			return nil
 		}
 		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		parsed, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
 		scanned++
-		osName := ""
-		for _, imp := range file.Imports {
-			if imp.Path.Value != `"os"` {
+		// local name -> import path, for the packages that matter.
+		locals := map[string]string{}
+		for _, imp := range parsed.Imports {
+			importPath := strings.Trim(imp.Path.Value, `"`)
+			_, watched := environmentReaders[importPath]
+			if !watched {
 				continue
 			}
-			osName = "os"
+			name := path.Base(importPath)
 			if imp.Name != nil {
-				osName = imp.Name.Name
+				name = imp.Name.Name
 			}
+			if name == "." {
+				found = append(found, fmt.Sprintf("%s:%d: dot-import of %s hides what it reads", rel, fset.Position(imp.Pos()).Line, importPath))
+				continue
+			}
+			locals[name] = importPath
 		}
-		if osName == "" {
-			return nil
+		report := func(pos token.Pos, name string) {
+			key := rel + ":" + name
+			if _, ok := environmentAllowList[key]; ok {
+				used[key] = true
+				return
+			}
+			found = append(found, fmt.Sprintf("%s:%d: %s", rel, fset.Position(pos).Line, name))
 		}
-		ast.Inspect(file, func(n ast.Node) bool {
+		ast.Inspect(parsed, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
 				return true
 			}
-			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == osName && environmentReaders[sel.Sel.Name] {
-				if _, allowed := environmentAllowList[rel]; allowed {
-					used[rel] = true
-					return true
-				}
-				found = append(found, fmt.Sprintf("%s:%d: os.%s", rel, fset.Position(sel.Pos()).Line, sel.Sel.Name))
+			pkg, ok := sel.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			importPath, ok := locals[pkg.Name]
+			if !ok {
+				return true
+			}
+			if slices.Contains(environmentReaders[importPath], sel.Sel.Name) {
+				report(sel.Pos(), path.Base(importPath)+"."+sel.Sel.Name)
+			}
+			return true
+		})
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pkg, ok := sel.X.(*ast.Ident)
+			if !ok || locals[pkg.Name] != "os" || !slices.Contains(tempDirCreators, sel.Sel.Name) {
+				return true
+			}
+			if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING && lit.Value == `""` {
+				report(call.Pos(), "os."+sel.Sel.Name+`("") (the temporary directory)`)
 			}
 			return true
 		})
@@ -106,9 +154,9 @@ func TestOnlyTheEntryPointReadsTheEnvironment(t *testing.T) {
 	if len(found) > 0 {
 		t.Fatalf("only cmd/treerig reads the environment; take the value as a parameter instead:\n  %s", strings.Join(found, "\n  "))
 	}
-	for rel := range environmentAllowList {
-		if !used[rel] {
-			t.Errorf("%s is on the allow-list but no longer reads the environment; remove its entry", rel)
+	for key := range environmentAllowList {
+		if !used[key] {
+			t.Errorf("%s is on the allow-list but is no longer there; remove its entry", key)
 		}
 	}
 }

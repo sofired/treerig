@@ -60,7 +60,7 @@ func newEdgeCaseRuntime(composeFile, projectRoot, controlHome string) *Compose {
 	return NewCompose(Options{
 		ComposeFile: composeFile, ProjectRoot: projectRoot, ConfigFile: filepath.Join(projectRoot, "treerig.toml"),
 		ProjectName: "treerig-test", Domain: "test.localhost", ControlHome: controlHome,
-		LabelNamespace: composeNamespace, Runner: osrun.New(), Logger: logger.Silent{},
+		LabelNamespace: composeNamespace, Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
 		WaitTimeoutSeconds: intPtr(60), Environ: os.Environ(),
 	})
 }

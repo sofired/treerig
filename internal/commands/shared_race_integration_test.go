@@ -68,7 +68,7 @@ func runUpHelper() int {
 	log := &logger.Recording{}
 	env := &commands.Env{
 		CommandName: "treerig", Invocation: "treerig up", Logger: log, Environ: os.Environ(),
-		Getenv: os.LookupEnv, Cwd: os.Getenv(helperCwd), Runner: osrun.New(),
+		Getenv: os.LookupEnv, Cwd: os.Getenv(helperCwd), Runner: osrun.NewWithEnviron(os.Environ()),
 	}
 	cctx, err := commands.Context(env)
 	code := 0

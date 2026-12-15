@@ -50,7 +50,7 @@ func TestInventoryTimesOutOnAHungDocker(t *testing.T) {
 	rt := NewCompose(Options{
 		ComposeFile: "/work/acme/docker/compose.yaml", ProjectRoot: "/work/acme",
 		ConfigFile: "/work/acme/treerig.toml", ProjectName: "acme", Domain: "acme.localhost",
-		ControlHome: controlHome, LabelNamespace: ns, Runner: osrun.New(), Logger: logger.Silent{},
+		ControlHome: controlHome, LabelNamespace: ns, Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
 		// Well short of osrun's own default kill grace, so this test does
 		// not wait long, and well short of the 10s ceiling below it is
 		// checked against.
@@ -86,7 +86,7 @@ func TestInventoryTimesOutOnAHungDocker(t *testing.T) {
 func TestBoundedCallUnderTheWorktreeLockTimesOutAndReleasesIt(t *testing.T) {
 	hangDocker(t)
 	controlHome := registrytest.TempDir(t)
-	runner := osrun.New()
+	runner := osrun.NewWithEnviron(os.Environ())
 	rt := NewCompose(Options{
 		ComposeFile: "/work/acme/docker/compose.yaml", ProjectRoot: "/work/acme",
 		ConfigFile: "/work/acme/treerig.toml", ProjectName: "acme", Domain: "acme.localhost",

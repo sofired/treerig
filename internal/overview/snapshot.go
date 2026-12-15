@@ -126,6 +126,10 @@ type IdentityFailureInput struct {
 // IndexSnapshot is what one render of the page is built from.
 type IndexSnapshot struct {
 	Entries []IndexEntry
+	// Home is the user's home directory, which the page shortens to "~" in a
+	// row's path; empty shortens nothing. Not part of the page's data, so it
+	// is never read from or written to JSON.
+	Home string `json:"-"`
 	// Shared are the repositories' routed shared-service UIs, sorted by
 	// domain, project and name.
 	Shared      []IndexSharedService

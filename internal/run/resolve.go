@@ -40,9 +40,10 @@ func statFailure(subject string, err error) *StartError {
 // a writer connects), and have its execute bit set — and a bare name is
 // searched on PATH, read from env's own "PATH=" entry — never this
 // process's own PATH, so a caller-supplied Env is honored for the lookup
-// too, and a nil env has no PATH to search. Exported so a caller with no process to spawn
-// (doctor's hook-resolution check) predicts a Run's own 126/127 from the
-// same single implementation, rather than a second guess of its own.
+// too, and a nil env has no PATH to search. Exported so a caller with no
+// process to spawn (doctor's hook-resolution check) predicts a Run's own
+// 126/127 from the same single implementation, rather than a second guess of
+// its own.
 func ResolveExecutable(command string, env []string) (string, *StartError) {
 	if strings.Contains(command, "/") {
 		info, err := os.Stat(command)

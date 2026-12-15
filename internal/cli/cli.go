@@ -55,14 +55,14 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layou
 // gate that fails closed: cmd/treerig's own main().
 // Only there is "this process" guaranteed to be a real treerig build rather
 // than a go test binary, or anything else that happens to link this
-// package — the same "only the entry point reads the environment" spirit
-// AGENTS.md asks of everything else this build reads from its process.
+// package.
 //
-// environ is the process environment (os.Environ() in main): what children
-// inherit and what commands are resolved against. MainProcess also sets the
-// two package-wide settings the process needs, once, before anything runs:
-// the real subprocess runner, and cobra's command order (not alphabetical, so
-// help lists the everyday workflow first).
+// It is the second entry point: the process's values reach it as parameters
+// (environ is os.Environ() in main: what children inherit and what commands
+// are resolved against), and it sets the two package-wide settings the
+// process needs, once, before anything runs: the real subprocess runner, and
+// cobra's command order (not alphabetical, so help lists the everyday
+// workflow first). Those are globals, so it must not be called concurrently.
 func MainProcess(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv, environ []string) int {
 	newRunner = func(environ []string) run.Runner { return osrun.NewWithEnviron(environ) }
 	cobra.EnableCommandSorting = false
