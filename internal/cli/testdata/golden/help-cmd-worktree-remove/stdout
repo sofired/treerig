@@ -1,0 +1,11 @@
+'treerig worktree remove' is now 'treerig remove'.
+
+Usage:
+  treerig worktree remove [flags]
+
+Flags:
+  -h, --help   Show help
+
+Global Flags:
+      --progress mode   'plain' prints one line per change and never redraws
+  -v, --verbose         Show what treerig runs, and every detail

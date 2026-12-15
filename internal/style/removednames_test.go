@@ -62,6 +62,7 @@ var removedNameAllowed = []allowedPath{
 	{prefix: "internal/cli/testdata/output/worktree list, a stub/", why: "the worktree list stub's output, until #219"},
 	{prefix: "internal/cli/testdata/output/worktree list --json, a stub/", why: "the worktree list stub's output, until #219"},
 	{prefix: "internal/cli/testdata/golden/worktree-remove-stub", why: "the worktree remove stub's goldens, until #219"},
+	{prefix: "internal/cli/testdata/golden/help-cmd-worktree-remove/", why: "the worktree remove stub's help golden, until #219"},
 	{prefix: "README.md", why: "describes 0.1.0 until 1.0.0-rc.1 (owner, 2026-12-14)"},
 	{prefix: "internal/commands/teardown_oldpin_fixture_test.go", why: "the command a 0.1.x pin is run with is its own, not this build's"},
 	{prefix: "internal/commands/teardown_probe_test.go", why: "the argv a 0.1.x pin is run with is its own command"},

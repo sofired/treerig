@@ -19,7 +19,7 @@ package cli_test
 // `shared up|down|status` (#123); help-worktree-unlock also shows `--shared`.
 //
 // help-worktree, help-worktree-short, help-worktree-unlock,
-// help-cmd-worktree, help-cmd-worktree-list and
+// help-cmd-worktree, help-cmd-worktree-list, help-cmd-worktree-remove and
 // bare-worktree show `worktree unlock --registry`/`--router` (#21). help-run,
 // help-cmd-run and the err-run-* and run-* cases pin `run` (#94); help-dev and
 // help-cmd-dev pin `dev` (#5).
@@ -382,6 +382,7 @@ var goldenCases = []goldenCase{
 	{"worktree-remove-stub-config", []string{"worktree", "remove", "--config", "/nonexistent-treerig-config-x7z.toml"}},
 	{"help-cmd-index", []string{"help", "index"}},
 	{"help-cmd-worktree-list", []string{"help", "worktree", "list"}},
+	{"help-cmd-worktree-remove", []string{"help", "worktree", "remove"}},
 	{"backup-missing-file", []string{"backup", "--config", "/nonexistent-treerig-config-x7z.toml"}},
 	{"restore-missing-file", []string{"restore", "somewhere", "--config", "/nonexistent-treerig-config-x7z.toml"}},
 	{"run-missing-file", []string{"run", "plan", "--config", "/nonexistent-treerig-config-x7z.toml"}},
