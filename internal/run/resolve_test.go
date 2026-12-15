@@ -131,9 +131,10 @@ func TestPathEnv(t *testing.T) {
 		}
 	})
 
-	t.Run("falls back to this process's own PATH when env is nil", func(t *testing.T) {
-		if got := run.PathEnv(nil); got != os.Getenv("PATH") {
-			t.Fatalf("got %q, want %q", got, os.Getenv("PATH"))
+	t.Run("is empty when env is nil, whatever this process's own PATH is", func(t *testing.T) {
+		t.Setenv("PATH", "/somewhere")
+		if got := run.PathEnv(nil); got != "" {
+			t.Fatalf("got %q", got)
 		}
 	})
 

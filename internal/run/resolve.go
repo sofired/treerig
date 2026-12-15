@@ -38,10 +38,9 @@ func statFailure(subject string, err error) *StartError {
 // a directory, a device or a socket — with EACCES; a FIFO in particular is
 // never opened at all here to find that out, since reading one blocks until
 // a writer connects), and have its execute bit set — and a bare name is
-// searched on PATH, read from env's own "PATH=" entry, or this process's
-// real PATH when env is nil, exactly as a spawned child would see it —
-// never this process's own PATH regardless, so a caller-supplied Env is
-// honored for the lookup too. Exported so a caller with no process to spawn
+// searched on PATH, read from env's own "PATH=" entry — never this
+// process's own PATH, so a caller-supplied Env is honored for the lookup
+// too, and a nil env has no PATH to search. Exported so a caller with no process to spawn
 // (doctor's hook-resolution check) predicts a Run's own 126/127 from the
 // same single implementation, rather than a second guess of its own.
 func ResolveExecutable(command string, env []string) (string, *StartError) {
@@ -96,12 +95,9 @@ func ResolveExecutable(command string, env []string) (string, *StartError) {
 }
 
 // PathEnv reads PATH out of env, the environment a spawned command resolves
-// against; a nil env means the command inherits this process's own, so PATH
-// comes from the real environment instead.
+// against; "" when env has no PATH entry, nil included. Only the entry point
+// reads this process's own environment, so a caller that wants it hands it in.
 func PathEnv(env []string) string {
-	if env == nil {
-		return os.Getenv("PATH")
-	}
 	for _, entry := range env {
 		if strings.HasPrefix(entry, "PATH=") {
 			return entry[len("PATH="):]

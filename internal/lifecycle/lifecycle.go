@@ -60,6 +60,9 @@ func (realOS) Kill(pid int, sig syscall.Signal) error {
 		return err
 	}
 	if pid == os.Getpid() {
+		// No context, deliberately: this is the process dying by sig, so
+		// there is nothing to cancel, and a wait that ended early would let
+		// the caller reach Exit first. OS.Kill takes none for the same reason.
 		time.Sleep(2 * time.Second)
 	}
 	return nil

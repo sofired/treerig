@@ -27,8 +27,8 @@ type Resolution struct {
 // RunHook itself gives the hook (hctx.Source.ProjectRoot), which
 // run.PredictStart needs too: a relative "#!" interpreter resolves against
 // it, not PATH, exactly as execve(2) would. env is the hook's own
-// environment (typically HookContext.Environ); nil reads this process's
-// own PATH, exactly as run.PredictStart documents.
+// environment (typically HookContext.Environ); nil has no PATH to search,
+// exactly as run.PredictStart documents.
 //
 // Reports false when stage is not configured at all — nothing for a caller
 // (doctor) to check. A configured command that is empty, or made only of

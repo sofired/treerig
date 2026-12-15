@@ -112,7 +112,7 @@ func (g teardownGolden) scrub(s string) string {
 func (g teardownGolden) run(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &out, &errOut, g.getenv)
+	code = cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &out, &errOut, g.getenv, nil)
 	return g.scrub(out.String()), g.scrub(errOut.String()), code
 }
 

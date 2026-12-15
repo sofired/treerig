@@ -79,14 +79,28 @@ func TestRunnerStartFailures(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "treerig-noexec-tool"), []byte("#!/bin/sh\necho hi\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		withPath(t, dir)
-		_, err := New().Run(context.Background(), run.Spec{Command: "treerig-noexec-tool"})
+		_, err := NewWithEnviron([]string{"PATH=" + dir}).Run(context.Background(), run.Spec{Command: "treerig-noexec-tool"})
 		se, ok := err.(*run.StartError)
 		if !ok {
 			t.Fatalf("got %T: %v", err, err)
 		}
 		if se.ExitCode != 126 || se.Code != "EACCES" {
 			t.Fatalf("got %+v", se)
+		}
+	})
+
+	t.Run("resolves a nil Spec.Env against the environment the Runner was built with, not this process's PATH", func(t *testing.T) {
+		dir := scratch(t)
+		tool := filepath.Join(dir, "treerig-env-tool")
+		if err := os.WriteFile(tool, []byte("#!/bin/sh\necho hi\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", "/nonexistent")
+		if !NewWithEnviron([]string{"PATH=" + dir}).Which("treerig-env-tool") {
+			t.Fatal("not found on the PATH it was handed")
+		}
+		if NewWithEnviron([]string{"PATH=/nonexistent"}).Which("treerig-env-tool") {
+			t.Fatal("found on a PATH it was not handed")
 		}
 	})
 

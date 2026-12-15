@@ -16,5 +16,5 @@ import (
 // real treerig build, never a go test binary or anything else linking
 // internal/cli in-process.
 func main() {
-	os.Exit(cli.MainProcess(os.Args, os.Stdin, os.Stdout, os.Stderr, os.LookupEnv))
+	os.Exit(cli.MainProcess(os.Args, os.Stdin, os.Stdout, os.Stderr, os.LookupEnv, os.Environ()))
 }
