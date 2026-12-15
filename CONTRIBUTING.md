@@ -223,8 +223,9 @@ in its own scratch root, with `pinWithEnv`
 release path, which builds with `-X …/brand.Version=0.1.0-rc.3` (`buildVersioned`)
 and pins nothing. The gate is skipped by
 `cli.Main` and by an `Env` built by hand (its `Executable` and `Exec` are nil), so
-in-process tests need nothing. The frozen `worktree remove` goldens under
-`internal/cli/testdata/output` carry the gate's two lines, with the stored
+in-process tests need nothing. The frozen `remove` goldens under
+`internal/cli/testdata/output` (their directory names begin `worktree remove`)
+carry the gate's two lines, with the stored
 binary's name scrubbed to `DIGEST`. `--dev-teardown` is a flag and nothing
 else: `internal/style` fails if a setting, a `treerig.toml` key or an
 environment variable names it.
@@ -234,7 +235,7 @@ What each version wrote is kept under `internal/cli/testdata/v<version>/`
 `internal/cli/testdata/regenerate-corpus.sh`, which runs that version's binary
 against the shell fake Docker in `internal/cli/testdata/fakedocker`).
 `TestV010StateCorpus` copies each directory into a scratch root and runs `status`,
-`list`, `doctor`, `down` and `worktree remove` over it on every pull request, with
+`list`, `doctor`, `down` and `remove` over it on every pull request, with
 no Docker, so a change to a stored format or its reader fails at once. It is in the
 `go` job, which runs the integration build on Linux and macOS, with and without
 cgo. A migration adds the next version's directory with the script's `--binary
@@ -625,7 +626,7 @@ alias and when it must be skipped). The job also runs the teardown pin flow:
 `teardown pin --release` against the snapshot with a real cosign (`TestTeardownPinSnapshot`,
 `TestTeardownPinSnapshotTampering`, `TestTeardownPinWithRealCosign` and
 `TestTeardownPinWithRealCosignAndNoTrustRoot`). It also pins the snapshot's own
-binary and runs it through `worktree remove`'s gate against an empty directory
+binary and runs it through `remove`'s gate against an empty directory
 (`TestSnapshotBinaryThroughTheGate`, with the same `TREERIG_SNAPSHOT_DIST` and
 `TREERIG_SNAPSHOT_VERSION`, under `-tags integration`), so the CGO_ENABLED=0,
 trimpath release binary proves the exec through `/proc/self/fd`. It uploads the
@@ -644,7 +645,7 @@ TREERIG_SNAPSHOT_DIST="$PWD/dist" \
 TREERIG_SNAPSHOT_VERSION="$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' dist/metadata.json)" \
   go test -race -count=1 -run '^(TestTeardownPinSnapshot|TestTeardownPinSnapshotTampering|TestTeardownPinWithRealCosign|TestTeardownPinWithRealCosignAndNoTrustRoot)$' ./internal/commands/
 
-# The snapshot binary through worktree remove's gate; no cosign needed.
+# The snapshot binary through remove's gate; no cosign needed.
 TREERIG_SNAPSHOT_DIST="$PWD/dist" \
 TREERIG_SNAPSHOT_VERSION="$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' dist/metadata.json)" \
   go test -race -count=1 -tags integration -run '^TestSnapshotBinaryThroughTheGate$' ./internal/cli/

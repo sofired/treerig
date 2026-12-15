@@ -457,11 +457,11 @@ func TestV010StateCorpus(t *testing.T) {
 				}
 			})
 
-			t.Run("worktree remove removes what the registration and the labels prove", func(t *testing.T) {
+			t.Run("remove removes what the registration and the labels prove", func(t *testing.T) {
 				root := newCorpusRoot(t, dir)
-				result := root.run("worktree", "remove", "--yes")
+				result := root.run("remove", "--yes")
 				if result.exit != 0 || !strings.Contains(result.stderr, "Removed feature-login.acme.localhost: 1 container, home directory, registration, identity marker.") {
-					corpusFatalf(t, version, "worktree remove = exit %d\nstdout:\n%s\nstderr:\n%s", result.exit, result.stdout, result.stderr)
+					corpusFatalf(t, version, "remove = exit %d\nstdout:\n%s\nstderr:\n%s", result.exit, result.stdout, result.stderr)
 				}
 				registration := filepath.Join(root.treerigHome, "control-home", "repositories", corpusRepo, "worktrees", corpusWorktree+".json")
 				if _, err := os.Stat(registration); !os.IsNotExist(err) {
