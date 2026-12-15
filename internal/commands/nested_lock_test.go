@@ -83,7 +83,7 @@ func TestNestedWorktreeLock(t *testing.T) {
 
 	// Unapproved, as from a hook with no terminal: the refusal must come
 	// before the confirmation prompt, and before the Docker inventory.
-	t.Run("worktree remove refuses inside its own worktree before Docker or the prompt, and removes nothing", func(t *testing.T) {
+	t.Run("remove refuses inside its own worktree before Docker or the prompt, and removes nothing", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		tc := w.Context("", acme, nil)

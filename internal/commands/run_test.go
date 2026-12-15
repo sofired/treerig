@@ -277,7 +277,7 @@ func TestRun(t *testing.T) {
 	t.Run("refuses, starting nothing, when the worktree was removed while it waited for the lock", func(t *testing.T) {
 		rw := newRunWorld(t, twoCommands())
 		holder := rw.operationLock()
-		if _, err := holder.Acquire(ctx, "treerig worktree remove"); err != nil {
+		if _, err := holder.Acquire(ctx, "treerig remove"); err != nil {
 			t.Fatal(err)
 		}
 		released := false
@@ -304,14 +304,14 @@ func TestRun(t *testing.T) {
 			}
 			lines, _ := log.Snapshot()
 			for _, line := range lines {
-				if strings.Contains(line, "treerig worktree remove") {
+				if strings.Contains(line, "treerig remove") {
 					waiting = true
 				}
 			}
 		}
 
 		if _, err := rw.tc.Registry.Store(rw.ref.RepositoryID).Remove(ctx, rw.ref.WorktreeID, rw.ref.Slug,
-			registry.Writer{Logger: logger.Silent{}, Invocation: "treerig worktree remove", UserHome: rw.tc.UserHome}); err != nil {
+			registry.Writer{Logger: logger.Silent{}, Invocation: "treerig remove", UserHome: rw.tc.UserHome}); err != nil {
 			t.Fatalf("remove: %v", err)
 		}
 		released = true

@@ -34,7 +34,7 @@ func Dev(ctx context.Context, env *Env) error {
 // It is UpWithContext, every check, shared service and hook of it, with the
 // development-session lock held from the moment the operation lock is taken
 // until the follower is gone, and the operation lock held only for `up`'s own
-// work (docs/design/locks.md). While the session lasts, `worktree remove`
+// work (docs/design/locks.md). While the session lasts, `remove`
 // refuses (it takes the development lock), a second `dev` refuses, and
 // `up`, `down`, `run` and the other verbs that need only the operation lock
 // work as usual. If `up` fails, so does `dev`, the same way, and no logs are
@@ -165,7 +165,7 @@ func watchContainers(ctx context.Context, cctx *CommandContext, runtime *backend
 			told = false
 		case !told:
 			told = true
-			cctx.Logger.Info(fmt.Sprintf("No container of %s is left, and \"%s worktree remove\" refuses until the session ends; "+
+			cctx.Logger.Info(fmt.Sprintf("No container of %s is left, and \"%s remove\" refuses until the session ends; "+
 				"Ctrl-C ends the session, or run \"%s up\" in another terminal to start them again.", host, cctx.CommandName, cctx.CommandName))
 		}
 	}

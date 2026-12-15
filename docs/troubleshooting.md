@@ -15,8 +15,8 @@ Jump to:
 - [A lock is held](#a-lock-is-held)
 - [Refusing to use state from a newer treerig](#refusing-to-use-state-from-a-newer-treerig)
 - [No treerig.toml in this repository](#no-treerigtoml-in-this-repository)
-- [`worktree remove` refuses to run](#worktree-remove-refuses-to-run)
-- [`worktree remove` cannot delete a directory](#worktree-remove-cannot-delete-a-directory)
+- [`remove` refuses to run](#remove-refuses-to-run)
+- [`remove` cannot delete a directory](#remove-cannot-delete-a-directory)
 - [`doctor` reports a failure](#doctor-reports-a-failure)
 - [Rootless or remote Docker is refused](#rootless-or-remote-docker-is-refused)
 - [Docker Compose is too old](#docker-compose-is-too-old)
@@ -126,7 +126,7 @@ For a host route or a shared service's web UI, see [Host routes](host-routes.md)
 
 ## A route is stale
 
-A hostname answers with the router's own 404, or still reaches an old service, after `up`, `down` or `worktree remove`. `treerig doctor` reports:
+A hostname answers with the router's own 404, or still reaches an old service, after `up`, `down` or `remove`. `treerig doctor` reports:
 
 ```text
 web.feature-login.acme.localhost: the router answers 404 for it after 6 s but its target does not, so the route is not loaded; its route file may be missing or not valid
@@ -177,9 +177,9 @@ This directory is not in a Git repository, so no treerig.toml is searched for. R
 
 **Why:** treerig looks for `treerig.toml` from the working directory up to the root of the repository (the nearest directory with a `.git` entry) and no further, so a nested repository, a submodule or a linked worktree never uses an outer project's file, and a file above several repositories is not found. A directory named `treerig.toml` is skipped, a source tree with no `.git` (a tarball, a `git archive`) counts as no repository, and a bare repository does too unless a directory above it has a `.git`. See [Where treerig finds it](configuration.md#where-treerig-finds-it).
 
-## `worktree remove` refuses to run
+## `remove` refuses to run
 
-`worktree remove` stops before it touches anything. A release build never does this
+`remove` stops before it touches anything. A release build never does this
 for a missing pin: it removes with itself. A development build, one built from
 source or a snapshot, refuses without a pinned teardown binary:
 
@@ -202,25 +202,25 @@ A pin that exists is used by every build, release builds included, so the same o
 - a stored binary that is missing or has other bytes: pin it again with the command the message gives;
 - a pin of a newer format, or one treerig did not write: delete `<control home>/teardown/` and pin again;
 - a pin with no binary for this platform: pin one for this machine;
-- a control home inside a git work tree, or a pin store you do not own or that others can write: the message names the path; move `TREERIG_HOME` (or `TREERIG_CONTROL_HOME`, if you set it) to a directory that is not inside a git work tree, and fix the owner and mode, delete `<control home>/teardown/` and pin again, or move the control home to a local filesystem (`sudo treerig worktree remove` also refuses once a pin exists: run it as yourself);
+- a control home inside a git work tree, or a pin store you do not own or that others can write: the message names the path; move `TREERIG_HOME` (or `TREERIG_CONTROL_HOME`, if you set it) to a directory that is not inside a git work tree, and fix the owner and mode, delete `<control home>/teardown/` and pin again, or move the control home to a local filesystem (`sudo treerig remove` also refuses once a pin exists: run it as yourself);
 - `could not run the pinned teardown binary … (permission denied)`: the control home is probably on a `noexec` filesystem; remount it with `exec`, or move it with `TREERIG_CONTROL_HOME`;
 - `… (no such file or directory)` on Linux, with a note that `/proc` is not available: mount `/proc`, or run treerig where `/proc` is available.
 
 **Why:** a development build may carry code from a branch, so removal runs only a build you verified once. A pin you made is honoured by every build, so that you can keep removal on a build you checked. `--dev-teardown` removes with the build you invoked, for work on removal itself, and warns on every run.
 
-## `worktree remove` cannot delete a directory
+## `remove` cannot delete a directory
 
-`worktree remove` stops with:
+`remove` stops with:
 
 ```text
 Could not delete … (first refusal: …). Some of its files are most likely owned by another user — written by a container running as a different uid. Take ownership back, for example with
 
   docker run --rm --network none -v …:/d <image> sh -c "chown -R 1000:1000 /d && chmod -R u+rwX /d"
 
-then run 'treerig worktree remove' again to finish.
+then run 'treerig remove' again to finish.
 ```
 
-**Fix:** run the `docker run` command it prints, then run `treerig worktree remove` again. It finishes the removal.
+**Fix:** run the `docker run` command it prints, then run `treerig remove` again. It finishes the removal.
 
 **Why:** a container that runs as another uid, such as `postgres`, took ownership of files in a bind-mounted directory, and you cannot delete them. Use a named volume for data such a service writes. See [Bind mounts on Linux](platforms.md#bind-mounts-on-linux).
 
@@ -243,11 +243,11 @@ treerig looks at, not with your services:
   absent: connect the drive, or `git worktree unlock` it once it is gone. `treerig
   couldn't check it: …` names a permission or Git error to fix first.
 - **`directory missing`** means Git no longer has the worktree's directory and
-  the directory's parent is intact, so treerig is sure. `treerig worktree remove
+  the directory's parent is intact, so treerig is sure. `treerig remove
   <slug>` removes what it left behind. If you moved the directory without `git
   worktree move`, run `git worktree repair` from it first.
-- **`removing`** means a `worktree remove` started and did not finish (it was
-  interrupted, or a network was still in use). Run `treerig worktree remove
+- **`removing`** means a `remove` started and did not finish (it was
+  interrupted, or a network was still in use). Run `treerig remove
   <slug>` again to finish it. To keep the worktree instead, run `treerig up`
   there, which calls the removal off. A removal run by a 0.1.x pinned teardown
   binary leaves no such sign.

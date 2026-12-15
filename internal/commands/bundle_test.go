@@ -388,13 +388,13 @@ func TestBackup(t *testing.T) {
 		}
 	})
 
-	t.Run("says after a default-location backup that worktree remove deletes it", func(t *testing.T) {
+	t.Run("says after a default-location backup that remove deletes it", func(t *testing.T) {
 		bw := newBundleWorld(t, "api")
 		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		lines, _ := bw.tc.Logger.Snapshot()
-		want := "info: That is inside the worktree's home, which 'treerig worktree remove' deletes; give 'treerig backup' a directory to keep a bundle longer."
+		want := "info: That is inside the worktree's home, which 'treerig remove' deletes; give 'treerig backup' a directory to keep a bundle longer."
 		if !containsLine(lines, want) {
 			t.Errorf("logged %q, want %q", lines, want)
 		}
@@ -658,7 +658,7 @@ func TestBackup(t *testing.T) {
 	t.Run("refuses, running nothing, when the worktree was removed while it waited for the lock", func(t *testing.T) {
 		bw := newBundleWorld(t, "api")
 		holder := bw.operationLock()
-		if _, err := holder.Acquire(ctx, "treerig worktree remove"); err != nil {
+		if _, err := holder.Acquire(ctx, "treerig remove"); err != nil {
 			t.Fatal(err)
 		}
 		released := false
@@ -681,13 +681,13 @@ func TestBackup(t *testing.T) {
 			}
 			lines, _ := bw.tc.Logger.Snapshot()
 			for _, line := range lines {
-				if strings.Contains(line, "treerig worktree remove") {
+				if strings.Contains(line, "treerig remove") {
 					waiting = true
 				}
 			}
 		}
 		if _, err := bw.tc.Registry.Store(bw.ref.RepositoryID).Remove(ctx, bw.ref.WorktreeID, bw.ref.Slug,
-			registry.Writer{Logger: logger.Silent{}, Invocation: "treerig worktree remove", UserHome: bw.tc.UserHome}); err != nil {
+			registry.Writer{Logger: logger.Silent{}, Invocation: "treerig remove", UserHome: bw.tc.UserHome}); err != nil {
 			t.Fatalf("remove: %v", err)
 		}
 		released = true

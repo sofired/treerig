@@ -2,7 +2,7 @@ package commands
 
 // The hidden `teardown run` (#210, docs/design/teardown.md, "The `teardown run`
 // contract (#210)"): the form the gate will one day hand a pinned binary. In
-// this build it does the removal `worktree remove` does, through the same
+// this build it does the removal `remove` does, through the same
 // code path and the same gate, so running it by hand is no way around either.
 
 import (
@@ -33,7 +33,7 @@ type TeardownRunOptions struct {
 // TeardownRun is `teardown run`. Usage errors come first, then the flags that
 // are declared but not wired until #211, each refused by name with nothing
 // removed; only then the removal, whose first act is teardownGate, exactly as
-// for `worktree remove`. The gate is a function of the process's identity, not
+// for `remove`. The gate is a function of the process's identity, not
 // of which command reached it, so a direct run proceeds only as the pinned
 // binary, the relocated --dev-teardown copy, or a release build with no pin.
 func TeardownRun(ctx context.Context, env *Env, options TeardownRunOptions) error {

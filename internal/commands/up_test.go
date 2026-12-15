@@ -133,10 +133,10 @@ func TestUpWithContext(t *testing.T) {
 		if err := os.WriteFile(paths.RemovalPath, []byte(registry.RemovalMarkerContents()), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		// `worktree remove` writes the marker and tears down inside this lock,
+		// `remove` writes the marker and tears down inside this lock,
 		// so a marker seen only once `up` holds it is an interrupted removal's.
 		scope, _ := lock.WorktreeScopes(w.ControlHome, first.RepositoryID, first.WorktreeID, first.Slug, procid.Markers{})
-		held := lock.New(scope, lock.Options{Logger: logger.Silent{}, Watchdog: -1, Holder: "treerig worktree remove"})
+		held := lock.New(scope, lock.Options{Logger: logger.Silent{}, Watchdog: -1, Holder: "treerig remove"})
 		if _, err := held.Acquire(context.Background(), "test"); err != nil {
 			t.Fatal(err)
 		}
@@ -540,7 +540,7 @@ func TestUpWithContext(t *testing.T) {
 	})
 
 	// #19: the base loader accepts a control character in [service.index]
-	// label or purpose — down, worktree remove, status and the rest load
+	// label or purpose — down, remove, status and the rest load
 	// the same file and proceed — but `up` itself is one of the few
 	// callers that refuses one, and it
 	// must refuse before making any Docker call.

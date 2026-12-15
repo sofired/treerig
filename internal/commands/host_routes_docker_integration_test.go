@@ -4,7 +4,7 @@ package commands_test
 
 // Host routes (#6) on a real daemon, Linux native Engine, host mode: a
 // listener on the host outside Docker answers at its worktree hostname
-// through the real proxy, `down` keeps the route and `worktree remove`
+// through the real proxy, `down` keeps the route and `remove`
 // removes it. Docker Desktop and OrbStack cannot be tested here; the macOS
 // check is in docs/design/routing.md (Testing).
 //
@@ -181,15 +181,15 @@ func TestHostRouteAnswersAtTheWorktreeHostnameOnARealDaemon(t *testing.T) {
 		t.Fatalf("route rm left %+v", files)
 	}
 
-	// worktree remove removes a route that is still there, and the record.
+	// remove removes a route that is still there, and the record.
 	add(commands.RouteAddOptions{Name: "web", Port: startHostServer(t, "tcp4", "127.0.0.1:0", "again\n").port, Subdomain: "app"})
 	w.eventually(t, webHost, func(status int, body string) bool { return status == http.StatusOK && body == "again\n" })
 	if _, err := commands.RemoveWithContext(ctx, w.context(t), w.env, commands.RemoveOptions{Yes: true}); err != nil {
-		t.Fatalf("worktree remove: %v", err)
+		t.Fatalf("remove: %v", err)
 	}
 	w.eventually(t, webHost, func(status int, _ string) bool { return status == http.StatusNotFound })
 	if files := w.hostRouteFiles(t, registration.WorktreeID); len(files) != 0 {
-		t.Fatalf("worktree remove left %+v", files)
+		t.Fatalf("remove left %+v", files)
 	}
 }
 

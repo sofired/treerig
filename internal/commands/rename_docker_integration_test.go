@@ -5,7 +5,7 @@ package commands_test
 // `worktree rename` on a real Docker daemon and a live test router (#11): the
 // refusals a stopped container needs a daemon for, the route file a crash
 // leaves behind, the data in a volume across the rename, and nothing of the
-// old slug left after `worktree remove`.
+// old slug left after `remove`.
 
 import (
 	"context"

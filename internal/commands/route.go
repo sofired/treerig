@@ -7,7 +7,7 @@ package commands
 // route files are derived from it. Adding and removing take the worktree's
 // operation lock, nest the registry lock inside it for the record, and write
 // a route file only for a record this control home holds. `up` and `down`
-// leave host routes alone; `worktree remove` removes them before the record.
+// leave host routes alone; `remove` removes them before the record.
 
 import (
 	"context"
@@ -329,7 +329,7 @@ func RouteLsWithContext(ctx context.Context, cctx *CommandContext, options Outpu
 }
 
 // unrouteHostRoutes removes every host route file of ref's worktree, for
-// `worktree remove`, before the record that holds the routes goes. `down`
+// `remove`, before the record that holds the routes goes. `down`
 // never calls it.
 func unrouteHostRoutes(cctx *CommandContext, ref worktree.Ref) error {
 	if err := router.RemoveWorktreeHostFragments(cctx.RouterState, ref.RepositoryID, ref.WorktreeID); err != nil {

@@ -51,12 +51,12 @@ type RemoveResult struct {
 	// removed (backend.ErrNetworkKept: Compose's "has active endpoints"
 	// refusal, tolerated rather than failed). When true, the home directory, registration and identity
 	// marker are deliberately left in place too — Home, Registration and
-	// Marker all read false — so a later `worktree remove` still finds this
+	// Marker all read false — so a later `remove` still finds this
 	// worktree and can finish once the network clears.
 	NetworkKept bool
 }
 
-// Remove is `worktree remove`. A worktree named by UUID, host, the path to its
+// Remove is `remove`. A worktree named by UUID, host, the path to its
 // directory or slug needs no treerig.toml (ContextWithoutConfig), so it can be
 // removed from anywhere; with
 // no name it removes the worktree it is run from. A treerig.toml that does not
@@ -188,12 +188,12 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 			return err
 		}
 		if found == nil {
-			cctx.Logger.Info(fmt.Sprintf("%s was already removed while '%s worktree remove' was waiting; nothing left to do.", host, cctx.CommandName))
+			cctx.Logger.Info(fmt.Sprintf("%s was already removed while '%s remove' was waiting; nothing left to do.", host, cctx.CommandName))
 			result.AlreadyGone = true
 			return nil
 		}
 		if found.LabelNamespace != nil && *found.LabelNamespace != namespace {
-			return clierr.Newf("%s was re-labelled under %s while '%s worktree remove' was waiting; run it again.", host, *found.LabelNamespace, cctx.CommandName)
+			return clierr.Newf("%s was re-labelled under %s while '%s remove' was waiting; run it again.", host, *found.LabelNamespace, cctx.CommandName)
 		}
 		var identity *registry.WorktreeIdentity
 		if local {
@@ -301,12 +301,12 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 		}
 		// A kept network means this worktree is not actually gone: its home,
 		// registration and identity marker are left in place, deliberately,
-		// so a later `worktree remove` still finds it (store.MarkPending's
+		// so a later `remove` still finds it (store.MarkPending's
 		// own record stays findable — nothing above deletes it) and can
 		// finish once the network clears. Found in review (round 2 of #55):
 		// a first cut removed all three regardless, over a network Compose
 		// was still refusing to remove — a permanent leak, invisible to any
-		// later `worktree remove`, since nothing was left registered to
+		// later `remove`, since nothing was left registered to
 		// retry against.
 		if result.NetworkKept {
 			return nil
@@ -354,13 +354,13 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 		return nil, err
 	}
 	// Best effort: prints nothing when the refresh succeeds.
-	refreshOverviewBestEffort(ctx, cctx, "worktree remove")
+	refreshOverviewBestEffort(ctx, cctx, "remove")
 	switch {
 	case result.AlreadyGone:
 	case result.NetworkKept:
 		cctx.Logger.Warn(fmt.Sprintf(
 			"%s: %s, but a network of it is still in use and was left in place, so its home directory, "+
-				"registration and identity marker were kept too. Run '%s worktree remove' again once that clears to finish.",
+				"registration and identity marker were kept too. Run '%s remove' again once that clears to finish.",
 			host, summarize(result), cctx.CommandName))
 	default:
 		cctx.Logger.Info(fmt.Sprintf("Removed %s: %s.", host, summarize(result)))
@@ -381,7 +381,7 @@ func resolveRemoveTarget(ctx context.Context, cctx *CommandContext, options Remo
 	if options.Identifier == "" {
 		if !inside {
 			return nil, clierr.Newf("There is no worktree to remove here: %s is not inside a Git worktree. "+
-				"Name one with '%s worktree remove <worktree>'.", text.Printable(cctx.Registry.Identities.Root), cctx.CommandName)
+				"Name one with '%s remove <worktree>'.", text.Printable(cctx.Registry.Identities.Root), cctx.CommandName)
 		}
 		current, err := cctx.Registry.Current(ctx)
 		if err != nil {
@@ -389,7 +389,7 @@ func resolveRemoveTarget(ctx context.Context, cctx *CommandContext, options Remo
 		}
 		if current == nil {
 			return nil, clierr.Newf("This worktree is not registered; nothing to remove. "+
-				"Name another with '%s worktree remove <worktree>'.", cctx.CommandName)
+				"Name another with '%s remove <worktree>'.", cctx.CommandName)
 		}
 		return &current.RegisteredWorktree, nil
 	}
@@ -452,10 +452,10 @@ func targetNamespace(cctx *CommandContext, target *registry.RegisteredWorktree, 
 	// could not say which repository this is, the target was only taken for
 	// another's (local is false), so Git's trouble is what to fix. Any other
 	// needs the command run from inside its repository, naming the target,
-	// since a bare 'worktree remove' there would remove the worktree they are
+	// since a bare 'remove' there would remove the worktree they are
 	// in.
 	// TODO(#211): --label-namespace goes with the flag; this then asks for nothing but the repository.
-	where, remedy := "from here:", fmt.Sprintf("Run '%s worktree remove %s' from inside the repository that created it", cctx.CommandName, target.Slug)
+	where, remedy := "from here:", fmt.Sprintf("Run '%s remove %s' from inside the repository that created it", cctx.CommandName, target.Slug)
 	switch {
 	case local && cctx.SetAsideConfig != "":
 		where, remedy = "from this directory: its "+brand.ConfigFile+" could not be used to find out, and", "Fix "+brand.ConfigFile
@@ -526,7 +526,7 @@ func deleteQuarantine(paths layout.Worktree, commandName string) error {
 		"for example with\n\n"+
 		"  docker run --rm --network none -v %s %s "+
 		"sh -c \"chown -R %s /d && chmod -R u+rwX /d\"\n\n"+
-		"then run '%s worktree remove' again to finish.",
+		"then run '%s remove' again to finish.",
 		paths.QuarantinePath, where, text.ShellQuote(paths.QuarantinePath+":/d"), router.IndexImage, owner, commandName)
 }
 
@@ -661,7 +661,7 @@ func removeNextSteps(commandName string, options RemoveOptions, here bool) nextS
 	// The values are echoed as typed, unquoted: slugs, UUIDs, domains and label
 	// namespaces are plain tokens, and the whole notice goes through
 	// text.Printable before it is shown.
-	finish := commandName + " worktree remove"
+	finish := commandName + " remove"
 	if options.Identifier != "" {
 		finish += " " + options.Identifier
 		if options.Domain != "" {

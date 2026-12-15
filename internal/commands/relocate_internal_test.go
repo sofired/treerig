@@ -73,7 +73,7 @@ func newFakeEnv(t *testing.T, content string) *fakeEnv {
 			}
 			return "", false
 		},
-		Args:       []string{binary, "worktree", "remove", "--yes"},
+		Args:       []string{binary, "remove", "--yes"},
 		Environ:    []string{"PATH=/usr/bin"},
 		Executable: func() (string, error) { return binary, nil },
 	}
@@ -185,7 +185,7 @@ func TestRelocateAndReexec(t *testing.T) {
 		// still be told it is "trig", or its help and messages would name
 		// the hash-named file instead (brand.CLIName follows argv[0]).
 		f := newFakeEnv(t, "a treerig build")
-		f.env.Args = []string{"trig", "worktree", "remove", "--yes"}
+		f.env.Args = []string{"trig", "remove", "--yes"}
 		var gotArgv0 string
 		var gotArgv []string
 		f.env.Exec = func(argv0 string, argv, _ []string) error {
@@ -230,7 +230,7 @@ func TestRelocateAndReexec(t *testing.T) {
 			t.Fatalf("binstore.Install: %v", err)
 		}
 		f.env.Executable = func() (string, error) { return installed, nil }
-		f.env.Args = []string{installed, "worktree", "remove", "--yes"}
+		f.env.Args = []string{installed, "remove", "--yes"}
 		f.env.Exec = func(string, []string, []string) error {
 			t.Fatal("Exec should not be called when already running the installed copy")
 			return nil

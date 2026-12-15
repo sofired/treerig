@@ -28,7 +28,7 @@ const standaloneMaxAge = 30 * 24 * time.Hour
 // many there are.
 //
 // A steady-state target, not a hard ceiling: it is enforced lazily, only by
-// the sweep a later `worktree remove` runs, and standaloneGrace exempts
+// the sweep a later `remove` runs, and standaloneGrace exempts
 // whatever was installed or used in the last ten minutes from it — so a
 // burst of removals from distinct builds in quick succession can leave the
 // store above this count for a while, until a subsequent removal's own
@@ -45,7 +45,7 @@ const standaloneMaxEntries = 5
 // doc comment for the narrow race even this cannot close.
 const standaloneGrace = 10 * time.Minute
 
-// relocateAndReexec is `worktree remove`'s first act (issue #7). What it
+// relocateAndReexec is `remove`'s first act (issue #7). What it
 // guarantees, exactly: it installs a copy of the running binary into the
 // content-addressed store under the control home — outside any checkout,
 // by construction — and, unless this process is already running from that
@@ -59,7 +59,7 @@ const standaloneGrace = 10 * time.Minute
 // built from a branch still runs that branch's code once relocated;
 // relocation moves where the program's file lives, not what it does.
 // Running only a trusted, pinned build regardless of which binary invoked
-// `worktree remove` is a separate, later guarantee tied to how releases are
+// `remove` is a separate, later guarantee tied to how releases are
 // distributed (#85), not this one.
 //
 // It runs before Context builds anything and before any lock is taken.
@@ -77,7 +77,7 @@ const standaloneGrace = 10 * time.Minute
 // A problem at any step — reading the running binary, installing it,
 // exec-ing the installed copy — falls back to continuing with the binary
 // already running, after telling the log why, rather than failing the
-// command outright: relocation hardens `worktree remove` against a
+// command outright: relocation hardens `remove` against a
 // checkout deleting the program removing it, it is not the ownership check
 // every resource still goes through regardless of which binary performs
 // the removal, and it does not vet the binary it relocates.

@@ -483,7 +483,7 @@ func TestDownAndRemoveWhileSharedServiceIsAttached(t *testing.T) {
 		}
 	})
 
-	t.Run("worktree remove succeeds with it attached, leaving it and its data", func(t *testing.T) {
+	t.Run("remove succeeds with it attached, leaving it and its data", func(t *testing.T) {
 		w := newSharedWorld(t)
 		tc := w.context("")
 		result := w.mustUp(t, tc)
@@ -503,7 +503,7 @@ func TestDownAndRemoveWhileSharedServiceIsAttached(t *testing.T) {
 		for kind, ids := range resources {
 			for _, resource := range ids {
 				if !w.Docker.Exists(kind, resource) {
-					t.Errorf("shared %s %s was removed by worktree remove", kind, resource)
+					t.Errorf("shared %s %s was removed by remove", kind, resource)
 				}
 			}
 		}
@@ -518,11 +518,11 @@ func TestDownAndRemoveWhileSharedServiceIsAttached(t *testing.T) {
 		}
 		// The pinned ports are not the worktree's to release.
 		if record, _ := tc.Registry.Store(result.Registration.RepositoryID).FindShared("mailpit"); record == nil {
-			t.Error("worktree remove released the shared ports")
+			t.Error("remove released the shared ports")
 		}
 	})
 
-	t.Run("worktree remove of one worktree leaves the other's attachment alone", func(t *testing.T) {
+	t.Run("remove of one worktree leaves the other's attachment alone", func(t *testing.T) {
 		w := newSharedWorld(t)
 		first := w.context("")
 		w.mustUp(t, first)
@@ -631,7 +631,7 @@ func TestDecoysNeitherInventoryListsTheOthers(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := w.sharedResources()
-		// Disconnected first, as worktree remove does; then every resource is reaped.
+		// Disconnected first, as remove does; then every resource is reaped.
 		if err := commands.DisconnectSharedForTest(context.Background(), tc.CommandContext, ref, brand.LabelNamespace, brand.LabelNamespace); err != nil {
 			t.Fatal(err)
 		}

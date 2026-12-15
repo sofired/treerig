@@ -79,6 +79,11 @@ release may change commands, output and exit codes. [Upgrading to
   doesn't answer ([#229](https://github.com/sofired/treerig/pull/229);
   upgrading: [output](docs/upgrading-to-1.0.md#output),
   [exit codes](docs/upgrading-to-1.0.md#exit-codes)).
+- The last line of `teardown status` reads `remove: will run this binary`,
+  `remove: would refuse` or `remove: will run this build (a release; no pin
+  needed)`, not `worktree remove: …`
+  ([#335](https://github.com/sofired/treerig/pull/335);
+  [upgrading](docs/upgrading-to-1.0.md#output)).
 
 ### Added
 
@@ -95,6 +100,9 @@ release may change commands, output and exit codes. [Upgrading to
 - The overview page, and the hint in `list` and `doctor` for a worktree Git
   no longer lists, say `treerig remove`, not `treerig worktree remove`
   ([#334](https://github.com/sofired/treerig/pull/334)).
+- The messages and hints of `list`, `doctor`, `status`, `backup`, `dev`, `up`,
+  `teardown` and an interrupted removal say `treerig remove`, not `treerig
+  worktree remove` ([#335](https://github.com/sofired/treerig/pull/335)).
 - The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
   of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
 

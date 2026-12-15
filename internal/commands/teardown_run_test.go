@@ -27,14 +27,14 @@ func (f *gateFixture) teardownRun(options commands.TeardownRunOptions, argv ...s
 // named, so the removal stops there. Nil, a refusal or any other error fails.
 func (f *gateFixture) wantPastGate(t *testing.T, err error) {
 	t.Helper()
-	want := "There is no worktree to remove here: " + f.env.Cwd + " is not inside a Git worktree. Name one with 'treerig worktree remove <worktree>'."
+	want := "There is no worktree to remove here: " + f.env.Cwd + " is not inside a Git worktree. Name one with 'treerig remove <worktree>'."
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v\nwant the removal past the gate: %s", err, want)
 	}
 }
 
 // A direct `teardown run` is no way around the gate: it goes through
-// teardownGate as `worktree remove` does, with the same Env seams, and every
+// teardownGate as `remove` does, with the same Env seams, and every
 // branch of the gate answers the same (docs/design/teardown.md, "The gate when
 // `teardown run` is run directly").
 func TestTeardownRunGate(t *testing.T) {
@@ -212,7 +212,7 @@ func TestTeardownRunGate(t *testing.T) {
 		}
 	})
 
-	t.Run("answers exactly as `worktree remove` does in each setup", func(t *testing.T) {
+	t.Run("answers exactly as `remove` does in each setup", func(t *testing.T) {
 		setups := map[string]func(f *gateFixture){
 			"no pin, development build": func(*gateFixture) {},
 			"pin, exec fails":           func(f *gateFixture) { f.pinnedFile(t) },
@@ -238,7 +238,7 @@ func TestTeardownRunGate(t *testing.T) {
 			want := text(viaRemove, viaRemove.remove(commands.RemoveOptions{Yes: true, DevTeardown: dev}))
 			got := text(viaRun, viaRun.teardownRun(commands.TeardownRunOptions{Yes: true, DevTeardown: dev}, "--yes"))
 			if got != want || len(viaRemove.calls) != len(viaRun.calls) {
-				t.Errorf("%s: teardown run says\n%s\nworktree remove says\n%s", name, got, want)
+				t.Errorf("%s: teardown run says\n%s\nremove says\n%s", name, got, want)
 			}
 		}
 	})

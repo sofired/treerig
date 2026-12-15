@@ -1,8 +1,8 @@
 #!/bin/sh
 # The post-release smoke test (#147; release-smoke.yml calls it, and
 # docs/design/teardown.md, "#147", is the design): checks what a published
-# release is, and what its own binary does at the teardown pin and `worktree
-# remove`'s gate (#146), on the machine it runs on.
+# release is, and what its own binary does at the teardown pin and `remove`'s
+# gate (#146), on the machine it runs on.
 #
 #   release-smoke.sh fetch  --tag vX.Y.Z --dir DIR [--base-url URL]
 #                           [--no-signature-check] [--no-packages]
@@ -27,12 +27,12 @@
 # legs    Runs the three legs against BIN, each in its own scratch TREERIG_HOME
 #         and TREERIG_CONTROL_HOME, in a scratch git checkout with a minimal
 #         treerig.toml, with no terminal:
-#           pin      `teardown pin`, `teardown status`, then `worktree remove`
-#                    must say both pinned-binary lines;
-#           no-pin   `worktree remove` must not meet the gate, and `teardown
-#                    status --json` must say removal runs this build;
+#           pin      `teardown pin`, `teardown status`, then `remove` must
+#                    say both pinned-binary lines;
+#           no-pin   `remove` must not meet the gate, and `teardown status
+#                    --json` must say removal runs this build;
 #           corrupt  a pinned binary that was overwritten must be refused.
-#         Every `worktree remove` stops after the gate: the checkout is not a
+#         Every `remove` stops after the gate: the checkout is not a
 #         registered worktree, so it ends at "not registered; nothing to
 #         remove" (or at a Docker failure) and removes nothing.
 #         --pin file pins BIN itself with `--file --sha256` instead of
@@ -104,7 +104,7 @@ cap_table() {
   if [ -n "${cap_table_file:-}" ]; then cat "$cap_table_file"; return; fi
   cat <<'TABLE'
 worktree-remove|worktree remove|worktree remove: will run this binary|not registered; nothing to remove|Running the pinned teardown binary | to remove this worktree.|Running as the pinned teardown binary|Refusing to remove this worktree: this is a development build|Refusing
-remove|remove|worktree remove: will run this binary|not registered; nothing to remove|Running the pinned teardown binary | to remove this worktree.|Running as the pinned teardown binary|Refusing to remove this worktree: this is a development build|Refusing
+remove|remove|remove: will run this binary|not registered; nothing to remove|Running the pinned teardown binary | to remove this worktree.|Running as the pinned teardown binary|Refusing to remove this worktree: this is a development build|Refusing
 TABLE
 }
 

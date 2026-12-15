@@ -585,7 +585,7 @@ func TestRegistryChecksInternal(t *testing.T) {
 		if got[1].Status != StatusFail || got[1].Subject != "shared.acme.localhost" || got[1].ID != "registry.host-conflict" || got[1].Instance != "shared.acme.localhost" {
 			t.Fatalf("got %+v", got[1])
 		}
-		want := fmt.Sprintf("registered to 2 worktrees (%s, %s); requests for it may reach any of them that is running. Remove all but one with 'duke worktree remove <uuid>'.",
+		want := fmt.Sprintf("registered to 2 worktrees (%s, %s); requests for it may reach any of them that is running. Remove all but one with 'duke remove <uuid>'.",
 			first.WorktreeID, second.WorktreeID)
 		if got[1].Detail != want {
 			t.Fatalf("detail = %q, want %q", got[1].Detail, want)
@@ -602,7 +602,7 @@ func TestRegistryChecksInternal(t *testing.T) {
 			s.Conflicts = registry.HostnameConflicts{"shared.acme.localhost": claimants}
 		}), "treerig")
 		start := len("registered to 12 worktrees (")
-		end := len(got[1].Detail) - len("); requests for it may reach any of them that is running. Remove all but one with 'treerig worktree remove <uuid>'.")
+		end := len(got[1].Detail) - len("); requests for it may reach any of them that is running. Remove all but one with 'treerig remove <uuid>'.")
 		listed := got[1].Detail[start:end]
 		if n := utf8.RuneCountInString(listed); n != 200 {
 			t.Fatalf("listed = %q (%d runes), want 200", listed, n)
@@ -2083,7 +2083,7 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 			t.Fatal("expected a warning")
 		}
 		want := Check{ID: "checkout.missing", Instance: registered.WorktreeID, Status: StatusWarn, Subject: "feature-gone.acme.localhost", Detail: fmt.Sprintf(
-			"registered, but its directory is gone: Git no longer has it. Remove what it left with 'treerig worktree remove %s'.", registered.WorktreeID)}
+			"registered, but its directory is gone: Git no longer has it. Remove what it left with 'treerig remove %s'.", registered.WorktreeID)}
 		if *warning != want {
 			t.Fatalf("got %+v, want %+v", *warning, want)
 		}
@@ -2162,7 +2162,7 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := lostWarning(t, f)
-		want := fmt.Sprintf("registered, but Git no longer lists it, and a removal of it was interrupted. Finish it with 'treerig worktree remove %s'.", registered.WorktreeID)
+		want := fmt.Sprintf("registered, but Git no longer lists it, and a removal of it was interrupted. Finish it with 'treerig remove %s'.", registered.WorktreeID)
 		if got.ID != "checkout.missing" || got.Detail != want {
 			t.Fatalf("got %+v, want detail %q", got, want)
 		}
@@ -2191,7 +2191,7 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := lostWarning(t, f)
-		want := fmt.Sprintf("registered, but no worktree Git lists carries its identity, though a directory is at the place it was recorded. If it is gone, remove what it left with 'treerig worktree remove %s'.", registered.WorktreeID)
+		want := fmt.Sprintf("registered, but no worktree Git lists carries its identity, though a directory is at the place it was recorded. If it is gone, remove what it left with 'treerig remove %s'.", registered.WorktreeID)
 		if got.ID != "checkout.missing" || got.Detail != want {
 			t.Fatalf("got %+v, want detail %q", got, want)
 		}

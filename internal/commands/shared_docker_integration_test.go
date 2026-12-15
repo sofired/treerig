@@ -272,9 +272,9 @@ func TestSharedServicesOnARealDaemon(t *testing.T) {
 		}
 	})
 
-	t.Run("worktree remove succeeds while it is attached, and leaves it and its data", func(t *testing.T) {
+	t.Run("remove succeeds while it is attached, and leaves it and its data", func(t *testing.T) {
 		if _, err := commands.RemoveWithContext(ctx, w.contextFor(t, w.env), w.env, commands.RemoveOptions{Yes: true}); err != nil {
-			t.Fatalf("worktree remove: %v", err)
+			t.Fatalf("remove: %v", err)
 		}
 		for _, kind := range [][]string{{"ps", "-aq"}, {"volume", "ls", "-q"}, {"network", "ls", "-q"}} {
 			if left := w.owned(t, one.Registration.WorktreeID, kind...); len(left) != 0 {
@@ -289,7 +289,7 @@ func TestSharedServicesOnARealDaemon(t *testing.T) {
 		}
 		record, _ := registry.NewStore(w.controlHome, one.Registration.RepositoryID).FindShared("mailpit")
 		if record == nil {
-			t.Fatal("worktree remove released the shared ports")
+			t.Fatal("remove released the shared ports")
 		}
 	})
 

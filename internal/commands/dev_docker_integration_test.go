@@ -6,7 +6,7 @@ package commands_test
 // what Compose's own log follower does when the project's containers go away.
 // On Compose 5.5.0 it sometimes keeps waiting for new ones (seen when a
 // `restart: always` service had restarted under it, never on 2.38.2),
-// so the session outlives a `down` and keeps refusing `worktree remove` until
+// so the session outlives a `down` and keeps refusing `remove` until
 // it is ended, and sometimes exits 0 and the session ends. This test pins the
 // idle case when Compose goes that way, and in either case that the lock agrees
 // with the follower.
@@ -141,7 +141,7 @@ func devSessionAfterDown(t *testing.T, compose string) {
 		_, err := commands.RemoveWithContext(context.Background(), w.context(t), w.env, commands.RemoveOptions{Yes: true})
 		if err == nil || !strings.Contains(err.Error(), "development session") ||
 			!strings.Contains(err.Error(), "End it with Ctrl-C") {
-			t.Fatalf("worktree remove during an idle session = %v, want the development-session refusal advising Ctrl-C", err)
+			t.Fatalf("remove during an idle session = %v, want the development-session refusal advising Ctrl-C", err)
 		}
 		// Ending it stops the follower and frees the lock.
 		cancel(&clierr.Cancelled{Signal: syscall.SIGINT})
