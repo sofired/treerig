@@ -106,6 +106,11 @@ release may change commands, output and exit codes. [Upgrading to
 - A lock recovery no longer refuses over an unrelated process, such as an
   SSH session on macOS, that has an empty argument
   ([#300](https://github.com/sofired/treerig/pull/300)).
+- A closed stdout or stderr (`treerig up 2>&1 | head -5`) no longer ends a
+  command partway through its work: output is dropped, the command finishes
+  with its own exit status, and a `dev` session ends with exit 0
+  ([#333](https://github.com/sofired/treerig/pull/333);
+  [upgrading](docs/upgrading-to-1.0.md#output)).
 
 ## [0.1.0] - 2026-10-21
 

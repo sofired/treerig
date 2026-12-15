@@ -11,6 +11,7 @@ import (
 
 	"github.com/sofired/treerig/internal/backend"
 	"github.com/sofired/treerig/internal/clierr"
+	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -55,10 +56,6 @@ func DevWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router,
 	return err
 }
 
-// ctrlC is the status a session ended by Ctrl-C exits with: 128 plus SIGINT,
-// as a shell reports a command a SIGINT ended and as `run` does.
-const ctrlC = 128 + int(syscall.SIGINT)
-
 // containerPoll is how often a session checks that its worktree still has a
 // container; a variable so a test need not wait out the real interval.
 var containerPoll = 5 * time.Second
@@ -68,11 +65,23 @@ var containerPoll = 5 * time.Second
 // treerig itself. It adds that the services keep running, and how to stop them,
 // unless the last look found none.
 func sessionEnded(cctx *CommandContext, host string, sig syscall.Signal, noContainers bool) string {
-	message := fmt.Sprintf("The development session of %s ended (%s).", host, clierr.SignalName(sig))
+	return fmt.Sprintf("The development session of %s ended (%s).", host, clierr.SignalName(sig)) + stillRunning(cctx, noContainers)
+}
+
+// stillRunning is what a session's closing notice adds when the last look
+// found containers: that the services keep running, and how to stop them.
+func stillRunning(cctx *CommandContext, noContainers bool) string {
 	if noContainers {
-		return message
+		return ""
 	}
-	return message + fmt.Sprintf(" Its services are still running; \"%s down\" stops them.", cctx.CommandName)
+	return fmt.Sprintf(" Its services are still running; \"%s down\" stops them.", cctx.CommandName)
+}
+
+// outputClosed says a session ended because its output closed, on stderr
+// (dropped if that is the closed stream), and ends it with exit 0.
+func outputClosed(cctx *CommandContext, host string, noContainers bool) error {
+	cctx.Logger.Info(fmt.Sprintf("The development session of %s ended (its output closed).%s", host, stillRunning(cctx, noContainers)))
+	return nil
 }
 
 // followLogs follows ref's logs until the session ends, and says how it did.
@@ -94,9 +103,25 @@ func sessionEnded(cctx *CommandContext, host string, sig syscall.Signal, noConta
 // notice saying so. Any end of the follower other than the above is the
 // session ending on its own, with a message and the follower's exit code, or
 // 1 for exit 0.
+//
+// When stdout or stderr closes (`treerig dev | head -1`), the session ends
+// too: nobody is reading it. treerig learns of it by checking its streams
+// while it follows (run.CancelOnClosed), from a write of its own that found no
+// reader, or from the follower's end (run.OutputClosed). The follower's
+// process group is stopped, the locks are released, and the session ends with
+// exit 0, its notice dropped if stderr is the closed stream. A stream already
+// closed starts no follower.
 func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Compose, ref worktree.Ref, host string) error {
+	parent := ctx
+	ctx, endFollow := run.CancelOnClosed(parent)
+	defer endFollow()
 	if err := ctx.Err(); err != nil {
-		return context.Cause(ctx)
+		cause := context.Cause(ctx)
+		if errors.Is(cause, run.ErrStreamsClosed) {
+			// Nothing was probed yet, so the services are taken to be running.
+			return outputClosed(cctx, host, false)
+		}
+		return cause
 	}
 	cctx.Logger.Info(fmt.Sprintf("Following the logs of %s. Press Ctrl-C to end the session.", host))
 
@@ -112,6 +137,9 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 	stopWatching()
 	watching.Wait()
 
+	if run.OutputClosed(parent, err, result) {
+		return outputClosed(cctx, host, noContainers.Load())
+	}
 	if err != nil {
 		var cancelled *clierr.Cancelled
 		if errors.As(err, &cancelled) {
@@ -121,8 +149,8 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 	}
 	// A follower ended by SIGINT reports 128+SIGINT too, so one test covers
 	// both it and Compose handling the interrupt itself.
-	if result.ExitCode == ctrlC {
-		return clierr.Ended(sessionEnded(cctx, host, syscall.SIGINT, noContainers.Load()), ctrlC)
+	if result.ExitCode == run.CtrlC {
+		return clierr.Ended(sessionEnded(cctx, host, syscall.SIGINT, noContainers.Load()), run.CtrlC)
 	}
 	status := fmt.Sprintf("; \"%s status\" shows what is running.", cctx.CommandName)
 	code := max(result.ExitCode, 1)
