@@ -85,7 +85,7 @@ release may change commands, output and exit codes. [Upgrading to
   ([#335](https://github.com/sofired/treerig/pull/335);
   [upgrading](docs/upgrading-to-1.0.md#output)).
 - `worktree remove` is a stub that names `remove` and exits 1
-  ([#337](https://github.com/sofired/treerig/pull/337);
+  ([#338](https://github.com/sofired/treerig/pull/338);
   [upgrading](docs/upgrading-to-1.0.md#if-you-ran-x-run-y)).
 
 ### Added
