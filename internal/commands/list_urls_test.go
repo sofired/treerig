@@ -187,8 +187,8 @@ func TestListFootersForATerminal(t *testing.T) {
 
 	t.Run("count the directories that are gone, singular and plural, and name where the rest is", func(t *testing.T) {
 		for count, want := range map[int]string{
-			1: "info: 1 directory is gone: 'treerig worktree remove old-spike' removes its worktree.",
-			2: "info: 2 directories are gone: 'treerig worktree remove <slug>' removes one worktree.",
+			1: "info: 1 directory is gone: 'treerig remove old-spike' removes its worktree.",
+			2: "info: 2 directories are gone: 'treerig remove <slug>' removes one worktree.",
 		} {
 			w, tc := gone(t, count)
 			w.Docker.AddRouter(true)
@@ -236,7 +236,7 @@ func TestListFootersForATerminal(t *testing.T) {
 		}
 		lines, _ := tc.Logger.Snapshot()
 		// A slug names a worktree only within its domain: the host names it anywhere.
-		if !slices.Equal(lines, []string{"info: 1 directory is gone: 'treerig worktree remove old-spike.acme.localhost' removes its worktree."}) {
+		if !slices.Equal(lines, []string{"info: 1 directory is gone: 'treerig remove old-spike.acme.localhost' removes its worktree."}) {
 			t.Fatalf("stderr = %q", lines)
 		}
 	})

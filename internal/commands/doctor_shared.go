@@ -427,7 +427,7 @@ func doctorCancelled(ctx context.Context, err error) bool {
 // attachmentChecks are the `shared.attachment` lines: a shared container
 // attached to a network that carries no worktree's labels, or that belongs to
 // a worktree that is stopped or gone. They are reported and never touched
-// here; `down` and `worktree remove` disconnect the second kind.
+// here; `down` and `remove` disconnect the second kind.
 func (d *sharedDoctor) attachmentChecks(ctx context.Context) ([]Check, error) {
 	containers, _, err := d.stack.Verified(ctx)
 	if err != nil {
@@ -471,7 +471,7 @@ func (d *sharedDoctor) attachmentChecks(ctx context.Context) ([]Check, error) {
 				}
 				if !running {
 					checks = append(checks, Check{Status: StatusWarn, ID: "shared.attachment", Instance: service + ":" + name, Subject: subject,
-						Detail: fmt.Sprintf("attached to the network of %s, which is stopped or gone. '%s down' or '%s worktree remove' there disconnects it",
+						Detail: fmt.Sprintf("attached to the network of %s, which is stopped or gone. '%s down' or '%s remove' there disconnects it",
 							d.hostOf(owner), d.opts.CommandName, d.opts.CommandName)})
 				}
 			}

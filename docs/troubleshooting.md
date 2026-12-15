@@ -217,10 +217,10 @@ Could not delete … (first refusal: …). Some of its files are most likely own
 
   docker run --rm --network none -v …:/d <image> sh -c "chown -R 1000:1000 /d && chmod -R u+rwX /d"
 
-then run 'treerig worktree remove' again to finish.
+then run 'treerig remove' again to finish.
 ```
 
-**Fix:** run the `docker run` command it prints, then run `treerig worktree remove` again. It finishes the removal.
+**Fix:** run the `docker run` command it prints, then run `treerig remove` again. It finishes the removal.
 
 **Why:** a container that runs as another uid, such as `postgres`, took ownership of files in a bind-mounted directory, and you cannot delete them. Use a named volume for data such a service writes. See [Bind mounts on Linux](platforms.md#bind-mounts-on-linux).
 
@@ -243,11 +243,11 @@ treerig looks at, not with your services:
   absent: connect the drive, or `git worktree unlock` it once it is gone. `treerig
   couldn't check it: …` names a permission or Git error to fix first.
 - **`directory missing`** means Git no longer has the worktree's directory and
-  the directory's parent is intact, so treerig is sure. `treerig worktree remove
+  the directory's parent is intact, so treerig is sure. `treerig remove
   <slug>` removes what it left behind. If you moved the directory without `git
   worktree move`, run `git worktree repair` from it first.
-- **`removing`** means a `worktree remove` started and did not finish (it was
-  interrupted, or a network was still in use). Run `treerig worktree remove
+- **`removing`** means a `remove` started and did not finish (it was
+  interrupted, or a network was still in use). Run `treerig remove
   <slug>` again to finish it. To keep the worktree instead, run `treerig up`
   there, which calls the removal off. A removal run by a 0.1.x pinned teardown
   binary leaves no such sign.

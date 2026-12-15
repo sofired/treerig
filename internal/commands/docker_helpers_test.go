@@ -5,7 +5,7 @@
 // Build those tests on the walk fixture (up_docker_integration_test.go),
 // whose router is the test's own through commands.SharedRouter. A test that
 // drives cli.Main directly has no way to rename the shared router's Compose
-// project, so a verb that reaches the router (up, down, worktree remove)
+// project, so a verb that reaches the router (up, down, remove)
 // would act on a real `treerig-router` if one were running on the machine.
 package commands_test
 

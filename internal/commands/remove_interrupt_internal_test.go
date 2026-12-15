@@ -13,7 +13,7 @@ func TestInterruptNotice(t *testing.T) {
 	sigint := &clierr.Cancelled{Signal: syscall.SIGINT}
 	sighup := &clierr.Cancelled{Signal: syscall.SIGHUP}
 	volume := []worktree.OwnedResource{{Kind: "volume", ID: "v1"}}
-	both := nextSteps{finish: "treerig worktree remove", restart: "treerig up"}
+	both := nextSteps{finish: "treerig remove", restart: "treerig up"}
 	const host = "feature-login.acme.localhost"
 	const prefix = "Interrupted (SIGINT) while removing " + host + ". "
 
@@ -30,31 +30,31 @@ func TestInterruptNotice(t *testing.T) {
 			name: "resources and the home directory, with both next steps", stage: removalPending, cause: sigint, err: sigint,
 			result: &RemoveResult{Resources: volume, Home: true}, next: both,
 			want: prefix + "Removed so far (at least): 1 volume, home directory. It is still registered and now reads 'removing': " +
-				"'treerig worktree remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again.",
+				"'treerig remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again.",
 		},
 		{
 			name: "the home directory alone", stage: removalPending, cause: sigint, err: sigint,
 			result: &RemoveResult{Home: true}, next: both,
 			want: prefix + "Removed so far (at least): home directory. It is still registered and now reads 'removing': " +
-				"'treerig worktree remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again.",
+				"'treerig remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again.",
 		},
 		{
 			name: "nothing confirmed, and no up for another worktree", stage: removalPending, cause: sigint, err: sigint,
-			result: &RemoveResult{}, next: nextSteps{finish: "treerig worktree remove other"},
+			result: &RemoveResult{}, next: nextSteps{finish: "treerig remove other"},
 			want: prefix + "Removed so far: nothing confirmed yet. It is still registered and now reads 'removing': " +
-				"'treerig worktree remove other' finishes the removal.",
+				"'treerig remove other' finishes the removal.",
 		},
 		{
 			name: "the signal named is the cause's, not the error's", stage: removalPending, cause: sighup, err: sigint,
 			result: &RemoveResult{}, next: both,
 			want: "Interrupted (SIGHUP) while removing " + host + ". Removed so far: nothing confirmed yet. It is still registered and now reads 'removing': " +
-				"'treerig worktree remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again.",
+				"'treerig remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again.",
 		},
 		{
 			name: "the marker is down but nothing destroyed: up calls it off without seeding", stage: removalMarked, cause: sigint, err: sigint,
 			result: &RemoveResult{}, next: both,
 			want: prefix + "Removed so far: nothing confirmed yet. It is still registered and now reads 'removing': " +
-				"'treerig worktree remove' finishes the removal, 'treerig up' calls it off.",
+				"'treerig remove' finishes the removal, 'treerig up' calls it off.",
 		},
 		{name: "the removal marker was never written", stage: removalNotStarted, cause: sigint, err: sigint, result: &RemoveResult{}, next: both},
 		{name: "the registration is already gone", stage: removalPending, cause: sigint, err: sigint, result: &RemoveResult{Registration: true}, next: both},
@@ -87,12 +87,12 @@ func TestRemoveNextSteps(t *testing.T) {
 		here    bool
 		want    nextSteps
 	}{
-		{"this checkout", RemoveOptions{}, true, nextSteps{finish: "treerig worktree remove", restart: "treerig up"}},
-		{"by slug, elsewhere", RemoveOptions{Identifier: "feature-login"}, false, nextSteps{finish: "treerig worktree remove feature-login"}},
+		{"this checkout", RemoveOptions{}, true, nextSteps{finish: "treerig remove", restart: "treerig up"}},
+		{"by slug, elsewhere", RemoveOptions{Identifier: "feature-login"}, false, nextSteps{finish: "treerig remove feature-login"}},
 		{"by slug in a domain", RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost"}, false,
-			nextSteps{finish: "treerig worktree remove feature-login --domain acme.localhost"}},
+			nextSteps{finish: "treerig remove feature-login --domain acme.localhost"}},
 		{"with a label namespace", RemoveOptions{Identifier: "feature-login", LabelNamespace: "dev.acme"}, false,
-			nextSteps{finish: "treerig worktree remove feature-login --label-namespace dev.acme"}},
+			nextSteps{finish: "treerig remove feature-login --label-namespace dev.acme"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := removeNextSteps("treerig", tc.options, tc.here); got != tc.want {

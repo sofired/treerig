@@ -41,7 +41,7 @@ func (c *CommandContext) mutate(ctx context.Context, ref worktree.Ref, host stri
 // together, in that order, and action runs under both. Once it has succeeded
 // the operation lock is released, so `down`, `up` and the like can run during
 // the session, and session runs holding the development lock alone, until it
-// returns; only then is the development lock released. A `worktree remove`,
+// returns; only then is the development lock released. A `remove`,
 // which takes the development lock, refuses for exactly that long.
 func (c *CommandContext) mutateSession(ctx context.Context, ref worktree.Ref, host string, action, session func(context.Context) error) error {
 	if err := c.refuseOwnWorktreeLock(ref.WorktreeID, host); err != nil {

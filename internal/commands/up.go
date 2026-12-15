@@ -99,7 +99,7 @@ func realRouter(env *Env, cctx *CommandContext) (Router, error) {
 }
 
 // bestEffortIndex is the Index `up` refreshes afterwards: the same
-// refreshOverviewBestEffort `down` and `worktree remove` call, so a checkout
+// refreshOverviewBestEffort `down` and `remove` call, so a checkout
 // index that cannot even be built (a symlinked router state directory)
 // warns rather than failing an `up` that has already succeeded.
 type bestEffortIndex struct{ cctx *CommandContext }
@@ -555,7 +555,7 @@ func refuseRelabelling(ctx context.Context, cctx *CommandContext, identity *regi
 	}
 	return clierr.Newf(
 		"This worktree's resources are labelled under %s, but %s now says %s. "+
-			"Run '%s worktree remove' first — it uses the recorded labels — then '%s up' again.",
+			"Run '%s remove' first — it uses the recorded labels — then '%s up' again.",
 		*recorded, brand.ConfigFile, own, cctx.CommandName, cctx.CommandName,
 	)
 }

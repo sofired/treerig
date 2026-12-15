@@ -87,7 +87,7 @@ func (s *statusSubject) checkDirectory(ctx context.Context, gatherer *worktreest
 		return &statusStop{
 			directory: worktree.DirectoryGone,
 			note: fmt.Sprintf("The directory of %s is missing, so its services can't be listed. If a drive is not connected, connect it. "+
-				"Otherwise run '%s worktree remove %s'. Directory: %s", host, cctx.CommandName, host, s.root),
+				"Otherwise run '%s remove %s'. Directory: %s", host, cctx.CommandName, host, s.root),
 		}, nil
 	case worktree.DirectoryUndetermined:
 		return &statusStop{

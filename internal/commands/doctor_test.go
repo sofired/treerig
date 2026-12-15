@@ -327,7 +327,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 		_, report, _ := runDoctor(t, env)
 		wantLine(t, report, "warn", "feature-gone.acme.localhost",
-			"registered, but its directory is gone: Git no longer has it. Remove what it left with 'treerig worktree remove "+ref.WorktreeID+"'.")
+			"registered, but its directory is gone: Git no longer has it. Remove what it left with 'treerig remove "+ref.WorktreeID+"'.")
 	})
 
 	t.Run("warns, with the cause, about a registration Git no longer lists when it cannot tell whether the directory is gone", func(t *testing.T) {

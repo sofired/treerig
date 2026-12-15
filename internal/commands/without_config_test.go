@@ -21,7 +21,7 @@ import (
 )
 
 // These tests are the commands that work without a treerig.toml (#200):
-// `worktree list`, `worktree unlock`, `worktree remove` and, in internal/cli,
+// `worktree list`, `worktree unlock`, `remove` and, in internal/cli,
 // the completion of worktree names. Each runs on a context whose Loaded is nil,
 // as commands.ContextWithoutConfig builds it; the same commands with a
 // treerig.toml are covered beside their other tests.
@@ -328,7 +328,7 @@ func TestWorktreeRemoveWithoutConfig(t *testing.T) {
 
 		_, err := remove(t, w.ContextWithoutConfig(""), approved(commands.RemoveOptions{Identifier: "main"}))
 		wantErr(t, err, `^Cannot remove main\.widgets\.localhost from here: nothing on disk records which Docker labels its resources carry\. `+
-			`Run 'treerig worktree remove main' from inside the repository that created it, or pass --label-namespace \(dev\.treerig unless that project set project\.label-namespace\)\.$`)
+			`Run 'treerig remove main' from inside the repository that created it, or pass --label-namespace \(dev\.treerig unless that project set project\.label-namespace\)\.$`)
 		if left := w.Docker.Owned(ref, "dev.oldns"); len(left) != 2 {
 			t.Fatalf("something was removed: %v", left)
 		}
@@ -341,7 +341,7 @@ func TestWorktreeRemoveWithoutConfig(t *testing.T) {
 	t.Run("outside a repository, with no name, there is nothing to remove and it says how to name one", func(t *testing.T) {
 		w, _, _ := twoRepositories(t)
 		_, err := remove(t, w.ContextWithoutConfig(""), approved(commands.RemoveOptions{}))
-		wantErr(t, err, `^There is no worktree to remove here: .* is not inside a Git worktree\. Name one with 'treerig worktree remove <worktree>'\.$`)
+		wantErr(t, err, `^There is no worktree to remove here: .* is not inside a Git worktree\. Name one with 'treerig remove <worktree>'\.$`)
 	})
 
 	t.Run("outside a repository a name nobody registered is the same error as inside one", func(t *testing.T) {

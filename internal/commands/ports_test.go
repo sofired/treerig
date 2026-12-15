@@ -1,6 +1,6 @@
 package commands_test
 
-// Loopback ports (#119): what `up`, `worktree remove`, `status` and
+// Loopback ports (#119): what `up`, `remove`, `status` and
 // `run` do with the port each routed service is allocated.
 
 import (

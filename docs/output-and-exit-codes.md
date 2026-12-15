@@ -15,7 +15,7 @@ see [Machine-readable output](json-output.md).
 
 `list` adds up to two lines to stderr only when stderr is a terminal, so that a
 person sees them and a script that captures stderr does not: how many
-directories are gone (`1 directory is gone: 'treerig worktree remove old-spike'
+directories are gone (`1 directory is gone: 'treerig remove old-spike'
 removes its worktree.`), and where the rest of the machine is. On a terminal,
 inside a repository, `treerig list` ends with the page's address when the router
 serves this root's URLs (`Every repository: 'treerig list --all', or
@@ -32,8 +32,8 @@ each prints a pointer to `list` (`[treerig] ERROR: 'treerig index' is now
 [Teardown pin](teardown-pin.md)). Exit 0 means `worktree remove` would run: the
 pin is intact, or there is none and this is a release build, which needs none.
 Anything else exits 1 with its reason on stderr, no pin on a development build
-included. The report's last line, `worktree remove: will run this binary`,
-`worktree remove: would refuse` or `worktree remove: will run this build (a
+included. The report's last line, `remove: will run this binary`,
+`remove: would refuse` or `remove: will run this build (a
 release; no pin needed)`, is part of the text form only; the `--json` document
 carries the same answer as `"removal"`: `"pin"`, `"this-build"` or `"refuse"`,
 in every case. What would make removal refuse besides the pin's own integrity (a

@@ -1,7 +1,7 @@
 package commands_test
 
 // Host routes (#6, docs/design/routing.md, decision 11): `route add`, `route
-// rm` and `route ls`, and what `up`, `down`, `worktree remove`, `status` and
+// rm` and `route ls`, and what `up`, `down`, `remove`, `status` and
 // `run` do with the routes they leave behind.
 
 import (
@@ -731,7 +731,7 @@ func TestHostRoutesAcrossTheLifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("worktree remove stops, with the record and the resources intact, when the host route files cannot be removed", func(t *testing.T) {
+	t.Run("remove stops, with the record and the resources intact, when the host route files cannot be removed", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root ignores directory permissions")
 		}
@@ -759,7 +759,7 @@ func TestHostRoutesAcrossTheLifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("worktree remove removes the host route files before the record, and only this worktree's", func(t *testing.T) {
+	t.Run("remove removes the host route files before the record, and only this worktree's", func(t *testing.T) {
 		rw := hostRouteWorld(t)
 		otherRepo, otherWt := "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"
 		if err := router.WriteHostFragment(rw.RouterState, otherRepo, otherWt, "web", router.HostFragmentDocument(otherRepo, otherWt, "web", "Host(`x`)", 1)); err != nil {

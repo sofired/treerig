@@ -74,7 +74,7 @@ func Restore(ctx context.Context, env *Env, opts RestoreOptions) error {
 // <worktree home>/backups/<UTC timestamp>: the worktree's home is already the
 // private (0700) place treerig keeps that worktree's own state, and a bundle
 // holds that worktree's data, so it inherits the same protection and needs no
-// location of the user's choosing. The price is that `worktree remove`
+// location of the user's choosing. The price is that `remove`
 // deletes the home, bundles included; a backup meant to outlive its
 // worktree is given a directory of its own. The command says where the
 // bundle went.
@@ -124,7 +124,7 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 	var inHome bool
 	err = locking.mutate(ctx, ref, host, false, func(ctx context.Context) error {
 		// The lock may have been held by someone else for minutes while this
-		// waited: a `worktree remove` can have finished in between, and an
+		// waited: a `remove` can have finished in between, and an
 		// `up` can have moved the worktree's domain or ports.
 		found, err := store.Find(ref.WorktreeID)
 		if err != nil {
@@ -199,7 +199,7 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 		cctx.Logger.Output(text.Printable(bundle))
 		cctx.Logger.Info(fmt.Sprintf("Backed up %s to %s.", host, bundle))
 		if inHome {
-			cctx.Logger.Info(fmt.Sprintf("That is inside the worktree's home, which '%s worktree remove' deletes; give '%s backup' a directory to keep a bundle longer.",
+			cctx.Logger.Info(fmt.Sprintf("That is inside the worktree's home, which '%s remove' deletes; give '%s backup' a directory to keep a bundle longer.",
 				cctx.CommandName, cctx.CommandName))
 		}
 	} else {
@@ -224,7 +224,7 @@ type preparedBundle struct {
 	// path is the absolute directory the hook is handed.
 	path string
 	// inHome reports that path is the default location under the worktree's
-	// home, which `worktree remove` deletes.
+	// home, which `remove` deletes.
 	inHome bool
 	// created reports that backup made path itself, so a failure that wrote
 	// nothing can take it away again.

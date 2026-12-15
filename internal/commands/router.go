@@ -35,7 +35,7 @@ import (
 // teardown, so no hostname keeps routing to ports the worktree is about to
 // give up. Called unconditionally by both DownWithContext and
 // RemoveWithContext — even for a worktree that was never routed at all, or
-// one the running process has no treerig.toml for at all (`worktree remove`
+// one the running process has no treerig.toml for at all (`remove`
 // can target a different worktree than the one it runs from) — because
 // removing nothing is success.
 //
@@ -269,7 +269,7 @@ func RouterUp(ctx context.Context, env *Env) error {
 	// `router up` again would otherwise leave that placeholder in place
 	// rather than showing every checkout again. Refreshed here, once the
 	// router is confirmed up and its own lock released, the same way `up`,
-	// `down` and `worktree remove` do (best effort: a stale or still-missing
+	// `down` and `remove` do (best effort: a stale or still-missing
 	// index must not turn a clean router start into a failure).
 	//
 	// This overview is bound to whatever repository env.Cwd happens to

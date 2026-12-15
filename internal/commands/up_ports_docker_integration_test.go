@@ -5,7 +5,7 @@ package commands_test
 // Pinned loopback ports (#119) on a real daemon: each routed service is
 // published on its own 127.0.0.1 port, the port survives a restart, a port
 // another program holds makes `up` refuse and --reallocate-port moves it, and
-// `worktree remove` releases the worktree's ports. Every port comes from the
+// `remove` releases the worktree's ports. Every port comes from the
 // test range (the walk fixture writes it to the scratch treerig root), never the
 // default one a developer's own worktrees use.
 
@@ -174,7 +174,7 @@ func TestLoopbackPortsOnARealDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	if status, _ := loopbackGet(port); status != 0 {
-		t.Fatalf("127.0.0.1:%d still answers after worktree remove", port)
+		t.Fatalf("127.0.0.1:%d still answers after remove", port)
 	}
 }
 

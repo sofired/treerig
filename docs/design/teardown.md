@@ -569,18 +569,18 @@ exit 1: a development build with no pin, a pin that cannot be used, or an intact
 pin whose store the gate would refuse (a control home inside a git work tree, a
 store others can write, or a noexec mount), the last as a warning first, with the
 gate's own words, in the text form and with `--json` alike (stdout stays the report
-or the document). The closing line says `worktree remove: would refuse (see the
+or the document). The closing line says `remove: would refuse (see the
 warning below)` for that last case, and a plain `would refuse` for the others, whose
 problem line below it is the error.
 
 | State | Stdout | Exit |
 | --- | --- | --- |
-| Intact, and the store acceptable to the gate | `Teardown pin: release 1.2.3 (linux_amd64)`, then `source`, `signer` (`none (digest supplied by you)` for a file pin), `binary <path> sha256 <hash> ok`, `pinned <time>`, `attestation not checked` for a release pin, and the unindented line `worktree remove: will run this binary` | 0 |
-| No pin, a development build | the line `worktree remove: would refuse` | 1 |
-| No pin, a release build | the line `worktree remove: will run this build (a release; no pin needed)`; stderr says none is needed and how to pin | 0 |
+| Intact, and the store acceptable to the gate | `Teardown pin: release 1.2.3 (linux_amd64)`, then `source`, `signer` (`none (digest supplied by you)` for a file pin), `binary <path> sha256 <hash> ok`, `pinned <time>`, `attestation not checked` for a release pin, and the unindented line `remove: will run this binary` | 0 |
+| No pin, a development build | the line `remove: would refuse` | 1 |
+| No pin, a release build | the line `remove: will run this build (a release; no pin needed)`; stderr says none is needed and how to pin | 0 |
 | Newer or foreign | nothing | 1 |
-| Intact, but the store is one the gate would refuse | the report, ending `worktree remove: would refuse (see the warning below)` | 1 |
-| No binary for this platform, or the binary missing or different | the report, with `missing` or `sha256 <found>, pinned <want>`, and the line `worktree remove: would refuse` | 1 |
+| Intact, but the store is one the gate would refuse | the report, ending `remove: would refuse (see the warning below)` | 1 |
+| No binary for this platform, or the binary missing or different | the report, with `missing` or `sha256 <found>, pinned <want>`, and the line `remove: would refuse` | 1 |
 
 The problem lines on stderr:
 

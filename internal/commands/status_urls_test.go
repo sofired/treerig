@@ -434,7 +434,7 @@ func TestStatusOfANamedWorktree(t *testing.T) {
 			t.Fatalf("printed = %q", printed)
 		}
 		want := "info: The directory of main.widgets.localhost is missing, so its services can't be listed. If a drive is not connected, connect it. " +
-			"Otherwise run 'treerig worktree remove main.widgets.localhost'. Directory: " + theirRoot
+			"Otherwise run 'treerig remove main.widgets.localhost'. Directory: " + theirRoot
 		if len(lines) != 1 || lines[0] != want {
 			t.Fatalf("stderr = %q", lines)
 		}

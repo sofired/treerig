@@ -355,7 +355,7 @@ func TestWorktreeRemove(t *testing.T) {
 		}
 	})
 
-	// #19: `worktree remove` only tears down what is already there, so —
+	// #19: `remove` only tears down what is already there, so —
 	// unlike `up` — it loads and proceeds against a [service.index] label
 	// or purpose that carries a control character.
 	t.Run("proceeds when a service index label or purpose carries a control character", func(t *testing.T) {
@@ -579,7 +579,7 @@ func TestWorktreeRemove(t *testing.T) {
 
 		_, err := remove(t, w.Context("", acme, nil), approved(commands.RemoveOptions{}))
 		owner := strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid())
-		wantErr(t, err, `(?s)owned by another user.*chown -R `+owner+` /d.*'treerig worktree remove' again`)
+		wantErr(t, err, `(?s)owned by another user.*chown -R `+owner+` /d.*'treerig remove' again`)
 		if current, _ := w.Context("", acme, nil).Registry.Current(ctx); current == nil {
 			t.Fatal("the registration went before the home did")
 		}
@@ -658,7 +658,7 @@ func TestWorktreeRemove(t *testing.T) {
 			t.Fatalf("late = %+v", late)
 		}
 		lines, _ := tc.Logger.Snapshot()
-		if !slices.Contains(lines, "info: feature-login.acme.localhost was already removed while 'treerig worktree remove' was waiting; nothing left to do.") {
+		if !slices.Contains(lines, "info: feature-login.acme.localhost was already removed while 'treerig remove' was waiting; nothing left to do.") {
 			t.Fatalf("lines = %v", lines)
 		}
 		for _, line := range lines {
@@ -678,7 +678,7 @@ func TestWorktreeRemove(t *testing.T) {
 		})
 
 		_, err := remove(t, tc, approved(commands.RemoveOptions{}))
-		wantErr(t, err, regexp.QuoteMeta("was re-labelled under dev.other while 'treerig worktree remove' was waiting; run it again"))
+		wantErr(t, err, regexp.QuoteMeta("was re-labelled under dev.other while 'treerig remove' was waiting; run it again"))
 		if left := w.Docker.Owned(ref, brand.LabelNamespace); len(left) != 2 {
 			t.Fatalf("destroyed something: %v", left)
 		}
@@ -696,7 +696,7 @@ func TestWorktreeRemove(t *testing.T) {
 	t.Run("refuses when this worktree was never registered", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		_, err := remove(t, w.Context("", acme, nil), approved(commands.RemoveOptions{}))
-		wantErr(t, err, regexp.QuoteMeta("This worktree is not registered; nothing to remove. Name another with 'treerig worktree remove <worktree>'."))
+		wantErr(t, err, regexp.QuoteMeta("This worktree is not registered; nothing to remove. Name another with 'treerig remove <worktree>'."))
 	})
 }
 

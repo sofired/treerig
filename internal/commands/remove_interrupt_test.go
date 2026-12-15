@@ -161,7 +161,7 @@ func wantNotice(t *testing.T, lines []string, want string) {
 
 func TestWorktreeRemoveInterrupted(t *testing.T) {
 	const host = "feature-login.acme.localhost"
-	const both = "'treerig worktree remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again."
+	const both = "'treerig remove' finishes the removal, 'treerig up' calls it off and runs the seed hook again."
 
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		sig := sig
@@ -215,7 +215,7 @@ func TestWorktreeRemoveInterrupted(t *testing.T) {
 	t.Run("names the command as it was run, and a target given as a slug by its UUID", func(t *testing.T) {
 		out := interruption{match: " volume rm ", nth: 1, commandName: "bt", options: commands.RemoveOptions{Identifier: "feature-login", Domain: acme}}.remove(t)
 		wantNotice(t, out.lines, "Interrupted (SIGINT) while removing "+host+". Removed so far: nothing confirmed yet. "+
-			"It is still registered and now reads 'removing': 'bt worktree remove "+out.targetID+"' finishes the removal, "+
+			"It is still registered and now reads 'removing': 'bt remove "+out.targetID+"' finishes the removal, "+
 			"'bt up' calls it off and runs the seed hook again.")
 	})
 
@@ -223,21 +223,21 @@ func TestWorktreeRemoveInterrupted(t *testing.T) {
 		out := interruption{match: " volume rm ", nth: 1, options: commands.RemoveOptions{Identifier: "."}}.remove(t)
 		uuid := out.targetID
 		wantNotice(t, out.lines, "Interrupted (SIGINT) while removing "+host+". Removed so far: nothing confirmed yet. "+
-			"It is still registered and now reads 'removing': 'treerig worktree remove "+uuid+"' finishes the removal, "+
+			"It is still registered and now reads 'removing': 'treerig remove "+uuid+"' finishes the removal, "+
 			"'treerig up' calls it off and runs the seed hook again.")
 	})
 
 	t.Run("keeps a target given as a host or a UUID as it was named", func(t *testing.T) {
 		out := interruption{match: " volume rm ", nth: 1, options: commands.RemoveOptions{Identifier: host}}.remove(t)
 		wantNotice(t, out.lines, "Interrupted (SIGINT) while removing "+host+". Removed so far: nothing confirmed yet. "+
-			"It is still registered and now reads 'removing': 'treerig worktree remove "+host+"' finishes the removal, "+
+			"It is still registered and now reads 'removing': 'treerig remove "+host+"' finishes the removal, "+
 			"'treerig up' calls it off and runs the seed hook again.")
 	})
 
 	t.Run("leaves out up when the target is another worktree", func(t *testing.T) {
 		out := interruption{match: " volume rm ", nth: 1, others: true, options: commands.RemoveOptions{Identifier: "feature-other"}}.remove(t)
 		wantNotice(t, out.lines, "Interrupted (SIGINT) while removing feature-other.acme.localhost. Removed so far: nothing confirmed yet. "+
-			"It is still registered and now reads 'removing': 'treerig worktree remove "+out.targetID+"' finishes the removal.")
+			"It is still registered and now reads 'removing': 'treerig remove "+out.targetID+"' finishes the removal.")
 	})
 
 	t.Run("keeps the registration and the home", func(t *testing.T) {

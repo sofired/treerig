@@ -298,7 +298,7 @@ func TestTeardownProbe(t *testing.T) {
 		f := newGateFixture(t)
 		f.execErr = nil
 		_ = f.remove(commands.RemoveOptions{Identifier: "x", Domain: "acme.localhost", LabelNamespace: "dev.example", Yes: true, Version: "0.1.0-rc.3"})
-		if len(f.probes) != 0 || len(f.calls) != 1 || !strings.Contains(strings.Join(f.calls[0].argv, " "), "worktree remove") {
+		if len(f.probes) != 0 || len(f.calls) != 1 || !strings.Contains(strings.Join(f.calls[0].argv, " "), "remove") {
 			t.Fatalf("probes %d, exec calls %+v; want the relocation, with the caller's argv, and no probe", len(f.probes), f.calls)
 		}
 	})

@@ -95,6 +95,10 @@ release may change commands, output and exit codes. [Upgrading to
 - The overview page and the hints that name a command to run say `treerig
   remove`, not `treerig worktree remove`
   ([#334](https://github.com/sofired/treerig/pull/334)).
+- The messages and hints of `list`, `doctor`, `status`, `backup`, `dev`, `up`,
+  `teardown` and an interrupted removal, and `teardown status`'s last line, say
+  `treerig remove`, not `treerig worktree remove`
+  ([#335](https://github.com/sofired/treerig/pull/335)).
 - The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
   of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
 
