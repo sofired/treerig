@@ -92,8 +92,8 @@ release may change commands, output and exit codes. [Upgrading to
 
 ### Changed
 
-- The overview page and the hints that name a command to run say `treerig
-  remove`, not `treerig worktree remove`
+- The overview page, and the hint in `list` and `doctor` for a worktree Git
+  no longer lists, say `treerig remove`, not `treerig worktree remove`
   ([#334](https://github.com/sofired/treerig/pull/334)).
 - The messages and hints of `list`, `doctor`, `status`, `backup`, `dev`, `up`,
   `teardown` and an interrupted removal, and `teardown status`'s last line, say

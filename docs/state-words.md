@@ -72,8 +72,8 @@ points Git at the new place.
 A worktree Git no longer lists at all (after `git worktree remove` or `git
 worktree prune`) is judged the same way, from the directory the last `up`
 recorded for it. With no directory recorded it is `unknown`: `Git does not list
-it and no directory was recorded for it: run 'treerig remove <slug>' if
-it is gone.` It is also `unknown`, not `directory missing`, while Git lists any
+it and no directory was recorded for it: run 'treerig remove <slug>' if it is
+gone.` It is also `unknown`, not `directory missing`, while Git lists any
 worktree whose identity could not be read, that could not be examined, or that
 treerig has no identity for somewhere else: that one might be this worktree,
 moved. The result records whether the verdict came from Git's entry for the

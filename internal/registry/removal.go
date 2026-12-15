@@ -165,7 +165,7 @@ func (s *Store) examineMarker(worktreeID string) (markerKind, error) {
 		}
 	}
 	return markerUnusable, clierr.Newf("Removal marker is not in a format %s wrote. It only records that a removal began: delete it, "+
-		"and run `remove` again if the worktree is to go: %s", brand.Name, file)
+		"and run `%s remove` again if the worktree is to go: %s", brand.Name, brand.Name, file)
 }
 
 // Removing reports whether a removal of worktreeID was started and has not
