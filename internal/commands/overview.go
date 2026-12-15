@@ -97,6 +97,7 @@ const overviewDockerBudget = 5 * time.Second
 func overviewReader(cctx *CommandContext, use overviewUse) *overview.Service {
 	return overview.NewService(overview.Options{
 		ControlHome:        cctx.ControlHome,
+		Home:               cctx.UserHome,
 		RouterPort:         cctx.RouterPort,
 		IndexFile:          cctx.RouterState.IndexFile,
 		Lock:               routerLockScope(cctx.RouterState, ""),

@@ -92,7 +92,7 @@ func runScenario11Helper(role string) int {
 				childEnv := filterHelperEnv(os.Environ())
 				childEnv = append(childEnv, helperRoleEnv+"=child-hold-fd", helperChildReadyEnv+"="+os.Getenv(helperChildReadyEnv))
 				go func() {
-					_, _ = osrun.New().Run(ctx, run.Spec{
+					_, _ = osrun.NewWithEnviron(os.Environ()).Run(ctx, run.Spec{
 						Command: self, Env: childEnv, InheritLocks: true, AllowFailure: true,
 					})
 				}()

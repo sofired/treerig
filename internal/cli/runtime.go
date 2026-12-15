@@ -15,9 +15,10 @@ import (
 	"github.com/sofired/treerig/internal/run"
 )
 
-// newRunner builds the runner every leaf action gets as commands.Env.Runner;
-// wiring.go sets it to osrun.New.
-var newRunner func() run.Runner
+// newRunner builds the runner every leaf action gets as commands.Env.Runner.
+// MainProcess sets it once, at process start, to the real osrun runner; Main
+// leaves it alone, so a test that wants real subprocesses sets it in TestMain.
+var newRunner func(environ []string) run.Runner
 
 // envBuilder returns a program.buildEnv closure: everything it closes
 // over is fixed for the whole invocation except configPath, which is only
@@ -31,7 +32,7 @@ var newRunner func() run.Runner
 // own entry point, the only caller allowed to let a verb replace this
 // process's image. releases becomes commands.Env.Releases the same way: nil
 // from Main, so no in-process test reaches the network.
-func envBuilder(commandName, invocation string, console *logger.Console, getenv layout.Getenv, stdin io.Reader, stderr io.Writer, life *lifecycle.Lifecycle, args []string, executable func() (string, error), execFn func(argv0 string, argv, envv []string) error, releases releasefetch.Fetcher, passwdHome string) func(configPath string) (*commands.Env, error) {
+func envBuilder(commandName, invocation string, console *logger.Console, getenv layout.Getenv, environ []string, stdin io.Reader, stderr io.Writer, life *lifecycle.Lifecycle, args []string, executable func() (string, error), execFn func(argv0 string, argv, envv []string) error, releases releasefetch.Fetcher, passwdHome string) func(configPath string) (*commands.Env, error) {
 	return func(configPath string) (*commands.Env, error) {
 		cwd, err := layout.PhysicalWd()
 		if err != nil {
@@ -39,7 +40,7 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 		}
 		var runner run.Runner
 		if newRunner != nil {
-			runner = newRunner()
+			runner = newRunner(environ)
 		}
 		var chdir func(string) error
 		if execFn != nil {
@@ -50,7 +51,7 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 			Invocation:  invocation,
 			Logger:      console,
 			Getenv:      getenv,
-			Environ:     os.Environ(),
+			Environ:     environ,
 			OS:          runtime.GOOS,
 			Arch:        runtime.GOARCH,
 			Args:        args,

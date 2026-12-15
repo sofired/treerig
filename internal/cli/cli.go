@@ -16,6 +16,8 @@ import (
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/releasefetch"
 	"github.com/sofired/treerig/internal/run"
+	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/spf13/cobra"
 )
 
 // startLifecycle is the process's one signal handler: the first SIGINT, SIGTERM or
@@ -44,8 +46,8 @@ var startLifecycle = func(log logger.Logger) *lifecycle.Lifecycle {
 // remove --yes` — no -test.run filter — which restarts the whole suite in
 // place rather than the real treerig CLI; #7's own fix shipped this bug once
 // already; see MainProcess and internal/cli's relocation tests.
-func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv) int {
-	return runMain(args, stdin, stdout, stderr, getenv, nil, nil, nil, "")
+func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv, environ []string) int {
+	return runMain(args, stdin, stdout, stderr, getenv, environ, nil, nil, nil, "")
 }
 
 // MainProcess is Main for the one caller allowed to hand `worktree remove`
@@ -53,16 +55,24 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layou
 // gate that fails closed: cmd/treerig's own main().
 // Only there is "this process" guaranteed to be a real treerig build rather
 // than a go test binary, or anything else that happens to link this
-// package — the same "only the entry point reads the environment" spirit
-// AGENTS.md asks of everything else this build reads from its process.
-func MainProcess(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv) int {
-	return runMain(args, stdin, stdout, stderr, getenv, os.Executable, osExec, releasefetch.NewHTTP(newReleaseClient()), passwdHome())
+// package.
+//
+// It is the second entry point: the process's values reach it as parameters
+// (environ is os.Environ() in main: what children inherit and what commands
+// are resolved against), and it sets the two package-wide settings the
+// process needs, once, before anything runs: the real subprocess runner, and
+// cobra's command order (not alphabetical, so help lists the everyday
+// workflow first). Those are globals, so it must not be called concurrently.
+func MainProcess(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv, environ []string) int {
+	newRunner = func(environ []string) run.Runner { return osrun.NewWithEnviron(environ) }
+	cobra.EnableCommandSorting = false
+	return runMain(args, stdin, stdout, stderr, getenv, environ, os.Executable, osExec, releasefetch.NewHTTP(newReleaseClient()), passwdHome())
 }
 
 // runMain is Main and MainProcess's shared body; executable and execFn are
 // commands.Env's own Executable and Exec, and releases its Releases (nil from
 // Main, real from MainProcess) — see envBuilder.
-func runMain(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv, executable func() (string, error), execFn func(argv0 string, argv, envv []string) error, releases releasefetch.Fetcher, passwdHome string) int {
+func runMain(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv, environ []string, executable func() (string, error), execFn func(argv0 string, argv, envv []string) error, releases releasefetch.Fetcher, passwdHome string) int {
 	var programPath string
 	if len(args) > 0 {
 		programPath = args[0]
@@ -90,7 +100,7 @@ func runMain(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv la
 
 	exitCode := new(int)
 	p := &program{
-		buildEnv: envBuilder(commandName, invocation, console, getenv, stdin, stderr, life, args, executable, execFn, releases, passwdHome),
+		buildEnv: envBuilder(commandName, invocation, console, getenv, environ, stdin, stderr, life, args, executable, execFn, releases, passwdHome),
 		exitCode: exitCode,
 		// The console is the logger every Env gets, so -v reaches it here.
 		verbosity: console,

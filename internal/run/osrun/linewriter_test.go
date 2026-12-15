@@ -168,7 +168,7 @@ func TestRunShowsAndHidesLines(t *testing.T) {
 		var result run.Result
 		stdout, stderr := captureStreams(t, func() {
 			var err error
-			result, err = New().Run(context.Background(), run.Spec{Command: "sh", Args: []string{"-c", script}, Output: run.TeeToStderr, HideLine: hide})
+			result, err = NewWithEnviron(os.Environ()).Run(context.Background(), run.Spec{Command: "sh", Args: []string{"-c", script}, Output: run.TeeToStderr, HideLine: hide})
 			if err != nil {
 				t.Error(err)
 			}
@@ -185,7 +185,7 @@ func TestRunShowsAndHidesLines(t *testing.T) {
 		var mu sync.Mutex
 		var seen []string
 		stdout, stderr := captureStreams(t, func() {
-			if _, err := New().Run(context.Background(), run.Spec{Command: "sh", Args: []string{"-c", script}, Output: run.Capture,
+			if _, err := NewWithEnviron(os.Environ()).Run(context.Background(), run.Spec{Command: "sh", Args: []string{"-c", script}, Output: run.Capture,
 				Observe: func(line string) { mu.Lock(); seen = append(seen, line); mu.Unlock() }}); err != nil {
 				t.Error(err)
 			}

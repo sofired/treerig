@@ -175,7 +175,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		}
 
 		controlHome := filepath.Join(w.dir, "control-home", "control-home")
-		identities := registry.NewIdentityService(w.worktree, osrun.New(), []string{"PATH=" + os.Getenv("PATH")})
+		identities := registry.NewIdentityService(w.worktree, osrun.NewWithEnviron(os.Environ()), []string{"PATH=" + os.Getenv("PATH")})
 		identity, err := registrytest.Register(context.Background(), controlHome, identities, w.worktree, "acme.localhost", "feature-login", nil, "complete")
 		if err != nil {
 			t.Fatal(err)

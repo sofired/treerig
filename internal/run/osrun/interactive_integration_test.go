@@ -9,7 +9,7 @@ package osrun
 // test binary, re-executed under TREERIG_PTY_HELPER=1 (a package-scoped
 // TestMain, the same pattern os/exec's own tests use for a helper process)
 // so it runs with the pty as its own real fd 0 and reports what
-// osrun.New().Run() did to a result file, since the pty's own stream is
+// osrun.NewWithEnviron(os.Environ()).Run() did to a result file, since the pty's own stream is
 // busy carrying the interactive child's own terminal session.
 
 import (
@@ -42,7 +42,7 @@ const argSep = "\x1f"
 
 // TestMain lets this test binary also serve as the "treerig" stand-in these
 // tests run under a pty: with TREERIG_PTY_HELPER=1 it runs one
-// osrun.New().Run(Output: Interactive) call and exits, never entering the
+// osrun.NewWithEnviron(os.Environ()).Run(Output: Interactive) call and exits, never entering the
 // normal test machinery.
 func TestMain(m *testing.M) {
 	if os.Getenv("TREERIG_PTY_HELPER") == "1" {
@@ -89,7 +89,7 @@ func ptyHelperMain() int {
 	lc.Start()
 	ctx := run.WithRepeated(lc.Context(), lc.Repeated())
 
-	result, runErr := New().Run(ctx, run.Spec{
+	result, runErr := NewWithEnviron(os.Environ()).Run(ctx, run.Spec{
 		// AllowFailure: an interactive session's own exit code or death by
 		// signal is not treerig's failure to report — Failure's "Command
 		// failed (…)" wrapping is for a command whose success or failure

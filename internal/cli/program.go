@@ -20,14 +20,6 @@ import (
 	"github.com/sofired/treerig/internal/teardown"
 )
 
-// init turns off cobra's alphabetical sorting of subcommands, a
-// package-wide setting, so help lists them in the order buildProgram adds
-// them: the everyday workflow first. It is set once here, never per call,
-// so concurrent Main calls never write it.
-func init() {
-	cobra.EnableCommandSorting = false
-}
-
 // errVersionRequested is root's PersistentPreRunE's own signal that it has
 // already printed the version and decided the exit code (0): runMain
 // recognises it and returns without going through report() or clierr.Code,

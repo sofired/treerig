@@ -72,6 +72,9 @@ break them are not merged.
   rename.
 - **Only the entry point reads the environment.** Library code receives argv
   names, the working directory and environment values as parameters.
+  `internal/style`'s `TestOnlyTheEntryPointReadsTheEnvironment` fails on the
+  environment readers it lists, outside `cmd/treerig` and test files, unless
+  its allow-list names the use and says why.
 - **No new "checkout".** Write *worktree*, *directory* or *environment*
   instead, and remove an existing "checkout" from code or text you are
   rewriting anyway. Git's own `git checkout` and `actions/checkout` stay.
