@@ -206,7 +206,7 @@ func TestClosedStreamsThroughTheBinary(t *testing.T) {
 		})
 	}
 
-	t.Run("up finishes when a hook writes a great deal to a closed stderr: hook output is shown through a writer that drops errors", func(t *testing.T) {
+	t.Run("up finishes when a hook writes to a closed stderr: hook output is shown through a writer that drops errors", func(t *testing.T) {
 		f := newUpFixture(t)
 		if err := os.WriteFile(filepath.Join(f.state, "hook-noisy"), nil, 0o600); err != nil {
 			t.Fatal(err)

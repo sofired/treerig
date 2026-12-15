@@ -102,8 +102,8 @@ func watchClosed(child context.Context, cancel context.CancelCauseFunc, state cl
 	}
 }
 
-// ctrlC is the status of a process ended by SIGINT, as a shell reports it.
-const ctrlC = 128 + int(syscall.SIGINT)
+// CtrlC is the status of a process ended by SIGINT, as a shell reports it.
+const CtrlC = 128 + int(syscall.SIGINT)
 
 // OutputClosed reports whether a follower's end, as Run reported it (err and
 // result), is the output closing rather than the follower failing:
@@ -127,5 +127,5 @@ func OutputClosed(ctx context.Context, err error, result Result) bool {
 	if result.Signal == syscall.SIGPIPE {
 		return true
 	}
-	return result.Signal == 0 && result.ExitCode != 0 && result.ExitCode != ctrlC && IsClosed(ctx)
+	return result.Signal == 0 && result.ExitCode != 0 && result.ExitCode != CtrlC && IsClosed(ctx)
 }

@@ -33,7 +33,8 @@ for SIGHUP (see
 own, because Docker went away or every container is gone, ends the session
 with a message on stderr and its own exit code (1 when it exited 0). A
 `kill -9` of treerig itself frees the lock with the process but leaves the log
-follower running on its own; end it with `kill`. A session whose stdout or stderr closes (`treerig dev | head -1`) stops the
+follower running on its own; end it with `kill`.
+A session whose stdout or stderr closes (`treerig dev | head -1`) stops the
 follower and releases the lock as Ctrl-C does, prints a notice, and exits 0
 ([Closed output](output-and-exit-codes.md#closed-output)).
 

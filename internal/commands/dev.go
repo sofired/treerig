@@ -56,10 +56,6 @@ func DevWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router,
 	return err
 }
 
-// ctrlC is the status a session ended by Ctrl-C exits with: 128 plus SIGINT,
-// as a shell reports a command a SIGINT ended and as `run` does.
-const ctrlC = 128 + int(syscall.SIGINT)
-
 // containerPoll is how often a session checks that its worktree still has a
 // container; a variable so a test need not wait out the real interval.
 var containerPoll = 5 * time.Second
@@ -153,8 +149,8 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 	}
 	// A follower ended by SIGINT reports 128+SIGINT too, so one test covers
 	// both it and Compose handling the interrupt itself.
-	if result.ExitCode == ctrlC {
-		return clierr.Ended(sessionEnded(cctx, host, syscall.SIGINT, noContainers.Load()), ctrlC)
+	if result.ExitCode == run.CtrlC {
+		return clierr.Ended(sessionEnded(cctx, host, syscall.SIGINT, noContainers.Load()), run.CtrlC)
 	}
 	status := fmt.Sprintf("; \"%s status\" shows what is running.", cctx.CommandName)
 	code := max(result.ExitCode, 1)

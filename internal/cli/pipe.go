@@ -49,13 +49,14 @@ func (c *closedStreams) guard(w io.Writer) io.Writer {
 
 // probe looks at the guarded streams now, without writing, and reports
 // whether any has no reader: a pipe whose reader has exited or closed its
-// end, or a socket whose peer has. A stream found so is marked closed, as a dropped write would. On
-// Linux a pipe's write end reports it to poll as POLLERR once the last
-// reader is gone. A terminal, a regular file and a device are never closed,
-// whatever poll says of them: only a pipe or a socket can lose its reader, and
-// a terminal's hangup is the session's own signals' business. Where poll does
-// not report it (macOS has not been verified to), probe finds nothing and
-// the dropped write is what ends a follower.
+// end, or a socket whose peer has. A stream found so is marked closed, as a
+// dropped write would. On Linux a pipe's write end reports it to poll as
+// POLLERR once the last reader is gone. A terminal, a regular file and a
+// device are never closed, whatever poll says of them: only a pipe or a
+// socket can lose its reader, and a terminal's hangup is the session's own
+// signals' business. Where poll does not report it (macOS has not been
+// verified to), probe finds nothing and the dropped write is what ends a
+// follower.
 func (c *closedStreams) probe() bool {
 	select {
 	case <-c.done:
