@@ -140,6 +140,27 @@ func TestTeardownGate(t *testing.T) {
 		}
 	})
 
+	t.Run("the top-level remove and rm go through the same gate as worktree remove", func(t *testing.T) {
+		for _, name := range []string{"remove", "rm"} {
+			dir, stored := pinnedRoot(t)
+			result := runTreerig(t, invoked, dir, []string{name, "--yes"}, treerigOptions{})
+			want := "Running the pinned teardown binary " + stored + " (release pinned-label) to remove this worktree.\n" +
+				"Running as the pinned teardown binary (version pinned-test).\n"
+			if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, want) || strings.Contains(result.Stderr, "invoked-9.9.9") {
+				t.Fatalf("%s = %+v\nwant stderr to start with\n%s", name, result, want)
+			}
+		}
+		dir := scratchTeardownRoot(t)
+		result := runTreerig(t, invoked, dir, []string{"rm", "--yes", "--dev-teardown"}, treerigOptions{})
+		if result.Code != 1 || strings.Count(result.Stderr, "WARNING: Removing with this build's own code") != 1 {
+			t.Fatalf("rm --dev-teardown = %+v", result)
+		}
+		plain := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
+		if !strings.Contains(plain.Stderr, "Refusing to remove this worktree: this is a development build") {
+			t.Fatalf("remove with no pin = %+v", plain)
+		}
+	})
+
 	t.Run("the pinned build's line proves its code ran: only it knows its version", func(t *testing.T) {
 		dir, _ := pinnedRoot(t)
 		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})

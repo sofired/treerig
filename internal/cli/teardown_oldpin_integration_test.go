@@ -191,6 +191,21 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		return w
 	}
 
+	t.Run("the top-level remove and rm run the pin as `worktree remove <uuid>` too", func(t *testing.T) {
+		w := setup(t)
+		for _, name := range []string{"remove", "rm"} {
+			result := runIn(t, w, w.dir, []string{name, "--yes", "feature-login"}, treerigOptions{argv0: "trig"})
+			got, ok := readOldPinRun(t, w.record)
+			if !ok {
+				t.Fatalf("%s: the pin was never run: %+v", name, result)
+			}
+			want := []string{"trig", "worktree", "remove", "--yes", "--config", filepath.Join(w.main, brand.ConfigFile), w.uuid}
+			if result.Code != 1 || !slices.Equal(got.Args, want) {
+				t.Fatalf("%s: argv = %q, result = %+v\nwant argv %q", name, got.Args, result, want)
+			}
+		}
+	})
+
 	t.Run("a registered worktree is run from its main worktree as `worktree remove <uuid>`, with --config, the caller's name and a filtered environment", func(t *testing.T) {
 		w := setup(t)
 		// Nothing of the invoked build's own flags and nothing it does not

@@ -87,7 +87,7 @@ release may change commands, output and exit codes. [Upgrading to
   unique name ([#224](https://github.com/sofired/treerig/pull/224)).
 - `remove` (alias `rm`) is the same as `worktree remove` for now: the same flags
   and prompt, and the worktree's directory is kept
-  ([#211](https://github.com/sofired/treerig/issues/211);
+  ([#332](https://github.com/sofired/treerig/pull/332);
   [upgrading](docs/upgrading-to-1.0.md#if-you-ran-x-run-y)).
 
 ### Changed

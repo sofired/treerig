@@ -39,8 +39,8 @@ package cli_test
 // list-missing-file, help-list and complete-list-flags pin `list` (#204).
 //
 // help-remove, help-rm, help-cmd-remove, complete-remove-flags,
-// complete-rm-flags and the err-*-remove and err-*-top-r* cases pin the
-// top-level `remove` and its alias `rm` (#211 step 1a), which run
+// complete-rm-flags and the err-* cases whose name contains remove or top-r
+// pin the top-level `remove` and its alias `rm` (#211 step 1a), which run
 // `worktree remove`'s code until step 1f turns that into a stub.
 //
 // help-all, help-cmd-all-status and help-help pin `help --all` (#199); the

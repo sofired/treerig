@@ -108,12 +108,12 @@ Alias: `ls`. Lists this repository's worktrees with their state, the URL of the 
 treerig remove [worktree] [--config <path>] [--domain <domain>] [--label-namespace <namespace>] [--yes]
 ```
 
-Alias: `rm`. The same as [`worktree remove`](#worktree-remove) today: same code, same flags, same prompt, same exit codes. It removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory; removing that arrives in a later release.
+Alias: `rm`. Removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory. It proves each resource belongs to the worktree before it removes it, and asks you to type the hostname unless you pass `--yes`. It behaves as [`worktree remove`](#worktree-remove) does.
 
-- **Flags:** those of `worktree remove`. Every build also accepts `--dev-teardown`, which `--help` does not list.
+- **Flags:** `--domain` narrows a slug registered under more than one domain; `--label-namespace` supplies the Docker label namespace when nothing on disk records it; `--yes` skips the confirmation phrase. Every build also accepts `--dev-teardown`, which `--help` does not list: it removes with the invoked build instead of the pinned binary, and warns on every run (see [Teardown pin](teardown-pin.md)).
 - **Stdout:** nothing.
-- **Stderr:** the plan, the confirmation prompt, progress, and any refusal.
-- **Exit:** 0; 1 on a refusal or failure, including a development build with no pinned teardown binary.
+- **Stderr:** the plan, the confirmation prompt, progress, and any refusal. When a pin is used, two lines naming the pinned binary.
+- **Exit:** 0; 1 on a refusal or failure, including a development build with no pinned teardown binary; a signal after the removal started ends it with that signal and leaves the worktree reading `removing`.
 - **Example:** `treerig remove feature-x --yes`
 - **Detail:** [Removing a worktree](worktrees.md#removing-a-worktree), [Teardown pin](teardown-pin.md).
 
