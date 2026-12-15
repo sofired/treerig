@@ -201,7 +201,7 @@ func TeardownPin(ctx context.Context, env *Env, options TeardownPinOptions) erro
 	return installPin(env, options, binary, release, platform, func(now time.Time) teardown.Pin {
 		return teardown.FilePin(path, release, platform, want, now)
 	}, func(existing teardown.Pin, found bool, outcome teardown.Outcome) string {
-		return pinPlan(existing, found, outcome, platform, want, [][2]string{{"signer", noSignerText + "; no signature was checked"}})
+		return pinPlan(env.CommandName, existing, found, outcome, platform, want, [][2]string{{"signer", noSignerText + "; no signature was checked"}})
 	})
 }
 
@@ -343,7 +343,7 @@ func reasonWithoutPath(err error) string {
 // are name, value pairs between "source" and "platform". Every value is
 // borrowed from the network, the file system or a pin on disk, so each goes
 // through text.Printable.
-func pinPlan(existing teardown.Pin, found bool, outcome teardown.Outcome, platform, digest string, extra [][2]string) string {
+func pinPlan(commandName string, existing teardown.Pin, found bool, outcome teardown.Outcome, platform, digest string, extra [][2]string) string {
 	current := "none"
 	if found {
 		current = text.Printable(existing.Release)
@@ -362,7 +362,7 @@ func pinPlan(existing teardown.Pin, found bool, outcome teardown.Outcome, platfo
 	for _, row := range rows {
 		lines = append(lines, "  "+text.PadEnd(row[0], 8)+"  "+row[1])
 	}
-	lines = append(lines, "  `remove` will run this binary instead of the build you invoke.")
+	lines = append(lines, fmt.Sprintf("  `%s remove` will run this binary instead of the build you invoke.", commandName))
 	return strings.Join(lines, "\n")
 }
 

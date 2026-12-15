@@ -12,7 +12,7 @@ the order of the table.
 
 | Text | JSON | Means |
 |---|---|---|
-| `removing` | `removing` | `worktree remove` started and did not finish; run it again to finish. |
+| `removing` | `removing` | `remove` started and did not finish; run it again to finish. |
 | `directory missing` | `directory_missing` | Git, asked successfully, no longer has the worktree's directory ([below](#directory-missing)). |
 | `unknown` | `unknown` | Docker or Git didn't answer, a record could not be read, or a service is in a state treerig has no word for (or exited without a code), so the state cannot be told. A hint names the cause. |
 | `starting` | `starting` | A service is running and its health check has not passed yet. |

@@ -492,7 +492,7 @@ func TestTeardownPinConfirmation(t *testing.T) {
 			"  source    file:" + f.file + "\n" +
 			"  signer    none (digest supplied by you); no signature was checked\n" +
 			"  platform  linux_amd64  sha256 " + f.digest + "\n" +
-			"  `remove` will run this binary instead of the build you invoke.\n\n" +
+			"  `treerig remove` will run this binary instead of the build you invoke.\n\n" +
 			"Type this exact phrase to continue:\n\n  pin teardown binary\n\n> "
 		if f.stderr.String() != want {
 			t.Fatalf("stderr =\n%s\nwant\n%s", f.stderr.String(), want)

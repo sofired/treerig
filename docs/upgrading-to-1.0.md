@@ -57,6 +57,10 @@ the worktree's directory. Use either name.
   `list` prints WORKTREE, STATE, URL and DIRECTORY columns (REPOSITORY too, with
   `--all`) where `worktree list` printed HOST, STATE, BRANCH and ROOT. A script
   that cut these columns reads `--json` instead.
+- The last line of `teardown status` reads `remove: will run this binary`,
+  `remove: would refuse` or `remove: will run this build (a release; no pin
+  needed)`, not `worktree remove: …`. A script that matched the old text matches
+  `remove:` instead.
 - `down` in a worktree with nothing running says `<host> is not running.
   Nothing to stop.`; it says `<host> is down.` only when it stopped something.
 

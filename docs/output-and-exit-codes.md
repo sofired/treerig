@@ -29,7 +29,7 @@ each prints a pointer to `list` (`[treerig] ERROR: 'treerig index' is now
 
 `teardown pin` writes only its notices to stderr, and nothing to stdout.
 `teardown status` writes its report to stdout, and takes `--json` (see
-[Teardown pin](teardown-pin.md)). Exit 0 means `worktree remove` would run: the
+[Teardown pin](teardown-pin.md)). Exit 0 means `remove` would run: the
 pin is intact, or there is none and this is a release build, which needs none.
 Anything else exits 1 with its reason on stderr, no pin on a development build
 included. The report's last line, `remove: will run this binary`,

@@ -27,10 +27,10 @@
 # legs    Runs the three legs against BIN, each in its own scratch TREERIG_HOME
 #         and TREERIG_CONTROL_HOME, in a scratch git checkout with a minimal
 #         treerig.toml, with no terminal:
-#           pin      `teardown pin`, `teardown status`, then `remove`
-#                    must say both pinned-binary lines;
-#           no-pin   `remove` must not meet the gate, and `teardown
-#                    status --json` must say removal runs this build;
+#           pin      `teardown pin`, `teardown status`, then `remove` must
+#                    say both pinned-binary lines;
+#           no-pin   `remove` must not meet the gate, and `teardown status
+#                    --json` must say removal runs this build;
 #           corrupt  a pinned binary that was overwritten must be refused.
 #         Every `remove` stops after the gate: the checkout is not a
 #         registered worktree, so it ends at "not registered; nothing to

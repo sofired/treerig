@@ -1529,7 +1529,7 @@ As built (`.github/workflows/release-smoke.yml`, with the checks in
 
 **Strings step 6 changed** (goldens reviewed with #146; `<pin command>` is rendered
 by `pinCommandFor` from the running version, as "The pin command" says): the last plan line of `teardown pin`, from "`worktree remove` does not
-run this binary yet." to "`worktree remove` will run this binary instead of the
+run this binary yet." to "`treerig remove` will run this binary instead of the
 build you invoke."; the help text of `teardown` (which says a development build's `worktree remove`
 refuses without a pin, a release build's removes with itself, either runs the
 pinned binary when one exists, and `--dev-teardown` removes with the invoked
@@ -1537,8 +1537,8 @@ build) and of `teardown status` (which says what `worktree remove` would do); `d
 the README's roadmap and safety text, `docs/worktrees.md`, `docs/glossary.md`,
 `docs/troubleshooting.md`, `SECURITY.md`'s first in-scope item and `AGENTS.md`
 ("Running things safely"); the help text of `worktree remove` (adds
-`--dev-teardown`); `status` gains the unindented line `worktree remove: will run
-this binary` (intact) or `worktree remove: would refuse` (otherwise) after its
+`--dev-teardown`); `status` gains the unindented line `remove: will run
+this binary` (intact) or `remove: would refuse` (otherwise) after its
 report, in the text form only (its exit codes are redefined by the rework below); and the removal
 refusals, the two lines and the warning above appear, in the frozen
 `worktree remove` goldens as the two lines (the stored binary's name scrubbed to

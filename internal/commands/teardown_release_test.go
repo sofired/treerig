@@ -585,7 +585,7 @@ func TestTeardownPinReleasePlan(t *testing.T) {
 			"  signer    https://github.com/sofired/treerig/.github/workflows/release.yml@refs/tags/v1.2.3  (cosign verified)\n" +
 			"  cosign    " + f.cosign + "  (3.0.6)\n" +
 			"  platform  linux_amd64  sha256 " + binary + "\n" +
-			"  `remove` will run this binary instead of the build you invoke.\n\n" +
+			"  `treerig remove` will run this binary instead of the build you invoke.\n\n" +
 			"Type this exact phrase to continue:\n\n  pin teardown binary\n\n> "
 		if f.stderr.String() != want {
 			t.Fatalf("plan:\n%s\nwant:\n%s", f.stderr.String(), want)

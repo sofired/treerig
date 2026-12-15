@@ -170,7 +170,7 @@ func TestTeardownPinAndStatus(t *testing.T) {
 			ptytest.ReadUntil(t, ptmx, "  source    file:"+binary)
 			ptytest.ReadUntil(t, ptmx, "  signer    none (digest supplied by you); no signature was checked")
 			ptytest.ReadUntil(t, ptmx, "sha256 "+digest)
-			ptytest.ReadUntil(t, ptmx, "  `remove` will run this binary instead of the build you invoke.")
+			ptytest.ReadUntil(t, ptmx, "  `treerig remove` will run this binary instead of the build you invoke.")
 			ptytest.ReadUntil(t, ptmx, "Type this exact phrase to continue:")
 			ptytest.ReadUntil(t, ptmx, "> ")
 			if _, err := ptmx.WriteString(tc.answer); err != nil {

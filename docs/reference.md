@@ -486,7 +486,7 @@ treerig teardown status [--json]
 Checks the teardown pin on this machine: that it can be read, and that the stored binary for this platform exists and has the sha256 the pin records.
 
 - **Flags:** `--json`.
-- **Stdout:** the report, whose last line says what `worktree remove` would do, or with `--json` one document whose `"removal"` is `"pin"`, `"this-build"` or `"refuse"`.
+- **Stdout:** the report, whose last line says what `remove` would do, or with `--json` one document whose `"removal"` is `"pin"`, `"this-build"` or `"refuse"`.
 - **Stderr:** the reason for any problem, and warnings about what would make removal refuse.
 - **Exit:** 0 when removal would run; 1 for any other problem, including a development build with no pin.
 - **Example:** `treerig teardown status --json`
