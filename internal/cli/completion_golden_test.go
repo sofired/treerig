@@ -336,7 +336,7 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, ""},
 		},
 		{
-			// The top-level remove and its alias complete as worktree remove does.
+			// The top-level remove and its alias complete as remove does.
 			name: "complete-remove-identifier",
 			args: []string{"__complete", "remove", "--config", fixture.configPath, ""},
 		},

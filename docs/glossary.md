@@ -16,7 +16,7 @@ The directory where treerig keeps what each worktree owns: its private directory
 
 ## Development session
 
-What `treerig dev` holds while it follows a worktree's logs. While it is attached, `worktree remove` and a second `dev` refuse. See [Development sessions](worktrees.md#development-sessions).
+What `treerig dev` holds while it follows a worktree's logs. While it is attached, `remove` and a second `dev` refuse. See [Development sessions](worktrees.md#development-sessions).
 
 ## Directory
 
@@ -36,7 +36,7 @@ A route from a worktree's hostname to a process on your machine, such as a dev s
 
 ## Index card
 
-What `up` records about a worktree in its home: its project, host, branch and label namespace, the services it routed and the directory it saw it in. `list`, the overview, naming a worktree and `worktree remove` read it. Every `up` rewrites it, and a card in any other format reads as no card until the next `up`, though `worktree remove` still reads the label namespace it records. See [Stored state](design/state.md).
+What `up` records about a worktree in its home: its project, host, branch and label namespace, the services it routed and the directory it saw it in. `list`, the overview, naming a worktree and `remove` read it. Every `up` rewrites it, and a card in any other format reads as no card until the next `up`, though `remove` still reads the label namespace it records. See [Stored state](design/state.md).
 
 ## Label namespace
 
@@ -72,7 +72,7 @@ The hostname part that identifies a worktree, derived from its branch: `feature/
 
 ## Teardown pin
 
-A treerig build that you install and verify once with `treerig teardown pin`, which `worktree remove` runs instead of whichever binary you invoked. A development build refuses without one; a release build removes with itself unless one exists. See [Teardown pin](teardown-pin.md).
+A treerig build that you install and verify once with `treerig teardown pin`, which `remove` runs instead of whichever binary you invoked. A development build refuses without one; a release build removes with itself unless one exists. See [Teardown pin](teardown-pin.md).
 
 ## treerig root
 
@@ -80,7 +80,7 @@ The directory where treerig keeps what belongs to the machine rather than to a p
 
 ## Worktree home
 
-The worktree's private directory under the control home, `${TREERIG_WORKTREE_HOME}`. `worktree remove` deletes it. See [Homes](concepts.md#homes).
+The worktree's private directory under the control home, `${TREERIG_WORKTREE_HOME}`. `remove` deletes it. See [Homes](concepts.md#homes).
 
 ## Worktree
 

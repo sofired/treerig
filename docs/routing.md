@@ -24,7 +24,7 @@ loopback URL changed); it refuses while the worktree's own container holds
 the current one. Removing a service from `treerig.toml` releases its port on
 the next `up` that starts every service, once Compose has removed the dropped
 service's container; an `up` that names some services keeps that port
-reserved until the next full `up` or `worktree remove`. `worktree remove`
+reserved until the next full `up` or `remove`. `remove`
 releases the rest once the worktree's containers are gone. Two worktrees on different control homes can pick the
 same port at once (each home has its own registry lock); the second `up`'s
 clean bind error catches it, and `up` names the holder. A routed service
@@ -70,7 +70,7 @@ worktrees and the router, and no host firewall sits between them, so routing
 works under ufw's default-deny policy. Routes are read only from Traefik's
 file provider: `up` writes one dynamic-configuration file per routed service
 into a directory mounted read-only into the container, and `down` and
-`worktree remove` remove it again. The overview is routed the same
+`remove` remove it again. The overview is routed the same
 way, on a loopback port of its own. A route file is judged only when this
 control home holds a record for its repository and worktree. If that record
 holds no port for the service the file is removed, and if it holds another one

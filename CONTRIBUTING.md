@@ -175,11 +175,11 @@ internal/
                           and `doctor`
   registry/               identity markers, slugs, the registry
   lock/                   flock-based locks and their checked recovery
-  binstore/               the content-addressed store `worktree remove
+  binstore/               the content-addressed store `remove
                           --dev-teardown` runs itself from, outside any checkout
   teardown/               the store behind the pinned teardown binary: the pin file,
                           its installed binaries, the sweep of stale ones, and the
-                          verified descriptor `worktree remove` executes
+                          verified descriptor `remove` executes
   releasefetch/           the bounded HTTPS fetch of a release for `teardown pin`:
                           URLs, checksums.txt, the cosign policy, archive extraction
   semver/                 a small, strict Semantic Versioning 2.0.0 comparer
@@ -214,7 +214,7 @@ is only a contract if it survives the entry point, and no mock at the
 `run.Runner` seam can prove it. These are excluded from the default
 `go test ./...` and run separately (see "Go" below).
 
-`worktree remove` on a development build (a plain `go build`, which reports
+`remove` on a development build (a plain `go build`, which reports
 `0.0.0-dev`) refuses without a pinned teardown binary, while a release build
 (`semver.IsPublishedRelease`) removes with itself (`docs/design/teardown.md`,
 #146). So every suite that runs it through a built binary pins that binary first,

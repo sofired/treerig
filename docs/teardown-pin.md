@@ -1,8 +1,8 @@
 # Teardown pin
 
-Install and check the pinned treerig build that `worktree remove` can run.
+Install and check the pinned treerig build that `remove` can run.
 
-A pin keeps code from a branch from running while `worktree remove` takes a
+A pin keeps code from a branch from running while `remove` takes a
 worktree apart ([`design/teardown.md`](design/teardown.md), #85, #146). Whether
 you need one depends on the build you run:
 
@@ -15,7 +15,7 @@ A usable pin wins for every build: it is checked (its sha256, where it lives, wh
 owns it) and its binary is run in place of the one you invoked, with the same
 arguments and environment. A pin that is broken (missing or different binary,
 foreign or newer format, no binary for this platform) refuses, whatever the build.
-`worktree remove --dev-teardown` removes with the build you invoked and skips
+`remove --dev-teardown` removes with the build you invoked and skips
 the pin, with a warning.
 
 **When to pin a release.** Pinning means removal keeps running that exact
@@ -104,7 +104,7 @@ or verifying by hand and using `teardown pin --file`.
 
 Pinning the same release for another platform merges into the pin; any other
 release replaces it, a downgrade included, and the plan says so. The pin does not
-run the binary: the first time it is executed is by `worktree remove`, which is
+run the binary: the first time it is executed is by `remove`, which is
 also where a filesystem that cannot run programs is reported.
 
 ## `teardown pin --file`
@@ -167,7 +167,7 @@ With `--json` it prints one document instead: `pinned`, `ok`, `removal`,
 `binary` (`path` and `sha256`, absent when the state is `none`, and `state`:
 `ok`, `missing`, `mismatch` or `none` for a platform the pin has no binary for)
 and `running` (`version`, `isPin`: this build is the pinned binary, and
-`newerThanPin`). **`removal`** is what `worktree remove` would do and is present
+`newerThanPin`). **`removal`** is what `remove` would do and is present
 in every case: `"pin"` (run the stored binary), `"this-build"` (no pin, a release
 build) or `"refuse"`; the exit code is 0 exactly when it is `"pin"` or
 `"this-build"`. `ok` says only that the stored binary matches the pin;
@@ -176,9 +176,9 @@ not a regular file; the text form says which. With no pin it prints
 `{"pinned": false, "removal": …}`. When the running build is newer than the pinned
 release, the text form adds a line on stderr saying to pin again.
 
-## `worktree remove` and the pin
+## `remove` and the pin
 
-`worktree remove` decides what runs before it does anything else, before it takes a
+`remove` decides what runs before it does anything else, before it takes a
 lock or reads `treerig.toml`. With no pin and no `--dev-teardown`, a release build
 removes with itself (relocated into a copy under the control home first, so
 deleting its checkout cannot delete the running program), and a development
@@ -215,7 +215,7 @@ build refuses. Otherwise:
   swapped in between: on Linux it is run through `/proc/self/fd`, so `/proc` must
   be mounted; on macOS, where a file cannot be run through an open descriptor,
   the path is checked again immediately before.
-- A pin from before `worktree remove` worked without a `treerig.toml` (0.1.x)
+- A pin from before `remove` worked without a `treerig.toml` (0.1.x)
   still needs one, and treerig gives it one: it finds the worktree you named,
   runs the pin from that repository's main worktree and passes that worktree's
   `treerig.toml` as `--config`, or the `--config` you gave (made absolute
@@ -243,7 +243,7 @@ build refuses. Otherwise:
   its own `pin.json` and a binary named by its sha256, and a `.envrc` could point
   `TREERIG_CONTROL_HOME` at them. The control home, `teardown/`, `pin.json` and
   the stored binary are also refused unless you own them and neither their group
-  nor others can write them, which is why `sudo treerig worktree remove` refuses.
+  nor others can write them, which is why `sudo treerig remove` refuses.
   The one exemption is a dotfiles repository whose work tree is your home
   directory: it is recognised from the home directory the user database lists
   for you, never from `$HOME`, which a checkout can set, and only when that is
@@ -290,7 +290,7 @@ because a usable pin overrides the rule for every build. `treerig --version` pri
 `0.0.0-…` for a development build. Do not `go build` a branch in a shell whose
 auto-loaded environment you have not reviewed; install from a release.
 
-`worktree remove --dev-teardown` removes with the build you invoked instead (any
+`remove --dev-teardown` removes with the build you invoked instead (any
 build, release or development, pinned or not), for work on removal itself. It
 prints a warning on every run naming its version and sha256 (`unknown` when the
 build cannot be read, in which case it goes on). It is a per-invocation flag and

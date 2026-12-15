@@ -2,7 +2,7 @@
 
 package cli_test
 
-// The teardown gate of `worktree remove`, `remove` and `rm` through real
+// The teardown gate of `remove`, `worktree remove` and `rm` through real
 // processes (#146, docs/design/teardown.md): it refuses without a pin, runs the pinned build
 // and not the one that was invoked, keeps the caller's argv[0], maps a stored
 // binary that cannot be executed, and treats --dev-teardown as a flag and
@@ -330,7 +330,7 @@ func TestTeardownGate(t *testing.T) {
 
 // The hidden `teardown run` is no way around the gate (docs/design/teardown.md,
 // "The gate when `teardown run` is run directly"): run by hand through real
-// processes it takes every branch `worktree remove` takes, and `--gone --all`
+// processes it takes every branch `remove` takes, and `--gone --all`
 // refuses `--yes` however it is reached.
 func TestTeardownRunGate(t *testing.T) {
 	pinned := buildVersioned(t, "pinned-test")
@@ -349,7 +349,7 @@ func TestTeardownRunGate(t *testing.T) {
 		return dir, filepath.Join(dir, "control-home", "control-home", "teardown", pinnedDigest)
 	}
 
-	t.Run("a development build with no pin refuses with the text `worktree remove` gives, and writes nothing", func(t *testing.T) {
+	t.Run("a development build with no pin refuses with the text `remove` gives, and writes nothing", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		viaRemove := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
 		viaRun := runTreerig(t, invoked, dir, run, treerigOptions{})

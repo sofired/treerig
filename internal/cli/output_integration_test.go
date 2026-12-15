@@ -107,7 +107,7 @@ var jsonToolVersionPattern = regexp.MustCompile(`("id": "prerequisites\.git",[^}
 // Every case's expected output, frozen as a golden corpus under
 // testdata/output/<name>/, and replayed against the live binary from here
 // on: same paths, same UUIDs, the same fake docker every time. `down`,
-// `worktree remove`, and `list --all --refresh` (#41, #204) all refresh the page, so
+// `remove`, and `list --all --refresh` (#41, #204) all refresh the page, so
 // every docker call each makes is compared, with no exclusion. The one
 // thing that could never match byte for byte between two separate process
 // invocations is real wall-clock time: normalizeTimestamp scrubs it,
@@ -131,7 +131,7 @@ type outputRun struct {
 	// IndexPage is the overview page on disk after the run, timestamp-
 	// and fixture-path-normalized and with its content fingerprint scrubbed
 	// (see fingerprintPattern), for a case that asks readIndexPage to read it
-	// (down and worktree remove both refresh it as a side effect; "" for a
+	// (down and remove both refresh it as a side effect; "" for a
 	// case that does not check it, so cases that never touch the index need
 	// no change).
 	IndexPage string
@@ -362,7 +362,7 @@ var ownDigestPattern = regexp.MustCompile(`(sha256 )[0-9a-f]{64}`)
 // state/ and control/) is that — and reports what it did. checkIndexPage
 // additionally reads the overview page HOME's router state directory
 // holds afterward (a case whose verb refreshes the index as a side effect —
-// down, worktree remove, or list --all --refresh); a case that never touches the
+// down, remove, or list --all --refresh); a case that never touches the
 // index passes false, so IndexPage stays "" and contributes nothing to the
 // comparison.
 func (f outputFixture) runIn(t *testing.T, dir string, command []string, checkIndexPage bool) outputRun {
@@ -768,7 +768,7 @@ func TestOutputGoldens(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(t, gotFixture)
 			}
-			// `worktree remove` runs only the pinned teardown binary (#146), so
+			// `remove` runs only the pinned teardown binary (#146), so
 			// its cases pin the build under test first; the goldens then carry
 			// the gate's two lines, with the pinned binary's stored name
 			// scrubbed.
