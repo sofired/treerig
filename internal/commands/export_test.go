@@ -4,6 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/sofired/treerig/internal/config"
+	"github.com/sofired/treerig/internal/lifecycle"
+	"github.com/sofired/treerig/internal/lock"
+	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/releasefetch"
 	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/shared"
@@ -97,4 +101,36 @@ func ReleaseLimitsForTest() releasefetch.Limits { return releaseLimits }
 func SetProbeTimeoutForTest(d time.Duration) (restore func()) {
 	previous := probeTimeoutOverride.Swap(int64(d))
 	return func() { probeTimeoutOverride.Store(previous) }
+}
+
+// MutateForTest exposes mutate to the black-box tests: action runs with ref's
+// operation lock held, and with its development-session lock too when
+// exclusive, as a rename runs.
+func MutateForTest(ctx context.Context, cctx *CommandContext, ref worktree.Ref, host string, exclusive bool, action func(context.Context) error) error {
+	return cctx.mutate(ctx, ref, host, exclusive, action)
+}
+
+// UpLockedForTest exposes upLocked, which a caller holding the worktree's
+// locks runs; sharedUsed are the shared services to connect. It returns what
+// `up` would announce.
+func UpLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, sharedUsed []string, routerPort int, options UpOptions) ([]ServiceURL, []config.HookStage, error) {
+	outcome, err := upLocked(ctx, cctx, registration, ref, sharedUsed, routerPort, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return outcome.URLs, outcome.Hooks, nil
+}
+
+// DownLockedForTest exposes downLocked, which a caller holding the
+// worktree's locks runs. It reports whether anything was running.
+func DownLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref) (bool, error) {
+	return downLocked(ctx, cctx, registration, ref)
+}
+
+// NestSharedForTest exposes nest for the one nesting there is: the
+// repository's shared lock, taken beside the worktree locks ctx already
+// holds, as a connect step does inside `up`.
+func NestSharedForTest(ctx context.Context, cctx *CommandContext, repositoryID string, action func(context.Context) error) error {
+	scope := lock.SharedScope(cctx.ControlHome, repositoryID)
+	return cctx.nest(ctx, lifecycle.Requests{Shared: &scope}, action)
 }
