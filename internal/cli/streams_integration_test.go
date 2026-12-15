@@ -483,7 +483,7 @@ backup  = "./backup.sh"
 		}
 		// The one warning is that nothing is pinned for `worktree remove`; it is
 		// a warning and not a failure, so doctor still exits 0.
-		if !strings.Contains(result.Stdout, "  warn  teardown pin   none pinned; `treerig worktree remove` will refuse until you pin one with ") {
+		if !strings.Contains(result.Stdout, "  warn  teardown pin   none pinned; `treerig remove` will refuse until you pin one with ") {
 			t.Errorf("stdout = %q, want the warning about the missing teardown pin", result.Stdout)
 		}
 		if strings.Contains(result.Stderr, "ERROR") {

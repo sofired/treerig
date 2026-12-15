@@ -104,7 +104,7 @@ func TestTeardownPinAndStatus(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		want := "[treerig] ERROR: No teardown binary is pinned. Pin one with `treerig teardown pin --latest` (or `--file`; see `treerig teardown pin --help`).\n"
 		text := runTreerig(t, binary, dir, []string{"teardown", "status"}, treerigOptions{})
-		if text.Code != 1 || text.Stdout != "worktree remove: would refuse\n" || text.Stderr != want {
+		if text.Code != 1 || text.Stdout != "remove: would refuse\n" || text.Stderr != want {
 			t.Fatalf("status = %+v", text)
 		}
 		asJSON := runTreerig(t, binary, dir, []string{"teardown", "status", "--json"}, treerigOptions{})
@@ -118,7 +118,7 @@ func TestTeardownPinAndStatus(t *testing.T) {
 		released := buildVersioned(t, "0.1.0-rc.3")
 		result := runTreerig(t, released, dir, []string{"teardown", "status"}, treerigOptions{})
 		wantErr := "No teardown binary is pinned, and a release build needs none. Pin one with `treerig teardown pin --release 0.1.0-rc.3` to make removal run a verified, pinned build.\n"
-		if result.Code != 0 || result.Stdout != "worktree remove: will run this build (a release; no pin needed)\n" || result.Stderr != wantErr {
+		if result.Code != 0 || result.Stdout != "remove: will run this build (a release; no pin needed)\n" || result.Stderr != wantErr {
 			t.Fatalf("status = %+v", result)
 		}
 	})
@@ -170,7 +170,7 @@ func TestTeardownPinAndStatus(t *testing.T) {
 			ptytest.ReadUntil(t, ptmx, "  source    file:"+binary)
 			ptytest.ReadUntil(t, ptmx, "  signer    none (digest supplied by you); no signature was checked")
 			ptytest.ReadUntil(t, ptmx, "sha256 "+digest)
-			ptytest.ReadUntil(t, ptmx, "  `worktree remove` will run this binary instead of the build you invoke.")
+			ptytest.ReadUntil(t, ptmx, "  `remove` will run this binary instead of the build you invoke.")
 			ptytest.ReadUntil(t, ptmx, "Type this exact phrase to continue:")
 			ptytest.ReadUntil(t, ptmx, "> ")
 			if _, err := ptmx.WriteString(tc.answer); err != nil {
