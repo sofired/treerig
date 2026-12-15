@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/sofired/treerig/internal/config"
+	"github.com/sofired/treerig/internal/lifecycle"
+	"github.com/sofired/treerig/internal/lock"
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/releasefetch"
 	"github.com/sofired/treerig/internal/router"
@@ -123,4 +125,12 @@ func UpLockedForTest(ctx context.Context, cctx *CommandContext, registration *re
 // worktree's locks runs. It reports whether anything was running.
 func DownLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref) (bool, error) {
 	return downLocked(ctx, cctx, registration, ref)
+}
+
+// NestSharedForTest exposes nest for the one nesting there is: the
+// repository's shared lock, taken beside the worktree locks ctx already
+// holds, as a connect step does inside `up`.
+func NestSharedForTest(ctx context.Context, cctx *CommandContext, repositoryID string, action func(context.Context) error) error {
+	scope := lock.SharedScope(cctx.ControlHome, repositoryID)
+	return cctx.nest(ctx, lifecycle.Requests{Shared: &scope}, action)
 }

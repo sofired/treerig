@@ -2,7 +2,7 @@
 
 The overview is the machine-wide page at `http://treerig.localhost` (plus the
 port, if changed). It lists every worktree on the machine across every project:
-branch, hostname, directory, its [state](commands.md) (`running`, `partly
+branch, hostname, directory, its [state](state-words.md) (`running`, `partly
 running`, `stopped`, `not started`, `directory missing`, …), and a link for each
 service that opted in with `[service.<name>.index]`. A row that is `unknown`,
 `removing` or `directory missing` says why, or what to run, beneath its state.
@@ -45,7 +45,7 @@ in, and any other through a directory one of its worktrees last ran from, which
 must still belong to that repository. A repository
 whose recorded directories are all gone is judged by those directories alone,
 and one Git does not answer for shows its rows as `unknown`, with the cause.
-The [state words](commands.md) say what each means and when a directory counts
+The [state words](state-words.md) say what each means and when a directory counts
 as missing. When Docker cannot be asked, every row that needs it reads
 `unknown` and the page says so in a notice; a row whose directory is missing or
 whose removal is under way is still shown as that.

@@ -16,7 +16,7 @@ exception when Docker does not answer: they print their document, with
 unless it is given `--refresh`; `status` and `doctor` never take one.
 
 > **Changed in this release (breaking for scripts).** One set of
-> [state words](commands.md) replaces three vocabularies:
+> [state words](state-words.md) replaces three vocabularies:
 >
 > - `worktree list` and `index` are gone, with their `--json`. Each is a hidden
 >   stub that prints `[treerig] ERROR: 'treerig worktree list' is now 'treerig
@@ -107,7 +107,7 @@ then one per host route, in that order.
 
 - A service's `state` is `running`, `starting`, `unhealthy`, `restarting`,
   `exited`, `stopped`, `not_created` or `unknown` (what each means is under
-  [State words](commands.md)). `exitCode` appears with `exited`. `detail`
+  [State words](state-words.md)). `exitCode` appears with `exited`. `detail`
   appears for `unknown`: usually Docker's own word for the state (`paused`, say),
   but also two of treerig's own strings: `exited 137, cause not read` (the
   container exited 137 and Docker was not asked, or would not say, whether the
@@ -270,7 +270,7 @@ in `services`, and each has a `label`; `purpose` is absent when there is none.
   read.
 - `entries[].state` is a worktree state: `running`, `starting`, `partly_running`,
   `failed`, `stopped`, `not_started`, `removing`, `directory_missing` or `unknown`
-  (see [State words](commands.md)), with `hint` naming the cause of an unknown one.
+  (see [State words](state-words.md)), with `hint` naming the cause of an unknown one.
 - Git is asked about every repository that has a worktree. One it does not
   answer for, within five seconds, makes its worktrees `unknown`, each with the
   same `hint`; the cause is on stderr once.

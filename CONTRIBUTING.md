@@ -78,6 +78,12 @@ description. The notes are written as the work lands, not at the end.
   that changes the command: the line the design's first screen or `help --all`
   screen gives it, or, for a subcommand neither screen lists, a line in the
   same style.
+- A pull request that adds, moves, renames or removes a command, or changes a
+  flag, a stream or an exit code, also changes that command's section in
+  `docs/reference.md`. The `TestReference` tests
+  (`internal/cli/reference_test.go`) check that every command has a section,
+  at the heading level its depth gives, and that every section names a command;
+  review checks the flags, streams and exit codes, until #278's docs test does.
 - A removed name stays only in design notes, release notes, the changelog and
   the two upgrading pages (`docs/upgrading-to-1.0.md` and
   `docs/upgrading-from-a-pre-rename-build.md`); in what still talks to a 0.1.x
@@ -286,8 +292,8 @@ nightly, and runs less where a full run would repeat itself:
 - **A pull request or merge group that changes Markdown only**, outside
   `internal/` and `.github/`, runs just the `docs` job (a push to `main` and
   the nightly run always run in full): the tests that read Markdown (`internal/style`, the TOML
-  examples in `internal/config`, and doctor's documented check IDs in
-  `internal/commands`). `.github/scripts/ci-changes.sh` decides, and a new test
+  examples in `internal/config`, doctor's documented check IDs in
+  `internal/commands`, and the command reference's headings in `internal/cli`). `.github/scripts/ci-changes.sh` decides, and a new test
   that reads a Markdown file joins the `docs` job's list.
 
 Format, vet, staticcheck and the build check run on Linux only, vet and

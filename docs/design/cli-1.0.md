@@ -437,7 +437,7 @@ with a short budget.
   container Docker lists), while `status` asks Compose for every declared
   service. A declared service that is not routed and was never started makes
   `status` say `partly running` where `list` says `running`. After `up
-  --services …` the left-out services are `not created`, so the worktree reads
+  <service>` the left-out services are `not created`, so the worktree reads
   `partly running` until a plain `up`. #204 did not record every declared
   service in the card: the card is strict about its keys and reads any other
   version as no card, so a new key is a new card version, which every `up`
@@ -450,7 +450,7 @@ with a short budget.
 - The overview page shows when it was generated, since it is refreshed only by
   `up`, `down`, `remove`, `rename` and `list --all --refresh`.
 
-`ready`, `pending`, `absent`, `Partial` and `[Running]` go. `docs/commands.md`
+`ready`, `pending`, `absent`, `Partial` and `[Running]` go. `docs/state-words.md`
 already says none of the three vocabularies was frozen before 1.0.
 
 ## Streams
@@ -1239,8 +1239,9 @@ a yes-or-no question whose default is No.
   takes. The Compose project name and volumes don't change. It prints the plan
   first, refuses during an `up -f` session, and `--no-restart` leaves the
   services stopped. If the `up` fails, the rename stands and the message says to
-  run `treerig up`. This goes into [locks.md](locks.md), with the nested-lock
-  test, before it is built. It prints the new URL only when the worktree runs
+  run `treerig up`. The lock design is in
+  [locks.md](locks.md#renaming-and-restarting-under-one-hold-212). It prints
+  the new URL only when the worktree runs
   and the router does: `feature-x is now login: http://login.myapp.localhost`.
 - **`route add`** waits for the route as `up` does. On timeout it keeps the
   route, warns, and exits 0.

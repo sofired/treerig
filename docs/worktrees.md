@@ -100,7 +100,7 @@ it](configuration.md#where-treerig-finds-it)).
   registered worktree on the machine, exactly as `--all` does, with the
   repository first; an empty registry then says `No worktrees are registered on
   this machine.` Each row has the worktree's name, its STATE (the
-  [state words](commands.md): `running`, `partly running`, `stopped`, `not
+  [state words](state-words.md): `running`, `partly running`, `stopped`, `not
   started`, `directory missing`, `removing`, …), the URL of its first running
   service and its directory. The command asks Docker once per label namespace.
   Inside a repository it asks Git only about that one; with `--all`, or outside
@@ -177,7 +177,7 @@ hand and run the removal again. A removal run by a
 0.1.x pinned teardown binary writes no marker, so an interrupted one reads as
 `not started` or `stopped`. Any failure once teardown has started, not only a
 signal, leaves the marker: the worktree reads `removing` until the removal is run
-again and finishes. See [State words](commands.md).
+again and finishes. See [State words](state-words.md).
 
 A SIGINT, SIGTERM or SIGHUP that arrives once the removal has started (its
 marker is written) leaves the worktree `removing`, and treerig says so on stderr
