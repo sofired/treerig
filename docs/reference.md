@@ -108,7 +108,7 @@ Alias: `ls`. Lists this repository's worktrees with their state, the URL of the 
 treerig remove [worktree] [--config <path>] [--domain <domain>] [--label-namespace <namespace>] [--yes]
 ```
 
-Alias: `rm`. Removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory. It proves each resource belongs to the worktree before it removes it, and asks you to type the hostname unless you pass `--yes`. It behaves as [`worktree remove`](#worktree-remove) does.
+Alias: `rm`. Removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory. It proves each resource belongs to the worktree before it removes it, and asks you to type the hostname unless you pass `--yes`. It is the same command as [`worktree remove`](#worktree-remove).
 
 - **Flags:** `--domain` narrows a slug registered under more than one domain; `--label-namespace` supplies the Docker label namespace when nothing on disk records it; `--yes` skips the confirmation phrase. Every build also accepts `--dev-teardown`, which `--help` does not list: it removes with the invoked build instead of the pinned binary, and warns on every run (see [Teardown pin](teardown-pin.md)).
 - **Stdout:** nothing.

@@ -34,9 +34,9 @@ nothing on stdout, and exits 1, with or without `--json`. A pipeline such as
 `treerig urls --json | jq …` still exits 0 unless the shell has `set -o
 pipefail`.
 
-`treerig remove` (alias `rm`) is new. For now it is the same as `treerig
-worktree remove`: the same flags, prompt and exit codes, and it keeps the
-worktree's directory. Use either name.
+New command: `treerig remove` (alias `rm`) is the same command as `treerig
+worktree remove`, with the same flags, prompt and exit codes, and it keeps
+the worktree's directory. Use either name.
 
 ## Output
 

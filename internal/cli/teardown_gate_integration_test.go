@@ -2,8 +2,8 @@
 
 package cli_test
 
-// `worktree remove`'s teardown gate through real processes (#146,
-// docs/design/teardown.md): it refuses without a pin, runs the pinned build
+// The teardown gate of `worktree remove`, `remove` and `rm` through real
+// processes (#146, docs/design/teardown.md): it refuses without a pin, runs the pinned build
 // and not the one that was invoked, keeps the caller's argv[0], maps a stored
 // binary that cannot be executed, and treats --dev-teardown as a flag and
 // nothing else. No Docker is involved: every case ends at the gate or at the
@@ -155,9 +155,11 @@ func TestTeardownGate(t *testing.T) {
 		if result.Code != 1 || strings.Count(result.Stderr, "WARNING: Removing with this build's own code") != 1 {
 			t.Fatalf("rm --dev-teardown = %+v", result)
 		}
-		plain := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
-		if !strings.Contains(plain.Stderr, "Refusing to remove this worktree: this is a development build") {
-			t.Fatalf("remove with no pin = %+v", plain)
+		for _, name := range []string{"remove", "rm"} {
+			plain := runTreerig(t, invoked, dir, []string{name, "--yes"}, treerigOptions{})
+			if plain.Code != 1 || plain.Stdout != "" || !strings.Contains(plain.Stderr, "Refusing to remove this worktree: this is a development build") {
+				t.Fatalf("%s with no pin = %+v", name, plain)
+			}
 		}
 	})
 

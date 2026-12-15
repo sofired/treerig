@@ -41,7 +41,7 @@ package cli_test
 // help-remove, help-rm, help-cmd-remove, complete-remove-flags,
 // complete-rm-flags and the err-* cases whose name contains remove or top-r
 // pin the top-level `remove` and its alias `rm` (#211 step 1a), which run
-// `worktree remove`'s code until step 1f turns that into a stub.
+// `worktree remove`'s code.
 //
 // help-all, help-cmd-all-status and help-help pin `help --all` (#199); the
 // verbose-*, progress-*, err-progress-*, err-version-* and err-config-* cases
