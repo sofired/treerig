@@ -1,7 +1,6 @@
 package lock
 
 import (
-	"fmt"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -47,7 +46,7 @@ func selfTestFlock(dir, homeEnvVar string) error {
 	defer second.Close()
 
 	if err := unix.Flock(int(probe.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return clierr.Wrap(fmt.Sprintf("could not test locking on %s: %s", dir, err), err)
+		return clierr.Wrap("could not test locking on "+dir, err)
 	}
 	err = unix.Flock(int(second.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	if err == nil {
@@ -57,7 +56,7 @@ func selfTestFlock(dir, homeEnvVar string) error {
 		)
 	}
 	if err != unix.EWOULDBLOCK && err != unix.EAGAIN {
-		return clierr.Wrap(fmt.Sprintf("could not test locking on %s: %s", dir, err), err)
+		return clierr.Wrap("could not test locking on "+dir, err)
 	}
 	return nil
 }

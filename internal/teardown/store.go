@@ -54,12 +54,8 @@ func ReadPin(l layout.Control) (pin Pin, found bool, err error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Pin{}, false, nil
 		}
-		reason := err
-		var pathErr *fs.PathError
-		if errors.As(err, &pathErr) {
-			reason = pathErr.Err // the path is named once, in the message
-		}
-		return Pin{}, false, clierr.Wrap(fmt.Sprintf("Could not read the teardown pin %s: %s. Check its permissions, or delete %s/ and pin again.", l.PinPath, reason, l.TeardownDir), err)
+		// The reason is the "caused by" line's, not repeated here.
+		return Pin{}, false, clierr.Wrap(fmt.Sprintf("Could not read the teardown pin %s. Check its permissions, or delete %s/ and pin again.", l.PinPath, l.TeardownDir), err)
 	}
 	verdict, newer := stateformat.JSON(data, stateformat.TeardownPin)
 	switch verdict {
@@ -290,6 +286,12 @@ func Sweep(l layout.Control, pin Pin, now time.Time) (removed []string, err erro
 	}
 	onDisk, _, err := ReadPin(l)
 	if err != nil {
+		// The sweep's error is printed on one line, cut short, so ReadPin's
+		// cause leads it, without the path the message names, where no cut
+		// reaches it.
+		if cause := errors.Unwrap(err); cause != nil {
+			return nil, fmt.Errorf("not sweeping, the pin on disk could not be read (%s): %w", reasonOf(cause), err)
+		}
 		return nil, fmt.Errorf("not sweeping, the pin on disk could not be read: %w", err)
 	}
 	entries, err := os.ReadDir(l.TeardownDir)
