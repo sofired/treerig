@@ -153,6 +153,7 @@ var rootGroups = map[string]string{
 	"down":       dayGroup,
 	"status":     dayGroup,
 	"list":       dayGroup,
+	"remove":     dayGroup,
 	"worktree":   dayGroup,
 	"run":        tasksGroup,
 	"backup":     tasksGroup,
@@ -174,7 +175,7 @@ var rootGroups = map[string]string{
 var configCommands = []string{
 	"config validate", "config show",
 	"dev", "up", "down", "status",
-	"list", "run", "backup", "restore", "doctor",
+	"list", "remove", "run", "backup", "restore", "doctor",
 	"route add", "route rm", "route ls",
 	"shared up", "shared down", "shared status",
 	"worktree remove", "worktree rename", "worktree unlock",
@@ -186,6 +187,7 @@ var configCommands = []string{
 // default. status needs one unless a worktree is named, so it says that.
 var configOptional = map[string]string{
 	"list":            "nearest in the repository, if any",
+	"remove":          "nearest in the repository, if any",
 	"shared down":     "nearest in the repository, if any",
 	"status":          "nearest in the repository; none needed when a worktree is named",
 	"worktree remove": "nearest in the repository, if any",
@@ -212,6 +214,47 @@ func declareGroupsAndConfig(root *cobra.Command) {
 		}
 		addConfigFlag(cmd, fallback)
 	}
+}
+
+// newRemoveCommand builds the remove command, with every flag it has. It is
+// called twice, once for `worktree remove` and once for the top-level `remove`
+// (#211 step 1a), so both run the same code; each call returns a new command,
+// as a cobra command has one parent.
+func newRemoveCommand(p *program, version string) *cobra.Command {
+	remove := &cobra.Command{
+		Use:   "remove [worktree]",
+		Short: "remove a worktree's environment: containers, volumes, networks, images, home, and registration",
+		Long:  "Remove a worktree's environment: containers, volumes, networks, images, home, and registration.\n\n" + worktreeNameHelp,
+		Args:  maxArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			env, err := p.env(cmd)
+			if err != nil {
+				return err
+			}
+			domain, _ := cmd.Flags().GetString("domain")
+			labelNamespace, _ := cmd.Flags().GetString("label-namespace")
+			yes, _ := cmd.Flags().GetBool("yes")
+			devTeardown, _ := cmd.Flags().GetBool("dev-teardown")
+			return commands.Remove(cmd.Context(), env, commands.RemoveOptions{
+				Identifier:     arg0(args),
+				Domain:         domain,
+				LabelNamespace: labelNamespace,
+				Yes:            yes,
+				DevTeardown:    devTeardown,
+				Version:        version,
+			})
+		},
+	}
+	remove.Flags().String("domain", "", "narrow a slug registered under more than one domain")
+	remove.Flags().String("label-namespace", "", "supply the Docker label namespace when nothing on disk records it (a worktree of another repository, or run without a treerig.toml)")
+	remove.Flags().Bool("yes", false, "skip the confirmation phrase")
+	remove.Flags().Bool("dev-teardown", false, "remove with this build's own code, not a pinned teardown binary")
+	// Still accepted, but not advertised: it is a developer's escape hatch,
+	// and the refusal on a development build names it.
+	_ = remove.Flags().MarkHidden("dev-teardown")
+	remove.ValidArgsFunction = identifierCompletionFunc(p, false)
+	_ = remove.RegisterFlagCompletionFunc("domain", domainCompletionFunc(p))
+	return remove
 }
 
 // progressValue is --progress's pflag.Value: one of commands.ProgressModes,
@@ -974,6 +1017,15 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	listCmd.Flags().BoolVar(&listJSON, "json", false, "machine-readable output")
 	root.AddCommand(listCmd)
 
+	// remove, in the day-to-day group; `rm` is its short form. It runs the
+	// code `worktree remove` runs, flags included, until #211 moves the rest.
+	removeCmd := newRemoveCommand(p, version)
+	removeCmd.Aliases = []string{"rm"}
+	removeCmd.Short = "remove a worktree's environment; its directory is kept"
+	removeCmd.Long = "Remove a worktree's environment: containers, volumes, networks, images, home, and registration. " +
+		"The worktree's directory is kept.\n\n" + worktreeNameHelp
+	root.AddCommand(removeCmd)
+
 	run := &cobra.Command{
 		Use:   "run [name] [-- args...]",
 		Short: fmt.Sprintf("run one of the project's named commands from %s [commands]", brand.ConfigFile),
@@ -1268,40 +1320,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 
 	worktree.AddCommand(removedCommand(commandName, "worktree list", "list"))
 
-	remove := &cobra.Command{
-		Use:   "remove [worktree]",
-		Short: "remove a worktree's environment: containers, volumes, networks, images, home, and registration",
-		Long:  "Remove a worktree's environment: containers, volumes, networks, images, home, and registration.\n\n" + worktreeNameHelp,
-		Args:  maxArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			env, err := p.env(cmd)
-			if err != nil {
-				return err
-			}
-			domain, _ := cmd.Flags().GetString("domain")
-			labelNamespace, _ := cmd.Flags().GetString("label-namespace")
-			yes, _ := cmd.Flags().GetBool("yes")
-			devTeardown, _ := cmd.Flags().GetBool("dev-teardown")
-			return commands.Remove(cmd.Context(), env, commands.RemoveOptions{
-				Identifier:     arg0(args),
-				Domain:         domain,
-				LabelNamespace: labelNamespace,
-				Yes:            yes,
-				DevTeardown:    devTeardown,
-				Version:        version,
-			})
-		},
-	}
-	remove.Flags().String("domain", "", "narrow a slug registered under more than one domain")
-	remove.Flags().String("label-namespace", "", "supply the Docker label namespace when nothing on disk records it (a worktree of another repository, or run without a treerig.toml)")
-	remove.Flags().Bool("yes", false, "skip the confirmation phrase")
-	remove.Flags().Bool("dev-teardown", false, "remove with this build's own code, not a pinned teardown binary")
-	// Still accepted, but not advertised: it is a developer's escape hatch,
-	// and the refusal on a development build names it.
-	_ = remove.Flags().MarkHidden("dev-teardown")
-	remove.ValidArgsFunction = identifierCompletionFunc(p, false)
-	_ = remove.RegisterFlagCompletionFunc("domain", domainCompletionFunc(p))
-	worktree.AddCommand(remove)
+	worktree.AddCommand(newRemoveCommand(p, version))
 
 	rename := &cobra.Command{
 		Use:   "rename <new-slug>",

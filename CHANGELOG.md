@@ -85,6 +85,10 @@ release may change commands, output and exit codes. [Upgrading to
 - Name a worktree by its UUID, host, path or slug (`worktree remove` run by a
   0.1.x teardown pin takes only a slug or UUID); completion offers the shortest
   unique name ([#224](https://github.com/sofired/treerig/pull/224)).
+- `remove` (alias `rm`) is the same as `worktree remove` for now: the same flags
+  and prompt, and the worktree's directory is kept
+  ([#211](https://github.com/sofired/treerig/issues/211);
+  [upgrading](docs/upgrading-to-1.0.md#if-you-ran-x-run-y)).
 
 ### Changed
 

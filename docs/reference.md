@@ -10,7 +10,7 @@ Every command `treerig help --all` lists, in that order: its synopsis, flags, wh
 - **Streams:** results go to stdout. Notices, progress, prompts, warnings and errors go to stderr, and so does the output of every hook. Errors and warnings start with `[treerig] ERROR:` or `[treerig] WARNING:`.
 - **Exit codes:** 0 is success. A refusal or failure treerig reports is 1, with the reason on stderr. A hook's or a `run` command's own exit code becomes treerig's. 124 means something did not answer in time: a hook past its `[hooks.timeout]` limit, or Docker for `down`. `dev` ends with the status of the signal that ended it: 130, 143 or 129. See [Output and exit codes](output-and-exit-codes.md).
 - **Groups:** a command that only groups subcommands (`worktree`, `config`, `route`, `router`, `shared`, `teardown`, `completion`), run with no subcommand, prints its help on stderr and exits 1.
-- **Naming a worktree:** `status`, `worktree remove` and `worktree unlock` take its UUID, its host, the path to its directory (starting `./`, `../`, `/` or `~`) or its slug. With no name, they act on the worktree you are in. See [Naming a worktree](worktrees.md#naming-a-worktree).
+- **Naming a worktree:** `status`, `remove`, `worktree remove` and `worktree unlock` take its UUID, its host, the path to its directory (starting `./`, `../`, `/` or `~`) or its slug. With no name, they act on the worktree you are in. See [Naming a worktree](worktrees.md#naming-a-worktree).
 
 ## `init`
 
@@ -101,6 +101,21 @@ Alias: `ls`. Lists this repository's worktrees with their state, the URL of the 
 - **Exit:** 0; 1 when Docker did not answer (the table is still printed, with `unknown` states).
 - **Example:** `treerig list --all`
 - **Detail:** [State words](state-words.md), [The overview](overview.md).
+
+## `remove`
+
+```text
+treerig remove [worktree] [--config <path>] [--domain <domain>] [--label-namespace <namespace>] [--yes]
+```
+
+Alias: `rm`. The same as [`worktree remove`](#worktree-remove) today: same code, same flags, same prompt, same exit codes. It removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory; removing that arrives in a later release.
+
+- **Flags:** those of `worktree remove`. Every build also accepts `--dev-teardown`, which `--help` does not list.
+- **Stdout:** nothing.
+- **Stderr:** the plan, the confirmation prompt, progress, and any refusal.
+- **Exit:** 0; 1 on a refusal or failure, including a development build with no pinned teardown binary.
+- **Example:** `treerig remove feature-x --yes`
+- **Detail:** [Removing a worktree](worktrees.md#removing-a-worktree), [Teardown pin](teardown-pin.md).
 
 ## `worktree`
 
