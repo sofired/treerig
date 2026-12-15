@@ -215,7 +215,7 @@ build refuses. Otherwise:
   swapped in between: on Linux it is run through `/proc/self/fd`, so `/proc` must
   be mounted; on macOS, where a file cannot be run through an open descriptor,
   the path is checked again immediately before.
-- A pin from before `remove` worked without a `treerig.toml` (0.1.x)
+- A pin from before removal worked without a `treerig.toml` (0.1.x)
   still needs one, and treerig gives it one: it finds the worktree you named,
   runs the pin from that repository's main worktree and passes that worktree's
   `treerig.toml` as `--config`, or the `--config` you gave (made absolute

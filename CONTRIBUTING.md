@@ -487,8 +487,7 @@ runner:
   that `/usr/bin/treerig` in each is the archive's `treerig`;
 - runs the archive's `treerig` through three legs, each with its own scratch
   `TREERIG_HOME` and `TREERIG_CONTROL_HOME` and no terminal, ending in a
-  `worktree remove` that removes nothing (the checkout is not a registered
-  worktree): **pin** (`teardown pin --release` with the real cosign,
+  removal that removes nothing (the directory is not a registered worktree): **pin** (`teardown pin --release` with the real cosign,
   `teardown status`, and both "pinned teardown binary" lines of the gate),
   **no pin** (a release removes with itself: no refusal and neither line, and
   `teardown status --json` says `"removal": "this-build"`) and **corrupt pin**
@@ -500,8 +499,7 @@ runner:
 (a snapshot reports `0.0.0-dev+<commit>`): if `BIN help remove` succeeds the
 top-level `remove` exists, and the legs use the `remove` row of the table;
 otherwise they need `help worktree remove` to succeed and use that row. The
-table has no `remove` row yet, so a binary with the command stops the script
-until #211 adds one. The commands and lines for each case are
+commands and lines for each case are
 one table, `cap_table`, near the top of `release-smoke.sh`. A PR that moves or
 rewords a command changes its row there, and its own snapshot job passes.
 `release-smoke.sh selftest` table-tests that switch against fake binaries (it
