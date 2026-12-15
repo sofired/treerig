@@ -67,7 +67,8 @@ func TestOnlyTheEntryPointReadsTheEnvironment(t *testing.T) {
 		rel, _ := filepath.Rel(root, file)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == "dist" {
+			switch {
+			case rel == "dist", d.Name() == "testdata", d.Name() == ".git", d.Name() == "node_modules":
 				return filepath.SkipDir
 			}
 			return nil
