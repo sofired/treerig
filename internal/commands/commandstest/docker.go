@@ -12,6 +12,7 @@ import (
 
 	"github.com/sofired/treerig/internal/brand"
 	"github.com/sofired/treerig/internal/layout"
+	"github.com/sofired/treerig/internal/lock"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/stateformat"
 	"github.com/sofired/treerig/internal/worktree"
@@ -31,6 +32,9 @@ type Docker struct {
 	tampers       map[string]tamper
 	next          int
 	calls         []run.Spec
+	// held is the path of every lock each call in calls ran holding, as
+	// lock.Inherited would hand them to the child, in call order.
+	held [][]string
 	// Services is what `compose config` reports the Compose file declares.
 	Services []string
 	// before runs once, ahead of the first docker call, outside the lock: the
@@ -272,12 +276,18 @@ func (d *Docker) Calls() []string {
 	return lines
 }
 
-// Specs is every docker call so far, as it was made, for a test that needs
-// more of a call than its arguments (the environment Compose ran with).
-func (d *Docker) Specs() []run.Spec {
+// HeldDuring is, for every docker call so far whose arguments start with
+// prefix, the paths of the locks it ran holding, in call order.
+func (d *Docker) HeldDuring(prefix ...string) [][]string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return slices.Clone(d.calls)
+	var out [][]string
+	for i, spec := range d.calls {
+		if len(spec.Args) >= len(prefix) && slices.Equal(spec.Args[:len(prefix)], prefix) {
+			out = append(out, slices.Clone(d.held[i]))
+		}
+	}
+	return out
 }
 
 var labelName = regexp.MustCompile(`"([^"]+)"`)
@@ -286,7 +296,7 @@ var labelName = regexp.MustCompile(`"([^"]+)"`)
 var formatToken = regexp.MustCompile(`\{\{[^}]*\}\}`)
 
 // Handle answers one docker call.
-func (d *Docker) Handle(_ context.Context, spec run.Spec) (run.Result, error) {
+func (d *Docker) Handle(ctx context.Context, spec run.Spec) (run.Result, error) {
 	d.mu.Lock()
 	before := d.before
 	d.before = nil
@@ -310,6 +320,11 @@ func (d *Docker) Handle(_ context.Context, spec run.Spec) (run.Result, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.calls = append(d.calls, spec)
+	var held []string
+	for _, f := range lock.Inherited(ctx) {
+		held = append(held, f.Name())
+	}
+	d.held = append(d.held, held)
 	args := spec.Args
 	ok := func(stdout string) (run.Result, error) { return run.Finish(spec, run.Result{Stdout: stdout}) }
 

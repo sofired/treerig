@@ -3,6 +3,7 @@ package commands_test
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/sofired/treerig/internal/commands"
 	"github.com/sofired/treerig/internal/commands/commandstest"
 	"github.com/sofired/treerig/internal/layout"
+	"github.com/sofired/treerig/internal/lock"
 	"github.com/sofired/treerig/internal/overview/card"
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/router"
@@ -60,7 +62,7 @@ func newRenamedWorld(t *testing.T) *renamedWorld {
 func TestUpLockedAndDownLocked(t *testing.T) {
 	t.Run("upLocked uses the slug and the router port it is given, not the ones it was read under", func(t *testing.T) {
 		r := newRenamedWorld(t)
-		before := len(r.Docker.Specs())
+		before := len(worktreeComposeEnvOf(r.World, "up"))
 
 		var urls []commands.ServiceURL
 		ctx, cancel := context.WithTimeout(context.Background(), lockedTimeout)
@@ -85,14 +87,19 @@ func TestUpLockedAndDownLocked(t *testing.T) {
 		if err != nil || got == nil || got.Slug != "login" || got.Host != r.host {
 			t.Fatalf("index card = %+v, %v; want slug login at %s", got, err, r.host)
 		}
-		composeEnv := ""
-		for _, spec := range r.Docker.Specs()[before:] {
-			if len(spec.Args) > 0 && spec.Args[0] == "compose" && strings.Contains(strings.Join(spec.Args, " "), " up ") {
-				composeEnv = strings.Join(spec.Env, "\n")
-			}
+		ups := worktreeComposeEnvOf(r.World, "up")[before:]
+		if len(ups) == 0 {
+			t.Fatal("upLocked ran no `compose up`")
 		}
-		if !strings.Contains(composeEnv, "login."+acme+":8080") || strings.Contains(composeEnv, "feature-login") {
-			t.Fatalf("Compose environment does not name the given slug and port:\n%s", composeEnv)
+		for _, env := range ups {
+			if want := "http://login." + acme + ":8080"; env["TREERIG_URL"] != want {
+				t.Fatalf("Compose up's TREERIG_URL = %q, want %q", env["TREERIG_URL"], want)
+			}
+			for name, value := range env {
+				if strings.HasPrefix(name, "TREERIG_") && strings.Contains(value, "feature-login") {
+					t.Fatalf("Compose up ran with the old slug: %s=%s", name, value)
+				}
+			}
 		}
 		fragments, err := router.ListFragments(r.tc.RouterState)
 		if err != nil {
@@ -185,6 +192,16 @@ func TestUpLockedAndDownLocked(t *testing.T) {
 		if got := w.Docker.Aliases(id, network); len(got) != 1 {
 			t.Fatalf("aliases = %v: the shared connect did not happen", got)
 		}
+		// The connect ran holding the repository's shared lock, not only the
+		// worktree's.
+		connects := w.Docker.HeldDuring("network", "connect")
+		if len(connects) < 2 {
+			t.Fatalf("network connect calls = %d, want the setup's and upLocked's", len(connects))
+		}
+		shared := lock.SharedScope(tc.ControlHome, ref.RepositoryID).Target
+		if last := connects[len(connects)-1]; !slices.Contains(last, shared) {
+			t.Fatalf("upLocked's network connect held %q, want the shared lock %s among them", last, shared)
+		}
 	})
 
 	t.Run("downLocked uses the slug of the registration it is given", func(t *testing.T) {
@@ -219,10 +236,17 @@ func TestUpLockedAndDownLocked(t *testing.T) {
 		if !strings.Contains(said, "Stopping "+r.host+".") {
 			t.Fatalf("downLocked did not name the given host:\n%s", said)
 		}
-		for _, spec := range r.Docker.Specs() {
-			if len(spec.Args) > 1 && spec.Args[0] == "compose" && strings.Contains(strings.Join(spec.Args, " "), " down") {
-				if env := strings.Join(spec.Env, "\n"); strings.Contains(env, "feature-login") {
-					t.Fatalf("Compose down ran with the old slug:\n%s", env)
+		downs := worktreeComposeEnvOf(r.World, "down")
+		if len(downs) == 0 {
+			t.Fatal("downLocked ran no `compose down`")
+		}
+		for _, env := range downs {
+			if !strings.HasPrefix(env["TREERIG_URL"], "http://login."+acme) {
+				t.Fatalf("Compose down's TREERIG_URL = %q, want the renamed host %s", env["TREERIG_URL"], r.host)
+			}
+			for name, value := range env {
+				if strings.HasPrefix(name, "TREERIG_") && strings.Contains(value, "feature-login") {
+					t.Fatalf("Compose down ran with the old slug: %s=%s", name, value)
 				}
 			}
 		}

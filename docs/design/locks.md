@@ -778,7 +778,7 @@ while waiting for a worktree lock.
 |---|---|
 | Operation, development and registry locks around the rename; `rename` refusing during an attached `up -f` | Built (`worktree rename`) |
 | `Nest` of the shared lock inside a hold; the refusal to take the worktree's locks twice | Built, pinned by `TestWorktreeLocksHeldAcrossRestart` |
-| `upLocked`, the mutation of `up` runnable under locks already held, taking the registration and ref it is given; `downLocked`, `DownWithContext`'s body under held locks | Step 2 |
+| `upLocked`, the mutation of `up` runnable under locks already held, taking the registration and ref it is given; `downLocked`, `DownWithContext`'s body under held locks | Built, pinned by `TestUpLockedAndDownLocked` |
 | Restart under the rename's locks, the "services that were running" decision under the hold, `--no-restart`, the plan, the stub for `worktree rename`, the `moveRoutes` comment fix, the `up <services>` dependency test, and the process test that a second process fails to take the lock during the restart | Step 3 |
 
 ## Shared services (#123)
