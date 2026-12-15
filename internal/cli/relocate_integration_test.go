@@ -12,9 +12,9 @@ import (
 	"testing"
 )
 
-// TestWorktreeRemoveRelocatesToAStandaloneBinary proves #7 through the real
+// TestRemoveRelocatesToAStandaloneBinary proves #7 through the real
 // binary — never cli.Main in-process, which must never exec (see
-// internal/cli's TestEnvBuilderRelocationWiring): `worktree remove
+// internal/cli's TestEnvBuilderRelocationWiring): `remove
 // --dev-teardown`, the one way to remove with the invoked build's own code
 // since the teardown gate (#146), installs a content-addressed copy of the
 // invoked binary under <TREERIG_HOME>/control-home/bin (#80's
@@ -30,7 +30,7 @@ import (
 // command still completes normally, presenting itself under the same name
 // it was invoked as (brand.CLIName reads argv[0], which relocation must
 // hand the installed copy unchanged).
-func TestWorktreeRemoveRelocatesToAStandaloneBinary(t *testing.T) {
+func TestRemoveRelocatesToAStandaloneBinary(t *testing.T) {
 	binary := buildBinary(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -50,7 +50,7 @@ func TestWorktreeRemoveRelocatesToAStandaloneBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.Command(binary, "worktree", "remove", "--yes", "--dev-teardown")
+	cmd := exec.Command(binary, "remove", "--yes", "--dev-teardown")
 	cmd.Dir = checkout
 	cmd.Env = append(os.Environ(), "HOME="+home, "TREERIG_HOME="+treerigHome)
 	var stdout, stderr strings.Builder

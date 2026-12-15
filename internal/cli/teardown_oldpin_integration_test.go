@@ -2,7 +2,7 @@
 
 package cli_test
 
-// The 0.1.x path of `worktree remove`'s gate through real processes (#210
+// The 0.1.x path of `remove`'s gate through real processes (#210
 // step 3b, docs/design/teardown.md, "The 0.1.x fallback"): a stand-in for a
 // 0.1.x pin, which fails `teardown run --contract` as v0.1.0 does and records
 // what it is run with, is pinned, and the gate is shown to resolve the
@@ -191,7 +191,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		return w
 	}
 
-	t.Run("the top-level remove and rm run the pin as `worktree remove <uuid>` too", func(t *testing.T) {
+	t.Run("remove and rm run the pin as `worktree remove <uuid>`", func(t *testing.T) {
 		w := setup(t)
 		for _, name := range []string{"remove", "rm"} {
 			result := runIn(t, w, w.dir, []string{name, "--yes", "feature-login"}, treerigOptions{argv0: "trig"})
@@ -214,7 +214,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		options := treerigOptions{argv0: "trig", env: map[string]string{
 			"LD_TREERIG_TEST": "1", "DYLD_TREERIG_TEST": "1", "GODEBUG": "x=1", "GOFLAGS": "-mod=mod", "TREERIG_TEST_KEPT": "kept",
 		}}
-		result := runIn(t, w, w.dir, []string{"worktree", "remove", "--yes", "--domain", "acme.localhost", "-v", "--progress", "plain", "feature-login"}, options)
+		result := runIn(t, w, w.dir, []string{"remove", "--yes", "--domain", "acme.localhost", "-v", "--progress", "plain", "feature-login"}, options)
 		got, ok := readOldPinRun(t, w.record)
 		if !ok {
 			t.Fatalf("the pin was never run: %+v", result)
@@ -257,7 +257,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(conf, "treerig.toml"), []byte("[project]\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		result := runIn(t, w, w.worktree, []string{"--config", "conf/treerig.toml", "worktree", "remove"}, treerigOptions{argv0: "trig", env: map[string]string{
+		result := runIn(t, w, w.worktree, []string{"--config", "conf/treerig.toml", "remove"}, treerigOptions{argv0: "trig", env: map[string]string{
 			// runTreerig puts the treerig root under its working directory.
 			"TREERIG_HOME": filepath.Join(w.dir, "control-home"), "HOME": w.dir,
 		}})
@@ -277,7 +277,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 	t.Run("a relative TREERIG_HOME is made absolute for the pin, and PWD follows its directory", func(t *testing.T) {
 		w := setup(t)
 		// Relative to where it is run, which is not where the pin will be.
-		result := runIn(t, w, w.dir, []string{"worktree", "remove", "--yes", "feature-login"}, treerigOptions{env: map[string]string{"TREERIG_HOME": "control-home"}})
+		result := runIn(t, w, w.dir, []string{"remove", "--yes", "feature-login"}, treerigOptions{env: map[string]string{"TREERIG_HOME": "control-home"}})
 		got, ok := readOldPinRun(t, w.record)
 		if !ok {
 			t.Fatalf("the pin was never run: %+v", result)
@@ -302,7 +302,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 			t.Fatal(err)
 		}
 		env := map[string]string{"TREERIG_HOME": filepath.Join(w.dir, "control-home"), "HOME": w.dir, "PWD": link}
-		result := runIn(t, w, link, []string{"worktree", "remove", "--config", "conf/treerig.toml"}, treerigOptions{argv0: "trig", env: env})
+		result := runIn(t, w, link, []string{"remove", "--config", "conf/treerig.toml"}, treerigOptions{argv0: "trig", env: env})
 		got, ok := readOldPinRun(t, w.record)
 		if !ok {
 			t.Fatalf("the pin was never run: %+v", result)
@@ -315,7 +315,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 
 	t.Run("a worktree this machine has not registered goes through as typed, from where it was run", func(t *testing.T) {
 		w := setup(t)
-		runIn(t, w, w.dir, []string{"worktree", "remove", "--yes", "nobody"}, treerigOptions{argv0: "trig"})
+		runIn(t, w, w.dir, []string{"remove", "--yes", "nobody"}, treerigOptions{argv0: "trig"})
 		got, ok := readOldPinRun(t, w.record)
 		if !ok {
 			t.Fatal("the pin was never run")
