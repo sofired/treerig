@@ -570,9 +570,9 @@ again.
 
 Status: the rename above is built, and so is the lock behaviour this design
 relies on, pinned by `TestWorktreeLocksHeldAcrossRestart` in
-`internal/commands/nested_lock_test.go`. The restart is not. `upLocked` and
-`downLocked` arrive with #212 step 2 and the top-level `rename` that calls them
-with step 3. Nothing below describes a command that exists yet unless it says
+`internal/commands/nested_lock_test.go`, and so are `upLocked` and
+`downLocked` (below). The restart is not: the top-level `rename` that calls
+them arrives with #212 step 3. Nothing below describes a command that exists yet unless it says
 **Today**. Everything marked **Target (step 3)** is the design, and no command
 behaves that way.
 
@@ -630,10 +630,10 @@ a release-and-retake between two `Hold` calls, because step 3's restart is not
 written. The process test of step 3 (a second process fails to take the lock
 during the restart) pins that.
 
-#### Splitting `up` and `down` (step 2)
+#### Splitting `up` and `down`
 
 Both verbs take the operation lock themselves, so neither can run inside a hold.
-Step 2 extracts, with no behaviour change:
+Their bodies under the locks are separate functions:
 
 - **`upLocked`**, the body of `UpWithContext`'s mutation. It takes the renamed
   registration and its ref as parameters, and derives the host, the service
@@ -646,8 +646,8 @@ Step 2 extracts, with no behaviour change:
   commits: the shared services get a registration built as it will read after
   the rename (same ID, new slug), not one read back from the store. If the
   rename is then refused (the slug is taken, say), they stay started, which is
-  harmless. Step 2 adds a
-  test that `upLocked` uses the slug it is given.
+  harmless. `TestUpLockedAndDownLocked` pins that `upLocked` uses the slug
+  it is given.
 - **`downLocked`**, `DownWithContext`'s body under locks already held, for
   `--no-restart`: calling `DownWithContext` inside the hold would wait on itself,
   exactly as `UpWithContext` would.
@@ -778,7 +778,7 @@ while waiting for a worktree lock.
 |---|---|
 | Operation, development and registry locks around the rename; `rename` refusing during an attached `up -f` | Built (`worktree rename`) |
 | `Nest` of the shared lock inside a hold; the refusal to take the worktree's locks twice | Built, pinned by `TestWorktreeLocksHeldAcrossRestart` |
-| `upLocked`, the mutation of `up` runnable under locks already held, taking the registration and ref it is given; `downLocked`, `DownWithContext`'s body under held locks | Step 2 |
+| `upLocked`, the mutation of `up` runnable under locks already held, taking the registration and ref it is given; `downLocked`, `DownWithContext`'s body under held locks | Built, pinned by `TestUpLockedAndDownLocked` |
 | Restart under the rename's locks, the "services that were running" decision under the hold, `--no-restart`, the plan, the stub for `worktree rename`, the `moveRoutes` comment fix, the `up <services>` dependency test, and the process test that a second process fails to take the lock during the restart | Step 3 |
 
 ## Shared services (#123)

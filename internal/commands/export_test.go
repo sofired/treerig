@@ -4,8 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/sofired/treerig/internal/config"
 	"github.com/sofired/treerig/internal/lifecycle"
 	"github.com/sofired/treerig/internal/lock"
+	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/releasefetch"
 	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/shared"
@@ -106,6 +108,23 @@ func SetProbeTimeoutForTest(d time.Duration) (restore func()) {
 // exclusive, as a rename runs.
 func MutateForTest(ctx context.Context, cctx *CommandContext, ref worktree.Ref, host string, exclusive bool, action func(context.Context) error) error {
 	return cctx.mutate(ctx, ref, host, exclusive, action)
+}
+
+// UpLockedForTest exposes upLocked, which a caller holding the worktree's
+// locks runs; sharedUsed are the shared services to connect. It returns what
+// `up` would announce.
+func UpLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, sharedUsed []string, routerPort int, options UpOptions) ([]ServiceURL, []config.HookStage, error) {
+	outcome, err := upLocked(ctx, cctx, registration, ref, sharedUsed, routerPort, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return outcome.URLs, outcome.Hooks, nil
+}
+
+// DownLockedForTest exposes downLocked, which a caller holding the
+// worktree's locks runs. It reports whether anything was running.
+func DownLockedForTest(ctx context.Context, cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref) (bool, error) {
+	return downLocked(ctx, cctx, registration, ref)
 }
 
 // NestSharedForTest exposes nest for the one nesting there is: the
