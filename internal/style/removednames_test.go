@@ -36,6 +36,7 @@ var removedNames = []removedName{
 	{typed: "urls", instead: "status"},
 	{typed: "index", instead: "list --all"},
 	{typed: "worktree list", instead: "list"},
+	{typed: "worktree remove", instead: "remove"},
 }
 
 // removedNameAllowed are the only places a removed name may stay, each with
@@ -60,6 +61,11 @@ var removedNameAllowed = []allowedPath{
 	{prefix: "internal/cli/testdata/output/index --json, a stub/", why: "the index stub's output, until #219"},
 	{prefix: "internal/cli/testdata/output/worktree list, a stub/", why: "the worktree list stub's output, until #219"},
 	{prefix: "internal/cli/testdata/output/worktree list --json, a stub/", why: "the worktree list stub's output, until #219"},
+	{prefix: "internal/cli/testdata/golden/worktree-remove-stub", why: "the worktree remove stub's goldens, until #219"},
+	{prefix: "README.md", why: "describes 0.1.0 until 1.0.0-rc.1 (owner, 2026-12-14)"},
+	{prefix: "internal/commands/teardown_oldpin_fixture_test.go", why: "the command a 0.1.x pin is run with is its own, not this build's"},
+	{prefix: "internal/commands/teardown_probe_test.go", why: "the argv a 0.1.x pin is run with is its own command"},
+	{prefix: "internal/commands/testdata/oldpin/", why: "recorded answers of the 0.1.x releases, which have no top-level remove"},
 }
 
 // allowedPath is a file, or with a trailing slash every file under a

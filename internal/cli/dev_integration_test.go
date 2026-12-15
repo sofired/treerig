@@ -131,7 +131,7 @@ func TestDevThroughTheBinary(t *testing.T) {
 		pinWithEnv(t, binary, f.checkout, f.env, "dev-test")
 		startDev(t, f, binary)
 
-		for _, args := range [][]string{{"dev"}, {"worktree", "remove", "--yes"}} {
+		for _, args := range [][]string{{"dev"}, {"remove", "--yes"}} {
 			_, stderr, code := runFixture(t, f, binary, nil, args...)
 			if code == 0 {
 				t.Fatalf("%v succeeded during a session", args)

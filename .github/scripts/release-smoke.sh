@@ -222,7 +222,7 @@ verify_archive() {
 # cap_status, cap_stop, cap_parent, cap_tail, cap_child, cap_devrefuse and
 # cap_gate from the table. The probe only prints help; it runs with no TREERIG_*
 # variable and under a scratch home, like everything else. It dies when the
-# binary has the top-level `remove` (no row yet) or answers neither probe.
+# binary answers neither probe, or the table has no row for the one it answers.
 detect_caps() {
   probe_dir=$1
   mkdir -p "$probe_dir"

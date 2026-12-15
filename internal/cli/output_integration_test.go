@@ -609,20 +609,23 @@ func outputCases() []outputCase {
 			outsideRepository: true,
 		},
 		{name: "down", args: []string{"down"}, checkIndexPage: true},
-		{name: "worktree remove --yes", args: []string{"worktree", "remove", "--yes"}, checkIndexPage: true},
-		{name: "worktree remove without --yes, not a terminal", args: []string{"worktree", "remove"}},
-		{name: "worktree remove --yes, refusing a decoy", args: []string{"worktree", "remove", "--yes"}, decoy: true},
-		{name: "worktree remove of an unknown slug", args: []string{"worktree", "remove", "--yes", "nope"}},
+		// The cases that run `remove` keep their "worktree remove ..." names:
+		// a name is its golden directory's, and the directories are not
+		// renamed (#211).
+		{name: "worktree remove --yes", args: []string{"remove", "--yes"}, checkIndexPage: true},
+		{name: "worktree remove without --yes, not a terminal", args: []string{"remove"}},
+		{name: "worktree remove --yes, refusing a decoy", args: []string{"remove", "--yes"}, decoy: true},
+		{name: "worktree remove of an unknown slug", args: []string{"remove", "--yes", "nope"}},
 		// A contract-1 pin takes neither of the flags #211 removes, so the gate
 		// refuses them before it runs the pin (one case each: the two refusals
 		// differ in their reason and their next step). The same flags reach
 		// the removal's own validation only where this build removes with
 		// itself, which these cases do with --dev-teardown: its two messages
 		// stay frozen here.
-		{name: "worktree remove --domain, refused by a contract-1 pin", args: []string{"worktree", "remove", "--yes", "--domain", "acme.localhost"}},
-		{name: "worktree remove --label-namespace, refused by a contract-1 pin", args: []string{"worktree", "remove", "--yes", "--label-namespace", "dev.wrong"}},
-		{name: "worktree remove --dev-teardown --label-namespace that disagrees", args: []string{"worktree", "remove", "--yes", "--dev-teardown", "--label-namespace", "dev.wrong"}},
-		{name: "worktree remove --dev-teardown --label-namespace that is not one", args: []string{"worktree", "remove", "--yes", "--dev-teardown", "--label-namespace", "Not One"}},
+		{name: "worktree remove --domain, refused by a contract-1 pin", args: []string{"remove", "--yes", "--domain", "acme.localhost"}},
+		{name: "worktree remove --label-namespace, refused by a contract-1 pin", args: []string{"remove", "--yes", "--label-namespace", "dev.wrong"}},
+		{name: "worktree remove --dev-teardown --label-namespace that disagrees", args: []string{"remove", "--yes", "--dev-teardown", "--label-namespace", "dev.wrong"}},
+		{name: "worktree remove --dev-teardown --label-namespace that is not one", args: []string{"remove", "--yes", "--dev-teardown", "--label-namespace", "Not One"}},
 		// worktree unlock: only the refusals that never reach a lock (an
 		// unregistered identifier, or a worktree nothing has locked at all);
 		// what a lock's holder says depends on live processes, so those cases
@@ -635,8 +638,8 @@ func outputCases() []outputCase {
 		// nothing else; with no name there is nothing to act on.
 		{name: "list outside a repository", args: []string{"list"}, outsideRepository: true, unorderedDocker: true},
 		{name: "list --json outside a repository", args: []string{"list", "--json"}, outsideRepository: true, unorderedDocker: true},
-		{name: "worktree remove --yes of a slug outside a repository", args: []string{"worktree", "remove", "--yes", "feature-login"}, outsideRepository: true},
-		{name: "worktree remove outside a repository, naming nothing", args: []string{"worktree", "remove", "--yes"}, outsideRepository: true},
+		{name: "worktree remove --yes of a slug outside a repository", args: []string{"remove", "--yes", "feature-login"}, outsideRepository: true},
+		{name: "worktree remove outside a repository, naming nothing", args: []string{"remove", "--yes"}, outsideRepository: true},
 		{name: "worktree unlock of a slug outside a repository", args: []string{"worktree", "unlock", "feature-login"}, outsideRepository: true},
 		{name: "worktree unlock outside a repository, naming nothing", args: []string{"worktree", "unlock"}, outsideRepository: true},
 		// doctor: every other line (Prerequisites' Git/Docker checks,
@@ -714,7 +717,7 @@ func outputCases() []outputCase {
 			},
 		},
 		{
-			name: "worktree remove --yes, refusing a container with no format label", args: []string{"worktree", "remove", "--yes"},
+			name: "worktree remove --yes, refusing a container with no format label", args: []string{"remove", "--yes"},
 			setup: func(t *testing.T, f outputFixture) {
 				t.Helper()
 				script := filepath.Join(f.bin, "docker")
@@ -732,7 +735,7 @@ func outputCases() []outputCase {
 			},
 		},
 		{
-			name: "worktree remove --yes, refusing a container of a newer format", args: []string{"worktree", "remove", "--yes"},
+			name: "worktree remove --yes, refusing a container of a newer format", args: []string{"remove", "--yes"},
 			setup: func(t *testing.T, f outputFixture) {
 				t.Helper()
 				script := filepath.Join(f.bin, "docker")
@@ -772,7 +775,7 @@ func TestOutputGoldens(t *testing.T) {
 			// its cases pin the build under test first; the goldens then carry
 			// the gate's two lines, with the pinned binary's stored name
 			// scrubbed.
-			if len(tc.args) >= 2 && tc.args[0] == "worktree" && tc.args[1] == "remove" && !slices.Contains(tc.args, "--dev-teardown") {
+			if len(tc.args) >= 1 && tc.args[0] == "remove" && !slices.Contains(tc.args, "--dev-teardown") {
 				pinWithEnv(t, binary, gotFixture.worktree, gotFixture.environ(), "golden-pin")
 			}
 			gotDir := gotFixture.worktree
