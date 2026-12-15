@@ -311,8 +311,8 @@ func parseIdentityMarker(file, text string) (string, error) {
 			return rest, nil
 		}
 	}
-	return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the checkout's UUID. "+
-		"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `%s doctor` for `%s remove` to clear.",
+	return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the worktree's UUID. "+
+		"To start over, move the file aside: the worktree then gets a new identity, and its old registration is reported by `%s doctor` for `%s remove` to clear.",
 		file, stateformat.FormatLine(stateformat.IdentityMarker), brand.Name, brand.Name)
 }
 

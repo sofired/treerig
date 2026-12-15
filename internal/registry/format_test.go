@@ -129,8 +129,8 @@ func TestIdentityMarkerFormat(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = f.identities.Inspect(ctx, f.root, registry.InspectOptions{})
-			want := "Invalid identity marker: " + marker + ". A marker is the line \"format 1\" and then the checkout's UUID. " +
-				"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `treerig doctor` for `treerig remove` to clear."
+			want := "Invalid identity marker: " + marker + ". A marker is the line \"format 1\" and then the worktree's UUID. " +
+				"To start over, move the file aside: the worktree then gets a new identity, and its old registration is reported by `treerig doctor` for `treerig remove` to clear."
 			if err == nil || err.Error() != want {
 				t.Fatalf("got %v", err)
 			}
