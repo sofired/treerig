@@ -286,6 +286,11 @@ func Sweep(l layout.Control, pin Pin, now time.Time) (removed []string, err erro
 	}
 	onDisk, _, err := ReadPin(l)
 	if err != nil {
+		// The sweep's error is printed on one line, so it carries ReadPin's
+		// cause as well as its message.
+		if cause := errors.Unwrap(err); cause != nil {
+			return nil, fmt.Errorf("not sweeping, the pin on disk could not be read: %w %v", err, cause)
+		}
 		return nil, fmt.Errorf("not sweeping, the pin on disk could not be read: %w", err)
 	}
 	entries, err := os.ReadDir(l.TeardownDir)
