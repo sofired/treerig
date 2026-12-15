@@ -416,7 +416,7 @@ with a short budget.
   first and leaves out the paths and command lines it came from, so a long path
   cannot cut it off. Hints carry the next step where
   there is one: a locked entry says `connect it, or run 'git worktree unlock'`,
-  and an unlisted one `run 'treerig worktree remove <slug>' if it is gone`.
+  and an unlisted one `run 'treerig remove <slug>' if it is gone`.
 - **Services and exits (as built).** A service is `stopped`, not `starting`,
   when its container is `created` (an `up` that failed to start it leaves it
   there for good). Exit 137 and 143 (SIGKILL, SIGTERM: `compose stop`, a reboot,
