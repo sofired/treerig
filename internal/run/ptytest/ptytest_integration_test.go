@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 // startShell runs script under a pty and returns its master side, closed
@@ -32,7 +33,7 @@ func startShell(t *testing.T, script string) *os.File {
 
 func TestReadUntil(t *testing.T) {
 	t.Run("returns once the output arrives, in order", func(t *testing.T) {
-		ptmx := startShell(t, "echo one; echo two; sleep 30")
+		ptmx := startShell(t, "echo one; echo two; exec sleep 30")
 		if err := readUntil(ptmx, "one", 10*time.Second); err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +43,7 @@ func TestReadUntil(t *testing.T) {
 	})
 
 	t.Run("fails at its deadline and prints what it did read", func(t *testing.T) {
-		ptmx := startShell(t, "echo partial; sleep 30")
+		ptmx := startShell(t, "echo partial; exec sleep 30")
 		start := time.Now()
 		err := readUntil(ptmx, "never", 300*time.Millisecond)
 		if err == nil {
@@ -60,7 +61,7 @@ func TestReadUntil(t *testing.T) {
 		ptmx := startShell(t, "echo bye")
 		start := time.Now()
 		err := readUntil(ptmx, "never", 30*time.Second)
-		if err == nil || !strings.Contains(err.Error(), "bye") {
+		if err == nil || !strings.Contains(err.Error(), "read:") || !strings.Contains(err.Error(), "bye") {
 			t.Fatalf("err = %v, want a read failure naming %q", err, "bye")
 		}
 		if elapsed := time.Since(start); elapsed > 10*time.Second {
@@ -96,6 +97,22 @@ func TestWaitFile(t *testing.T) {
 		_, err := waitFile(path, 100*time.Millisecond)
 		if err == nil || !strings.Contains(err.Error(), path) {
 			t.Fatalf("err = %v, want one naming %s", err, path)
+		}
+	})
+}
+
+func TestWaitForeground(t *testing.T) {
+	t.Run("fails at its deadline naming the group it never left", func(t *testing.T) {
+		ptmx := startShell(t, "exec sleep 30")
+		// The shell, now sleep, leads the terminal's foreground group, so
+		// naming it as the helper leaves nothing else to hand off to.
+		pgid, err := unix.IoctlGetInt(int(ptmx.Fd()), unix.TIOCGPGRP)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = waitForeground(ptmx, pgid, 100*time.Millisecond)
+		if err == nil || !strings.Contains(err.Error(), "never left") {
+			t.Fatalf("err = %v, want a handoff failure", err)
 		}
 	})
 }

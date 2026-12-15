@@ -18,10 +18,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"weak"
 
 	"golang.org/x/sys/unix"
 )
@@ -55,17 +57,26 @@ type output struct {
 	done chan struct{}
 }
 
-// outputs holds each pty master's output, so every ReadUntil on one
-// pty shares the one reader that owns its bytes.
+// outputs holds each pty master's output, keyed by a weak pointer to the
+// master, so every ReadUntil on one pty shares the one reader that owns its
+// bytes and the entry is dropped once the file is garbage.
 var outputs sync.Map
 
 // outputOf returns ptmx's output, starting its reader on first use. The
-// reader ends when the pty's slave side closes or ptmx itself is closed.
+// reader ends on the first failed read: end of file or EIO once every slave
+// holder has closed, or an error once ptmx is closed. On darwin the master
+// is a blocking fd, so closing ptmx does not unblock a Read already in
+// progress; there the reader ends only on the slave side's EOF or EIO. The
+// output stays readable after that, since Transcript and later ReadUntils
+// still want what was read; outputs is keyed weakly, so its entry goes when
+// ptmx is collected and the map never pins a closed file.
 func outputOf(ptmx *os.File) *output {
+	key := weak.Make(ptmx)
 	fresh := &output{changed: make(chan struct{}), done: make(chan struct{})}
-	value, loaded := outputs.LoadOrStore(ptmx, fresh)
+	value, loaded := outputs.LoadOrStore(key, fresh)
 	out := value.(*output)
 	if !loaded {
+		runtime.AddCleanup(ptmx, func(k weak.Pointer[os.File]) { outputs.Delete(k) }, key)
 		go out.read(ptmx)
 	}
 	return out
@@ -110,24 +121,41 @@ func readUntil(ptmx *os.File, want string, timeout time.Duration) error {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	for {
-		out.mu.Lock()
-		unread := out.buf.Bytes()[out.consumed:]
-		if i := bytes.Index(unread, []byte(want)); i >= 0 {
-			out.consumed += i + len(want)
-			out.mu.Unlock()
+		matched, seen, changed, err := out.match(want)
+		if matched {
 			return nil
 		}
-		seen, err, changed := string(unread), out.err, out.changed
-		out.mu.Unlock()
 		if err != nil {
 			return fmt.Errorf("read: %w (saw %q)", err, seen)
 		}
 		select {
 		case <-changed:
 		case <-timer.C:
+			// Data may have landed while the timer fired: look once more.
+			matched, seen, _, err = out.match(want)
+			if matched {
+				return nil
+			}
+			if err != nil {
+				return fmt.Errorf("read: %w (saw %q)", err, seen)
+			}
 			return fmt.Errorf("never saw %q, only %q", want, seen)
 		}
 	}
+}
+
+// match looks for want in the output not yet consumed and, on a hit,
+// consumes through it. Otherwise it returns the unread text, the reader's
+// error if it has stopped, and the channel that closes on the next change.
+func (o *output) match(want string) (matched bool, seen string, changed <-chan struct{}, err error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	unread := o.buf.Bytes()[o.consumed:]
+	if i := bytes.Index(unread, []byte(want)); i >= 0 {
+		o.consumed += i + len(want)
+		return true, "", nil, nil
+	}
+	return false, string(unread), o.changed, o.err
 }
 
 // WaitFile polls for path to exist with non-blank content, returning it
@@ -151,19 +179,34 @@ func waitFile(path string, timeout time.Duration) (string, error) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
-		data, err := os.ReadFile(path)
-		if err == nil && len(strings.TrimSpace(string(data))) > 0 {
-			return strings.TrimSpace(string(data)), nil
+		content, err := readMarker(path)
+		if err == nil {
+			return content, nil
 		}
 		select {
 		case <-ticker.C:
 		case <-timer.C:
-			if err != nil {
-				return "", fmt.Errorf("%s never appeared (last read: %v)", path, err)
+			// One last look, in case the file landed as the timer fired.
+			if content, err = readMarker(path); err == nil {
+				return content, nil
 			}
-			return "", fmt.Errorf("%s never appeared with content (saw %q)", path, data)
+			return "", err
 		}
 	}
+}
+
+// readMarker returns path's trimmed content, or an error saying why it is
+// not there yet: unreadable, or blank.
+func readMarker(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("%s never appeared (last read: %w)", path, err)
+	}
+	content := strings.TrimSpace(string(data))
+	if content == "" {
+		return "", fmt.Errorf("%s never appeared with content (saw %q)", path, data)
+	}
+	return content, nil
 }
 
 // StartHelperWatch reaps the helper process's own next wait4(WUNTRACED)
@@ -218,20 +261,34 @@ func WaitHelperEvent(t *testing.T, pid int) unix.WaitStatus {
 // handful of retried writes.
 func WaitForegroundHandoff(t *testing.T, ptmx *os.File, helperPid int) int {
 	t.Helper()
-	timer := time.NewTimer(handoffTimeout)
+	fg, err := waitForeground(ptmx, helperPid, handoffTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fg
+}
+
+// waitForeground is WaitForegroundHandoff with its own timeout and an error
+// in place of a failed test.
+func waitForeground(ptmx *os.File, helperPid int, timeout time.Duration) (int, error) {
+	fd := int(ptmx.Fd())
+	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
-		if fg := liveForeground(int(ptmx.Fd()), helperPid); fg != 0 {
-			return fg
+		if fg := liveForeground(fd, helperPid); fg != 0 {
+			return fg, nil
 		}
 		select {
 		case <-ticker.C:
 		case <-timer.C:
-			fg, err := unix.IoctlGetInt(int(ptmx.Fd()), unix.TIOCGPGRP)
-			t.Fatalf("terminal foreground pgid never left treerig's own group %d (last saw %d, err=%v)", helperPid, fg, err)
-			return 0
+			// One last look, in case the handoff landed as the timer fired.
+			if fg := liveForeground(fd, helperPid); fg != 0 {
+				return fg, nil
+			}
+			fg, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+			return 0, fmt.Errorf("terminal foreground pgid never left treerig's own group %d (last saw %d, err=%v)", helperPid, fg, err)
 		}
 	}
 }
