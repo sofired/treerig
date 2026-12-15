@@ -41,7 +41,9 @@ import (
 // `compose logs` prints a line, then follows: it records its own pid in
 // follower.pid and a grandchild that ignores SIGINT in hung.pid, and runs
 // until signalled; while a file named logs-exit exists it instead exits at
-// once with the code the file holds. A file named up-fails makes the worktree's
+// once with the code the file holds, and while one named logs-chatty exists it
+// instead writes a line every tenth of a second, so it hears of a closed
+// stdout from the write itself. A file named up-fails makes the worktree's
 // `compose up` fail with exit 3.
 const upFakeDocker = `#!/bin/sh
 state=%q
@@ -59,6 +61,10 @@ case " $* " in
   *" compose "*" logs "*)
     echo "api-1  | following"
     [ -e "$state/logs-exit" ] && exit "$(cat "$state/logs-exit")"
+    if [ -e "$state/logs-chatty" ]; then
+      echo $$ > "$state/follower.pid"
+      while :; do echo "api-1  | tick"; sleep 0.1; done
+    fi
     sleep 60 &
     echo $! > "$state/hung.pid"
     echo $$ > "$state/follower.pid"

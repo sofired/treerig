@@ -84,6 +84,7 @@ type Lifecycle struct {
 	pending  syscall.Signal
 	printed  bool
 	sigCh    chan os.Signal
+	pipeCh   chan os.Signal
 	repeated chan struct{}
 }
 
@@ -117,7 +118,20 @@ func (l *Lifecycle) Repeated() <-chan struct{} { return l.repeated }
 // already had ignored at startup: Notifying an ignored signal would make it
 // stop being ignored, which is never this tool's call to make (a process
 // started under nohup keeps ignoring SIGHUP).
+//
+// It also takes SIGPIPE, unless it was already ignored: with SIGPIPE
+// notified, a write to a closed stdout or stderr fails with EPIPE instead of
+// ending the process on the spot (see the "SIGPIPE" section of os/signal), so
+// a command that is half way through a mutation finishes it. Nothing acts on
+// the signal itself, since a SIGPIPE from any other descriptor means nothing
+// about stdout or stderr; whoever wrote hears of it as the write error, and
+// the entry point turns that into a dropped write. A notified signal is reset
+// to its default in a child treerig starts, so docker, git and hooks still
+// die of a closed pipe as they would anywhere else; an ignored one would be
+// inherited, which is why Ignore is not used. Stop leaves it in place, since
+// the final report is written after Stop; Close ends it.
 func (l *Lifecycle) Start() {
+	l.startPipe()
 	candidates := []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
 	var toNotify []os.Signal
 	for _, s := range candidates {
@@ -134,6 +148,41 @@ func (l *Lifecycle) Start() {
 	l.mu.Unlock()
 	l.os.Notify(ch, toNotify...)
 	go l.loop(ch)
+}
+
+// startPipe subscribes to SIGPIPE on a channel of its own, drained by a
+// goroutine that ends when Close closes it, unless SIGPIPE was ignored at
+// startup: writes then fail with EPIPE anyway, and the disposition is left
+// as it was.
+func (l *Lifecycle) startPipe() {
+	if l.os.Ignored(syscall.SIGPIPE) {
+		return
+	}
+	ch := make(chan os.Signal, 1)
+	l.mu.Lock()
+	l.pipeCh = ch
+	l.mu.Unlock()
+	l.os.Notify(ch, syscall.SIGPIPE)
+	go func() {
+		for range ch {
+		}
+	}()
+}
+
+// Close ends the SIGPIPE handling Start began, and the goroutine draining
+// it. The entry point calls it once the command's output is written, so
+// nothing a Lifecycle started outlives a call to Main in a test; it does
+// nothing the second time, or if Start left SIGPIPE alone.
+func (l *Lifecycle) Close() {
+	l.mu.Lock()
+	ch := l.pipeCh
+	l.pipeCh = nil
+	l.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	l.os.Stop(ch)
+	close(ch)
 }
 
 // loop is handed its channel rather than reading sigCh, which Stop clears.

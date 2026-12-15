@@ -55,6 +55,10 @@ pipefail`.
   that cut these columns reads `--json` instead.
 - `down` in a worktree with nothing running says `<host> is not running.
   Nothing to stop.`; it says `<host> is down.` only when it stopped something.
+- A command whose stdout or stderr is closed, as by `treerig up 2>&1 | head -5`
+  once `head` has exited, finishes instead of dying by SIGPIPE half way through.
+  Its remaining output is dropped and its exit status is its own; `dev` ends
+  with exit 0 ([Closed output](output-and-exit-codes.md#closed-output)).
 
 ## State words
 

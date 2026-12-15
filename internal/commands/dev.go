@@ -11,6 +11,7 @@ import (
 
 	"github.com/sofired/treerig/internal/backend"
 	"github.com/sofired/treerig/internal/clierr"
+	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -68,12 +69,21 @@ var containerPoll = 5 * time.Second
 // treerig itself. It adds that the services keep running, and how to stop them,
 // unless the last look found none.
 func sessionEnded(cctx *CommandContext, host string, sig syscall.Signal, noContainers bool) string {
-	message := fmt.Sprintf("The development session of %s ended (%s).", host, clierr.SignalName(sig))
-	if noContainers {
-		return message
-	}
-	return message + fmt.Sprintf(" Its services are still running; \"%s down\" stops them.", cctx.CommandName)
+	return fmt.Sprintf("The development session of %s ended (%s).", host, clierr.SignalName(sig)) + stillRunning(cctx, noContainers)
 }
+
+// stillRunning is what a session's closing notice adds when the last look
+// found containers: that the services keep running, and how to stop them.
+func stillRunning(cctx *CommandContext, noContainers bool) string {
+	if noContainers {
+		return ""
+	}
+	return fmt.Sprintf(" Its services are still running; \"%s down\" stops them.", cctx.CommandName)
+}
+
+// errStreamClosed is the cause a session's follow is cancelled with when
+// stdout or stderr has no reader any more.
+var errStreamClosed = errors.New("stdout or stderr is closed")
 
 // followLogs follows ref's logs until the session ends, and says how it did.
 // It runs with only the development-session lock held.
@@ -94,11 +104,33 @@ func sessionEnded(cctx *CommandContext, host string, sig syscall.Signal, noConta
 // notice saying so. Any end of the follower other than the above is the
 // session ending on its own, with a message and the follower's exit code, or
 // 1 for exit 0.
+//
+// When stdout or stderr closes (`treerig dev | head -1`), the session ends
+// too, as asked: nobody is reading it. treerig learns of it from a write of
+// its own that found no reader (run.Closed), or from the follower, which
+// writes straight to the same streams and dies by SIGPIPE. Either way the
+// follower's process group is stopped, the locks are released, and the
+// session ends with exit 0, its notice dropped if stderr is the closed one.
 func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Compose, ref worktree.Ref, host string) error {
 	if err := ctx.Err(); err != nil {
 		return context.Cause(ctx)
 	}
 	cctx.Logger.Info(fmt.Sprintf("Following the logs of %s. Press Ctrl-C to end the session.", host))
+
+	// The follow's own context: it ends with ctx, or with the first sign that
+	// stdout or stderr has no reader, whichever comes first. watchClosed
+	// ends with the follow, so it never outlives this call.
+	followCtx, endFollow := context.WithCancelCause(ctx)
+	defer endFollow(nil)
+	closed := run.Closed(ctx)
+	go func() {
+		select {
+		case <-closed:
+			endFollow(errStreamClosed)
+		case <-followCtx.Done():
+		}
+	}()
+	ctx = followCtx
 
 	watchCtx, stopWatching := context.WithCancel(ctx)
 	var watching sync.WaitGroup
@@ -112,6 +144,10 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 	stopWatching()
 	watching.Wait()
 
+	if errors.Is(err, errStreamClosed) || result.Signal == syscall.SIGPIPE {
+		cctx.Logger.Info(fmt.Sprintf("The development session of %s ended (its output closed).%s", host, stillRunning(cctx, noContainers.Load())))
+		return nil
+	}
 	if err != nil {
 		var cancelled *clierr.Cancelled
 		if errors.As(err, &cancelled) {

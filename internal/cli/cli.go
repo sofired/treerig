@@ -72,6 +72,11 @@ func runMain(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv la
 		rest = args[1:]
 	}
 
+	// A write to a closed stdout or stderr is dropped from here on, whoever
+	// makes it, so the command finishes (see closedStreams.guard).
+	streams := newClosedStreams()
+	stdout, stderr = streams.guard(stdout), streams.guard(stderr)
+
 	commandName := brand.CLIName(programPath)
 	console := logger.NewConsole(commandName, stdout, stderr)
 	// What a waiter on one of this process's locks is told it is waiting
@@ -82,11 +87,16 @@ func runMain(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv la
 	}
 
 	life := startLifecycle(console)
+	// Ends the SIGPIPE handling once everything this call has to say is
+	// written, Finish's report included: Stop, below, leaves it in place.
+	defer life.Close()
 	// Carried so a bounded wait deep under a command — an interactive
 	// child's own process-group drain, say — can select on the second
 	// SIGINT or SIGTERM (never SIGHUP) without this package or internal/run/osrun
 	// importing each other; see internal/run/repeat.go.
 	ctx := run.WithRepeated(life.Context(), life.Repeated())
+	// Only a follower looks at this; see run.WithClosed.
+	ctx = run.WithClosed(ctx, streams.done)
 
 	exitCode := new(int)
 	p := &program{

@@ -156,6 +156,24 @@ means something didn't answer in time. A `dev` session that you end
 ends with the status of the signal that ended it: 130 for Ctrl-C, 143 for
 SIGTERM, 129 for SIGHUP.
 
+## Closed output
+
+A write to a closed stdout or stderr, such as `treerig up 2>&1 | head -5` once
+`head` has read its five lines and exited, never ends a command part way
+through its work. treerig drops what it would have written and carries on, so
+`up` still starts the services, runs its hooks and finishes registering the
+worktree, and its exit status is the one it would have had with the output
+read. A dropped line is not reported anywhere.
+
+`dev` has nothing to finish: it ends when stdout or stderr closes, whether
+treerig's own write or the log follower's finds it, stops the follower's
+process group, releases its locks, and exits 0. The services keep running;
+`treerig down` stops them. A `dev` whose services write nothing and whose
+output closes ends at the next line either of them writes.
+
+Commands treerig starts, `docker`, `git` and hooks, are not affected: they
+get the default action for SIGPIPE, as they would from a shell.
+
 ## Verbose output
 
 `-v` (`--verbose`), accepted by every command, adds to stderr:
