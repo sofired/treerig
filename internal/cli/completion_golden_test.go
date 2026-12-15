@@ -336,6 +336,15 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, ""},
 		},
 		{
+			// The top-level remove and its alias complete as worktree remove does.
+			name: "complete-remove-identifier",
+			args: []string{"__complete", "remove", "--config", fixture.configPath, ""},
+		},
+		{
+			name: "complete-rm-domain-flag",
+			args: []string{"__complete", "rm", "--config", fixture.configPath, "--domain", ""},
+		},
+		{
 			name: "complete-worktree-remove-identifier-domain",
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, "--domain", completionAcmeDomain, ""},
 		},

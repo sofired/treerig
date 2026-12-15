@@ -2,8 +2,8 @@
 
 package cli_test
 
-// `worktree remove`'s teardown gate through real processes (#146,
-// docs/design/teardown.md): it refuses without a pin, runs the pinned build
+// The teardown gate of `worktree remove`, `remove` and `rm` through real
+// processes (#146, docs/design/teardown.md): it refuses without a pin, runs the pinned build
 // and not the one that was invoked, keeps the caller's argv[0], maps a stored
 // binary that cannot be executed, and treats --dev-teardown as a flag and
 // nothing else. No Docker is involved: every case ends at the gate or at the
@@ -137,6 +137,29 @@ func TestTeardownGate(t *testing.T) {
 		// Neither a relocated copy nor anything else was written to bin/.
 		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "bin")); !os.IsNotExist(err) {
 			t.Fatalf("bin/: %v; the pinned path must not copy the invoked build", err)
+		}
+	})
+
+	t.Run("the top-level remove and rm go through the same gate as worktree remove", func(t *testing.T) {
+		for _, name := range []string{"remove", "rm"} {
+			dir, stored := pinnedRoot(t)
+			result := runTreerig(t, invoked, dir, []string{name, "--yes"}, treerigOptions{})
+			want := "Running the pinned teardown binary " + stored + " (release pinned-label) to remove this worktree.\n" +
+				"Running as the pinned teardown binary (version pinned-test).\n"
+			if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, want) || strings.Contains(result.Stderr, "invoked-9.9.9") {
+				t.Fatalf("%s = %+v\nwant stderr to start with\n%s", name, result, want)
+			}
+		}
+		dir := scratchTeardownRoot(t)
+		result := runTreerig(t, invoked, dir, []string{"rm", "--yes", "--dev-teardown"}, treerigOptions{})
+		if result.Code != 1 || strings.Count(result.Stderr, "WARNING: Removing with this build's own code") != 1 {
+			t.Fatalf("rm --dev-teardown = %+v", result)
+		}
+		for _, name := range []string{"remove", "rm"} {
+			plain := runTreerig(t, invoked, dir, []string{name, "--yes"}, treerigOptions{})
+			if plain.Code != 1 || plain.Stdout != "" || !strings.Contains(plain.Stderr, "Refusing to remove this worktree: this is a development build") {
+				t.Fatalf("%s with no pin = %+v", name, plain)
+			}
 		}
 	})
 
