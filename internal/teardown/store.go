@@ -54,12 +54,8 @@ func ReadPin(l layout.Control) (pin Pin, found bool, err error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Pin{}, false, nil
 		}
-		reason := err
-		var pathErr *fs.PathError
-		if errors.As(err, &pathErr) {
-			reason = pathErr.Err // the path is named once, in the message
-		}
-		return Pin{}, false, clierr.Wrap(fmt.Sprintf("Could not read the teardown pin %s: %s. Check its permissions, or delete %s/ and pin again.", l.PinPath, reason, l.TeardownDir), err)
+		// The reason is the "caused by" line's, not repeated here.
+		return Pin{}, false, clierr.Wrap(fmt.Sprintf("Could not read the teardown pin %s. Check its permissions, or delete %s/ and pin again.", l.PinPath, l.TeardownDir), err)
 	}
 	verdict, newer := stateformat.JSON(data, stateformat.TeardownPin)
 	switch verdict {

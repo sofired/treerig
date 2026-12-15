@@ -102,6 +102,10 @@ release may change commands, output and exit codes. [Upgrading to
 - A lock recovery no longer refuses over an unrelated process, such as an
   SSH session on macOS, that has an empty argument
   ([#300](https://github.com/sofired/treerig/pull/300)).
+- A `teardown pin` that cannot save the pin, a pin that cannot be read and a
+  failed locking test print their cause once, on the "caused by" line, not cut
+  short in the message as well
+  ([#339](https://github.com/sofired/treerig/pull/339)).
 
 ## [0.1.0] - 2026-10-21
 
