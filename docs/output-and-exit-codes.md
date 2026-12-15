@@ -190,9 +190,10 @@ What treerig writes through its own streams is dropped, as above, and so is
 the output of a lifecycle hook (`prepare`, `seed`, `verify`), which treerig
 captures and shows on stderr: the hook runs to its end and `up` goes on. A
 command that writes straight to the terminal's streams, such as a `run`
-command, a Docker or Git command, or the log follower, is not shielded: when it
-writes to a closed stream it ends as it would in a shell, by SIGPIPE, and the
-command that started it reports that failure as usual.
+command or a Docker or Git command, is not shielded: when it writes to a
+closed stream it ends as it would in a shell, by SIGPIPE, and the command that
+started it reports that failure as usual. `dev`'s log follower ends the same
+way, but `dev` takes that as its output closing and exits 0, as above.
 
 ## Verbose output
 
