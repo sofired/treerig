@@ -4,14 +4,19 @@ package cli_test
 
 // A closed stdout or stderr, through the real binary: a command that mutates
 // finishes the mutation and exits with its own status, and a follower ends,
-// with its process group stopped and its locks released.
+// with its process group stopped and its locks released. What notices a
+// reader that closed while a follower is quiet is a look at the descriptors,
+// which Linux answers; on macOS a follower ends at its next write, so the
+// tests that depend on the look are Linux's alone.
 
 import (
 	"bufio"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -34,10 +39,56 @@ func closedPipe(t *testing.T) *os.File {
 	return w
 }
 
-// waitExit waits for cmd to end, failing the test, and killing it, if it has
-// not within 30 seconds, and returns its wait status.
-func waitExit(t *testing.T, cmd *exec.Cmd) syscall.WaitStatus {
+// readPid reads the pid file at path, failing the test on a file that is
+// there but holds no pid. ok is false for a file that is not there.
+func readPid(t *testing.T, path string) (pid int, ok bool) {
 	t.Helper()
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err = strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("%s holds %q, not a pid", path, data)
+	}
+	return pid, true
+}
+
+// killFollowers kills the fake follower's group and its grandchild, whatever
+// of them is still alive.
+func killFollowers(t *testing.T, f upFixture) {
+	t.Helper()
+	if pid, ok := readPid(t, filepath.Join(f.state, "follower.pid")); ok && alive(pid) {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	if pid, ok := readPid(t, filepath.Join(f.state, "hung.pid")); ok && alive(pid) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
+// requireGone fails the test if the process whose pid file is named in state
+// is still alive. A file that is not there fails it too, unless optional.
+func requireGone(t *testing.T, f upFixture, name string) {
+	t.Helper()
+	pid, ok := readPid(t, filepath.Join(f.state, name))
+	if !ok {
+		t.Fatalf("%s was never written", name)
+	}
+	if alive(pid) {
+		t.Fatalf("%s: process %d is still alive", name, pid)
+	}
+}
+
+// waitExit waits for cmd to end and returns its wait status. After 30
+// seconds it kills the fake follower's group and the command, so nothing is
+// left behind, and fails the test.
+func waitExit(t *testing.T, cmd *exec.Cmd, f upFixture) syscall.WaitStatus {
+	t.Helper()
+	cmd.WaitDelay = 5 * time.Second
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {
@@ -48,11 +99,52 @@ func waitExit(t *testing.T, cmd *exec.Cmd) syscall.WaitStatus {
 		}
 		return cmd.ProcessState.Sys().(syscall.WaitStatus)
 	case <-time.After(30 * time.Second):
+		killFollowers(t, f)
 		_ = cmd.Process.Kill()
 		<-done
 		t.Fatal("the command did not end after its output closed")
 		return 0
 	}
+}
+
+// startFollowing starts `treerig dev` with SIGPIPE as the test asks for it
+// and the fake follower of the given kind, reads the first line of stdout
+// (the first thing `| head -1` would read) and waits for the follower to be
+// running. The read end of stdout is the returned reader, for the test to
+// close. It registers a cleanup that kills only what is still alive after a
+// failure or a leak.
+func startFollowing(t *testing.T, f upFixture, binary, kind string, sigpipeIgnored bool) (cmd *exec.Cmd, stdout io.ReadCloser, stderr *syncBuffer) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.state, kind), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd = f.command(binary, "dev")
+	if sigpipeIgnored {
+		// An ignored signal stays ignored across exec, so treerig starts with
+		// SIGPIPE ignored, as a parent that ignored it would leave it.
+		cmd = f.command("/bin/sh", "-c", `trap '' PIPE; exec "$0" dev`, binary)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr = &syncBuffer{}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() || alive(cmd.Process.Pid) {
+			_ = cmd.Process.Kill()
+		}
+		killFollowers(t, f)
+	})
+	if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	waitForFile(t, filepath.Join(f.state, "follower.pid"))
+	waitForFile(t, filepath.Join(f.state, "hung.pid"))
+	return cmd, out, stderr
 }
 
 func TestClosedStreamsThroughTheBinary(t *testing.T) {
@@ -69,21 +161,26 @@ func TestClosedStreamsThroughTheBinary(t *testing.T) {
 		t.Run("up finishes, with its locks released and nothing left running, when "+tc.name+" is closed", func(t *testing.T) {
 			f := newUpFixture(t)
 			cmd := f.command(binary, "up")
+			open := &syncBuffer{}
 			if tc.stdout {
 				cmd.Stdout = closedPipe(t)
+			} else {
+				cmd.Stdout = open
 			}
 			if tc.stderr {
 				cmd.Stderr = closedPipe(t)
+			} else {
+				cmd.Stderr = open
 			}
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			status := waitExit(t, cmd)
+			status := waitExit(t, cmd, f)
 			if !status.Exited() || status.ExitStatus() != 0 {
-				t.Fatalf("status = %v, want exit 0", status)
+				t.Fatalf("status = %v, want exit 0\nthe open stream said: %q", status, open.String())
 			}
 			if got := strings.Join(f.stages(t), " "); got != "prepare seed" {
-				t.Fatalf("stages = %q, want the whole lifecycle to have run", got)
+				t.Fatalf("stages = %q, want the whole lifecycle to have run\nthe open stream said: %q", got, open.String())
 			}
 			started := 0
 			for _, call := range f.calls(t) {
@@ -95,55 +192,48 @@ func TestClosedStreamsThroughTheBinary(t *testing.T) {
 				t.Fatalf("worktree starts = %d, want 1", started)
 			}
 			requireReleased(t, f.worktreeLock(t))
-			if _, err := os.Stat(filepath.Join(f.state, "hung.pid")); err == nil {
-				t.Fatal("a Compose child was left hanging")
-			}
+			requireGone(t, f, "up.pid") // no orphaned Compose child
 		})
 	}
 
-	t.Run("dev ends with exit 0, its follower gone and both locks released, when stdout closes", func(t *testing.T) {
-		f := newUpFixture(t)
-		if err := os.WriteFile(filepath.Join(f.state, "logs-chatty"), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		cmd := f.command(binary, "dev")
-		stdout, err := cmd.StdoutPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		stderr := &syncBuffer{}
-		cmd.Stderr = stderr
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_ = cmd.Process.Kill()
-			if data, err := os.ReadFile(filepath.Join(f.state, "follower.pid")); err == nil {
-				if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && pid > 0 {
-					_ = syscall.Kill(pid, syscall.SIGKILL)
-				}
+	// A follower that writes, with SIGPIPE as default and as ignored, and one
+	// that is quiet. The first ends by its own death of SIGPIPE wherever it
+	// runs; the others end by treerig's look at its descriptors, which only
+	// Linux answers.
+	for _, tc := range []struct {
+		name, kind     string
+		sigpipeIgnored bool
+		linuxOnly      bool
+	}{
+		{"writes", "logs-chatty", false, false},
+		{"writes, with SIGPIPE ignored from the start", "logs-chatty", true, true},
+		{"writes one line and then nothing", "logs-quiet", false, true},
+	} {
+		t.Run("dev ends with exit 0, its follower's group gone and both locks released, when stdout closes on a follower that "+tc.name, func(t *testing.T) {
+			if tc.linuxOnly && runtime.GOOS != "linux" {
+				t.Skip("the descriptors are looked at only where poll reports a pipe's lost reader (Linux); elsewhere a follower ends at its next write")
 			}
-		})
-		// `| head -1`: one line read, then nobody is reading.
-		if _, err := bufio.NewReader(stdout).ReadString('\n'); err != nil {
-			t.Fatal(err)
-		}
-		follower, _ := strconv.Atoi(waitForFile(t, filepath.Join(f.state, "follower.pid")))
-		if err := stdout.Close(); err != nil {
-			t.Fatal(err)
-		}
+			f := newUpFixture(t)
+			cmd, stdout, stderr := startFollowing(t, f, binary, tc.kind, tc.sigpipeIgnored)
+			if err := stdout.Close(); err != nil { // `head -1` exits
+				t.Fatal(err)
+			}
 
-		status := waitExit(t, cmd)
-		if !status.Exited() || status.ExitStatus() != 0 {
-			t.Fatalf("status = %v, want exit 0\n%s", status, stderr.String())
-		}
-		if alive(follower) {
-			t.Fatalf("the follower survived: %d is alive", follower)
-		}
-		if strings.Contains(stderr.String(), "ERROR") {
-			t.Fatalf("a session whose output closed was reported as an error: %q", stderr.String())
-		}
-		requireReleased(t, f.developmentLock(t))
-		requireReleased(t, f.worktreeLock(t))
-	})
+			status := waitExit(t, cmd, f)
+			if !status.Exited() || status.ExitStatus() != 0 {
+				t.Fatalf("status = %v, want exit 0\n%s", status, stderr.String())
+			}
+			requireGone(t, f, "follower.pid")
+			requireGone(t, f, "hung.pid") // the SIGINT-ignoring grandchild: the group was stopped
+			if strings.Contains(stderr.String(), "ERROR") {
+				t.Fatalf("a session whose output closed was reported as an error: %q", stderr.String())
+			}
+			want := "The development session of feature-login.acme.localhost ended (its output closed)."
+			if !strings.Contains(stderr.String(), want) {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), want)
+			}
+			requireReleased(t, f.developmentLock(t))
+			requireReleased(t, f.worktreeLock(t))
+		})
+	}
 }

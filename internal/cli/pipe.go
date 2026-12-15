@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // closedStreams records that stdout or stderr has no reader any more, once,
@@ -14,6 +16,9 @@ import (
 type closedStreams struct {
 	once sync.Once
 	done chan struct{}
+
+	mu      sync.Mutex
+	writers []*droppingWriter
 }
 
 // newClosedStreams returns a closedStreams with nothing closed yet.
@@ -32,8 +37,42 @@ func (c *closedStreams) mark() { c.once.Do(func() { close(c.done) }) }
 // EPIPE reaches a write rather than ending the process only because
 // lifecycle.Start notifies SIGPIPE (see there); without it, the Go runtime
 // kills the process on a broken pipe on fd 1 or 2.
+//
+// EPIPE is matched as the Unix errno it is, like the rest of this build.
 func (c *closedStreams) guard(w io.Writer) io.Writer {
-	return &droppingWriter{w: w, streams: c}
+	d := &droppingWriter{w: w, streams: c}
+	c.mu.Lock()
+	c.writers = append(c.writers, d)
+	c.mu.Unlock()
+	return d
+}
+
+// probe looks at the guarded streams now, without writing, and reports
+// whether any has no reader: a pipe whose reader has exited or closed its
+// end. A stream found so is marked closed, as a dropped write would. On
+// Linux a pipe's write end reports it to poll as POLLERR once the last
+// reader is gone. A terminal, a regular file and a device are never closed,
+// whatever poll says of them: only a pipe can lose its reader, and a
+// terminal's hangup is the session's own signals' business. Where poll does
+// not report it (macOS has not been verified to), probe finds nothing and
+// the dropped write is what ends a follower.
+func (c *closedStreams) probe() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+	}
+	c.mu.Lock()
+	writers := append([]*droppingWriter(nil), c.writers...)
+	c.mu.Unlock()
+	for _, d := range writers {
+		if d.dead.Load() || d.readerGone() {
+			d.dead.Store(true)
+			c.mark()
+			return true
+		}
+	}
+	return false
 }
 
 // droppingWriter is guard's writer.
@@ -65,4 +104,20 @@ func (d *droppingWriter) Fd() uintptr {
 		return f.Fd()
 	}
 	return ^uintptr(0)
+}
+
+// readerGone reports whether the stream is a pipe that poll says has lost its
+// reader. A writer with no descriptor, or any other kind of file, is not.
+func (d *droppingWriter) readerGone() bool {
+	fd := d.Fd()
+	if fd == ^uintptr(0) {
+		return false
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(int(fd), &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFIFO {
+		return false
+	}
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+	n, err := unix.Poll(fds, 0)
+	return err == nil && n > 0 && fds[0].Revents&(unix.POLLERR|unix.POLLHUP) != 0
 }

@@ -96,7 +96,7 @@ func runMain(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv la
 	// importing each other; see internal/run/repeat.go.
 	ctx := run.WithRepeated(life.Context(), life.Repeated())
 	// Only a follower looks at this; see run.WithClosed.
-	ctx = run.WithClosed(ctx, streams.done)
+	ctx = run.WithClosed(ctx, streams.done, streams.probe)
 
 	exitCode := new(int)
 	p := &program{

@@ -41,9 +41,11 @@ import (
 // `compose logs` prints a line, then follows: it records its own pid in
 // follower.pid and a grandchild that ignores SIGINT in hung.pid, and runs
 // until signalled; while a file named logs-exit exists it instead exits at
-// once with the code the file holds, and while one named logs-chatty exists it
+// once with the code the file holds. While a file named logs-chatty exists it
 // instead writes a line every tenth of a second, so it hears of a closed
-// stdout from the write itself. A file named up-fails makes the worktree's
+// stdout from the write itself; while logs-quiet exists it writes one line and
+// then nothing. Both keep the SIGINT-ignoring grandchild in hung.pid. The
+// worktree's `compose up` records its own pid in up.pid. A file named up-fails makes the worktree's
 // `compose up` fail with exit 3.
 const upFakeDocker = `#!/bin/sh
 state=%q
@@ -56,13 +58,17 @@ case " $* " in
     case "$last" in router) echo router-1 ;; index) echo index-1 ;; esac; exit 0 ;;
   *" compose "*" config "*) echo '{"name":"x","services":{"api":{"image":"busybox"},"mail":{"image":"busybox"}}}'; exit 0 ;;
   *" compose "*" up "*)
+    echo $$ > "$state/up.pid"
     [ -e "$state/up-fails" ] && { echo "boom: cannot start" >&2; exit 3; }
     [ -e "$state/hang-up" ] && hang; exit 0 ;;
   *" compose "*" logs "*)
     echo "api-1  | following"
     [ -e "$state/logs-exit" ] && exit "$(cat "$state/logs-exit")"
-    if [ -e "$state/logs-chatty" ]; then
+    if [ -e "$state/logs-chatty" ] || [ -e "$state/logs-quiet" ]; then
+      sleep 60 &
+      echo $! > "$state/hung.pid"
       echo $$ > "$state/follower.pid"
+      [ -e "$state/logs-quiet" ] && exec sleep 60
       while :; do echo "api-1  | tick"; sleep 0.1; done
     fi
     sleep 60 &

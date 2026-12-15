@@ -154,22 +154,35 @@ code ([`hooks.md`](hooks.md#timeouts)). `down` exits 124 too when Docker doesn't
 answer within 30 seconds while it checks what is left of the worktree: 124
 means something didn't answer in time. A `dev` session that you end
 ends with the status of the signal that ended it: 130 for Ctrl-C, 143 for
-SIGTERM, 129 for SIGHUP.
+SIGTERM, 129 for SIGHUP. A `dev` whose output closes exits 0 ([Closed
+output](#closed-output)).
 
 ## Closed output
 
-A write to a closed stdout or stderr, such as `treerig up 2>&1 | head -5` once
-`head` has read its five lines and exited, never ends a command part way
-through its work. treerig drops what it would have written and carries on, so
-`up` still starts the services, runs its hooks and finishes registering the
-worktree, and its exit status is the one it would have had with the output
-read. A dropped line is not reported anywhere.
+A stream is closed when its reader has exited or closed the descriptor, as
+`head` has after `treerig up 2>&1 | head -5` once it has read its five lines. A
+write to a closed stdout or stderr never ends a command partway through its
+work. treerig drops what it would have written and carries on, so `up` still
+starts the services, runs its hooks and finishes registering the worktree, and
+its exit status is the one it would have had with the output read. A dropped
+line is not reported anywhere.
 
-`dev` has nothing to finish: it ends when stdout or stderr closes, whether
-treerig's own write or the log follower's finds it, stops the follower's
-process group, releases its locks, and exits 0. The services keep running;
-`treerig down` stops them. A `dev` whose services write nothing and whose
-output closes ends at the next line either of them writes.
+`dev` has nothing to finish: it ends when stdout or stderr closes, stops the
+follower's process group, releases its locks, and exits 0. It prints `The
+development session of <host> ended (its output closed). Its services are
+still running; "treerig down" stops them.` on stderr (the second sentence is
+left out when no container is left), and the notice is dropped if stderr is
+the closed stream. A stream that is already closed when `dev` gets to the
+follower starts no follower.
+
+How `dev` finds out depends on the system:
+
+- **Linux:** while it follows, treerig looks at stdout and stderr every quarter
+  of a second, and a pipe whose reader is gone ends the session at once, even
+  when nothing writes. A terminal, a file or `/dev/null` is never closed.
+- **macOS:** macOS has not been confirmed to report a pipe whose reader is
+  gone, so treerig does not rely on the look. A session whose follower writes
+  ends when that write fails; a quiet session ends at treerig's own next write.
 
 Commands treerig starts, `docker`, `git` and hooks, are not affected: they
 get the default action for SIGPIPE, as they would from a shell.

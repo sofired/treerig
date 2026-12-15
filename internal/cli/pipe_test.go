@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"runtime"
 	"syscall"
 	"testing"
 )
@@ -54,6 +55,55 @@ func TestClosedStreamsGuard(t *testing.T) {
 		var buf bytes.Buffer
 		if _, err := newClosedStreams().guard(&buf).Write([]byte("hello")); err != nil || buf.String() != "hello" {
 			t.Fatalf("wrote %q, %v", buf.String(), err)
+		}
+	})
+}
+
+func TestClosedStreamsProbe(t *testing.T) {
+	t.Run("finds a pipe whose reader has gone on Linux, and marks the streams closed", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("poll reports a pipe's lost reader on Linux; elsewhere a follower ends at its next write")
+		}
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+		streams := newClosedStreams()
+		streams.guard(w)
+		if streams.probe() {
+			t.Fatal("a pipe with a reader was found closed")
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !streams.probe() {
+			t.Fatal("a pipe whose reader closed was not found")
+		}
+		select {
+		case <-streams.done:
+		default:
+			t.Fatal("the streams were not marked closed")
+		}
+	})
+
+	t.Run("never finds a regular file, a device or a buffer closed", func(t *testing.T) {
+		file, err := os.Create(t.TempDir() + "/out")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer null.Close()
+		streams := newClosedStreams()
+		streams.guard(file)
+		streams.guard(null)
+		streams.guard(&bytes.Buffer{})
+		if streams.probe() {
+			t.Fatal("something that is not a pipe was found closed")
 		}
 	})
 }

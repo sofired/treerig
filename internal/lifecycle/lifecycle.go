@@ -150,10 +150,10 @@ func (l *Lifecycle) Start() {
 	go l.loop(ch)
 }
 
-// startPipe subscribes to SIGPIPE on a channel of its own, drained by a
-// goroutine that ends when Close closes it, unless SIGPIPE was ignored at
-// startup: writes then fail with EPIPE anyway, and the disposition is left
-// as it was.
+// startPipe subscribes to SIGPIPE on a channel of its own, unless SIGPIPE was
+// ignored at startup: writes then fail with EPIPE anyway, and the disposition
+// is left as it was. Nothing reads the channel: the signal package never
+// blocks sending to it, and drops a signal it has no room for.
 func (l *Lifecycle) startPipe() {
 	if l.os.Ignored(syscall.SIGPIPE) {
 		return
@@ -163,16 +163,12 @@ func (l *Lifecycle) startPipe() {
 	l.pipeCh = ch
 	l.mu.Unlock()
 	l.os.Notify(ch, syscall.SIGPIPE)
-	go func() {
-		for range ch {
-		}
-	}()
 }
 
-// Close ends the SIGPIPE handling Start began, and the goroutine draining
-// it. The entry point calls it once the command's output is written, so
-// nothing a Lifecycle started outlives a call to Main in a test; it does
-// nothing the second time, or if Start left SIGPIPE alone.
+// Close ends the SIGPIPE handling Start began. The entry point calls it once
+// the command's output is written, so nothing a Lifecycle started outlives a
+// call to Main in a test; it does nothing the second time, or if Start left
+// SIGPIPE alone.
 func (l *Lifecycle) Close() {
 	l.mu.Lock()
 	ch := l.pipeCh
@@ -182,7 +178,6 @@ func (l *Lifecycle) Close() {
 		return
 	}
 	l.os.Stop(ch)
-	close(ch)
 }
 
 // loop is handed its channel rather than reading sigCh, which Stop clears.

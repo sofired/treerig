@@ -81,9 +81,12 @@ func stillRunning(cctx *CommandContext, noContainers bool) string {
 	return fmt.Sprintf(" Its services are still running; \"%s down\" stops them.", cctx.CommandName)
 }
 
-// errStreamClosed is the cause a session's follow is cancelled with when
-// stdout or stderr has no reader any more.
-var errStreamClosed = errors.New("stdout or stderr is closed")
+// outputClosed says a session ended because its output closed, on stderr
+// (dropped if that is the closed stream), and ends it with exit 0.
+func outputClosed(cctx *CommandContext, host string, noContainers bool) error {
+	cctx.Logger.Info(fmt.Sprintf("The development session of %s ended (its output closed).%s", host, stillRunning(cctx, noContainers)))
+	return nil
+}
 
 // followLogs follows ref's logs until the session ends, and says how it did.
 // It runs with only the development-session lock held.
@@ -106,31 +109,25 @@ var errStreamClosed = errors.New("stdout or stderr is closed")
 // 1 for exit 0.
 //
 // When stdout or stderr closes (`treerig dev | head -1`), the session ends
-// too, as asked: nobody is reading it. treerig learns of it from a write of
-// its own that found no reader (run.Closed), or from the follower, which
-// writes straight to the same streams and dies by SIGPIPE. Either way the
-// follower's process group is stopped, the locks are released, and the
-// session ends with exit 0, its notice dropped if stderr is the closed one.
+// too: nobody is reading it. treerig learns of it by looking at its streams
+// while it follows (run.CancelOnClosed), or from a write of its own that
+// found no reader. A follower that dies of SIGPIPE is the output closing; one
+// that exits non-zero is only when a stream is known closed at that moment,
+// and otherwise it ended on its own, as above. The follower's process group is stopped, the
+// locks are released, and the session ends with exit 0, its notice dropped if
+// stderr is the closed stream. A stream already closed starts no follower.
 func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Compose, ref worktree.Ref, host string) error {
+	parent := ctx
+	ctx, endFollow := run.CancelOnClosed(parent)
+	defer endFollow()
 	if err := ctx.Err(); err != nil {
-		return context.Cause(ctx)
+		cause := context.Cause(ctx)
+		if errors.Is(cause, run.ErrStreamsClosed) {
+			return outputClosed(cctx, host, false)
+		}
+		return cause
 	}
 	cctx.Logger.Info(fmt.Sprintf("Following the logs of %s. Press Ctrl-C to end the session.", host))
-
-	// The follow's own context: it ends with ctx, or with the first sign that
-	// stdout or stderr has no reader, whichever comes first. watchClosed
-	// ends with the follow, so it never outlives this call.
-	followCtx, endFollow := context.WithCancelCause(ctx)
-	defer endFollow(nil)
-	closed := run.Closed(ctx)
-	go func() {
-		select {
-		case <-closed:
-			endFollow(errStreamClosed)
-		case <-followCtx.Done():
-		}
-	}()
-	ctx = followCtx
 
 	watchCtx, stopWatching := context.WithCancel(ctx)
 	var watching sync.WaitGroup
@@ -144,9 +141,16 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 	stopWatching()
 	watching.Wait()
 
-	if errors.Is(err, errStreamClosed) || result.Signal == syscall.SIGPIPE {
-		cctx.Logger.Info(fmt.Sprintf("The development session of %s ended (its output closed).%s", host, stillRunning(cctx, noContainers.Load())))
-		return nil
+	// The follower is `docker compose logs -f`, a Go binary, and the Go
+	// runtime dies of SIGPIPE only on a write to fd 1 or 2 (os/signal), which
+	// are the descriptors it inherited from treerig: its SIGPIPE death means
+	// treerig's own stdout or stderr closed, known or not. Any other non-zero
+	// exit (a follower that ignored SIGPIPE, say) is the output closing only
+	// when a stream is known closed by now. Ctrl-C is still the user's own.
+	sigpipe := err == nil && result.Signal == syscall.SIGPIPE
+	failed := err == nil && result.Signal == 0 && result.ExitCode != 0 && result.ExitCode != ctrlC
+	if errors.Is(err, run.ErrStreamsClosed) || sigpipe || failed && run.IsClosed(parent) {
+		return outputClosed(cctx, host, noContainers.Load())
 	}
 	if err != nil {
 		var cancelled *clierr.Cancelled

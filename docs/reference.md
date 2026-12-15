@@ -52,8 +52,8 @@ Does everything `up` does, then follows the logs of the worktree's services unti
 
 - **Flags:** `--config` only.
 - **Stdout:** `up`'s URL table, then each container's stdout.
-- **Stderr:** `up`'s notices, each container's stderr, and one notice when following starts and one when the session ends.
-- **Exit:** `up`'s when `up` fails; 130 for Ctrl-C, 143 for SIGTERM, 129 for SIGHUP; non-zero when the log follower ends on its own.
+- **Stderr:** `up`'s notices, each container's stderr, and one notice when following starts and one when the session ends, including `The development session of <host> ended (its output closed).` when stdout or stderr closes.
+- **Exit:** `up`'s when `up` fails; 130 for Ctrl-C, 143 for SIGTERM, 129 for SIGHUP; 0 when stdout or stderr closes; non-zero when the log follower ends on its own.
 - **Example:** `treerig dev`
 - **Detail:** [Development sessions](worktrees.md#development-sessions).
 
