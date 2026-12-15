@@ -276,7 +276,7 @@ func TestGatherRemoving(t *testing.T) {
 			t.Fatal(err)
 		}
 		got = stateOf(t, w.gather(nil, worktreestate.Subject{Registration: app}), app)
-		if got.State != worktree.StateUnknown || !strings.Contains(got.Hint, "run `remove` again if the worktree is to go") {
+		if got.State != worktree.StateUnknown || !strings.Contains(got.Hint, "run `treerig remove` again if the worktree is to go") {
 			t.Fatalf("got %+v", got)
 		}
 	})

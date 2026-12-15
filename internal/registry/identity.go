@@ -312,8 +312,8 @@ func parseIdentityMarker(file, text string) (string, error) {
 		}
 	}
 	return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the checkout's UUID. "+
-		"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `doctor` for `remove` to clear.",
-		file, stateformat.FormatLine(stateformat.IdentityMarker))
+		"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `%s doctor` for `%s remove` to clear.",
+		file, stateformat.FormatLine(stateformat.IdentityMarker), brand.Name, brand.Name)
 }
 
 // newUUIDv4 generates a random RFC 4122 version-4 UUID.
