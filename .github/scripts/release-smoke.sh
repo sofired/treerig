@@ -98,13 +98,13 @@ issuer=https://token.actions.githubusercontent.com
 # What no row holds, because the command's name is not in it: the gate's
 # "has sha256 …, not the pinned …" refusal, "Docker is not available" and the
 # `teardown status --json` fields.
-# There is no `remove` row yet: until #211 adds the top-level command, a binary
-# that has it makes the script stop, so #211 must write its row here.
-# TODO(#211): add the `remove` row (all eight fields) to the table.
+# A binary with the top-level `remove` (#211) gets the `remove` row; one without
+# it, such as an older release, gets `worktree-remove`.
 cap_table() {
   if [ -n "${cap_table_file:-}" ]; then cat "$cap_table_file"; return; fi
   cat <<'TABLE'
 worktree-remove|worktree remove|worktree remove: will run this binary|not registered; nothing to remove|Running the pinned teardown binary | to remove this worktree.|Running as the pinned teardown binary|Refusing to remove this worktree: this is a development build|Refusing
+remove|remove|worktree remove: will run this binary|not registered; nothing to remove|Running the pinned teardown binary | to remove this worktree.|Running as the pinned teardown binary|Refusing to remove this worktree: this is a development build|Refusing
 TABLE
 }
 
@@ -736,9 +736,8 @@ cmd_selftest() {
   selftest_expect "neither probe: says why" 1 "$(grep -c "neither 'help remove' nor 'help worktree remove'.*nothing here" "$work/out" || true)"
   # The shipped table, by its shape, not its words, so that a rename is one line
   # of the table and nothing here: the snapshot legs check the words against a
-  # real binary. Today's binary gets a worktree-remove row with every field
-  # filled; a binary with `remove` gets the remove row, or stops while the table
-  # has none.
+  # real binary. A binary with only `worktree remove` gets the worktree-remove
+  # row with every field filled; a binary with `remove` gets the remove row.
   cap_table_file=''
   binary=$work/worktree-only
   detect_caps "$work/probe"

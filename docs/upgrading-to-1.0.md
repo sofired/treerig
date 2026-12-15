@@ -34,6 +34,10 @@ nothing on stdout, and exits 1, with or without `--json`. A pipeline such as
 `treerig urls --json | jq …` still exits 0 unless the shell has `set -o
 pipefail`.
 
+New command: `treerig remove` (alias `rm`) is the same command as `treerig
+worktree remove`, with the same flags, prompt and exit codes, and it keeps
+the worktree's directory. Use either name.
+
 ## Output
 
 - An error caused by another error names what failed on its first line and
@@ -60,6 +64,10 @@ pipefail`.
   that cut these columns reads `--json` instead.
 - `down` in a worktree with nothing running says `<host> is not running.
   Nothing to stop.`; it says `<host> is down.` only when it stopped something.
+- A closed stdout or stderr (`treerig up 2>&1 | head -5`) no longer ends a
+  command partway through its work: output is dropped, the command finishes
+  with its own exit status, and a `dev` session ends with exit 0. Nothing to
+  change in a script ([Closed output](output-and-exit-codes.md#closed-output)).
 
 ## State words
 

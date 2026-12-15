@@ -85,6 +85,10 @@ release may change commands, output and exit codes. [Upgrading to
 - Name a worktree by its UUID, host, path or slug (`worktree remove` run by a
   0.1.x teardown pin takes only a slug or UUID); completion offers the shortest
   unique name ([#224](https://github.com/sofired/treerig/pull/224)).
+- `remove` (alias `rm`) removes a worktree's environment and keeps its
+  directory, with the same flags and prompt as `worktree remove`
+  ([#332](https://github.com/sofired/treerig/pull/332);
+  [upgrading](docs/upgrading-to-1.0.md#if-you-ran-x-run-y)).
 
 ### Changed
 
@@ -102,6 +106,11 @@ release may change commands, output and exit codes. [Upgrading to
 - A lock recovery no longer refuses over an unrelated process, such as an
   SSH session on macOS, that has an empty argument
   ([#300](https://github.com/sofired/treerig/pull/300)).
+- A closed stdout or stderr (`treerig up 2>&1 | head -5`) no longer ends a
+  command partway through its work: output is dropped, the command finishes
+  with its own exit status, and a `dev` session ends with exit 0
+  ([#333](https://github.com/sofired/treerig/pull/333);
+  [upgrading](docs/upgrading-to-1.0.md#output)).
 - A `teardown pin` that cannot save the pin, a pin that cannot be read and a
   failed locking test print their cause once, on the "caused by" line, not
   also in the message

@@ -38,6 +38,11 @@ package cli_test
 // the hidden stubs `urls` (#203), `index` and `worktree list` (#204) became;
 // list-missing-file, help-list and complete-list-flags pin `list` (#204).
 //
+// help-remove, help-rm, help-cmd-remove, complete-remove-flags,
+// complete-rm-flags and the err-* cases whose name contains remove or top-r
+// pin the top-level `remove` and its alias `rm` (#211 step 1a), which run
+// `worktree remove`'s code.
+//
 // help-all, help-cmd-all-status and help-help pin `help --all` (#199); the
 // verbose-*, progress-*, err-progress-*, err-version-* and err-config-* cases
 // and complete-root-flags pin where -v, --progress, -V and --config are
@@ -113,6 +118,8 @@ var goldenCases = []goldenCase{
 	{"help-worktree", []string{"worktree", "--help"}},
 	{"help-worktree-short", []string{"worktree", "-h"}},
 	{"help-worktree-remove", []string{"worktree", "remove", "--help"}},
+	{"help-remove", []string{"remove", "--help"}},
+	{"help-rm", []string{"rm", "--help"}},
 	{"help-worktree-rename", []string{"worktree", "rename", "--help"}},
 	{"help-worktree-unlock", []string{"worktree", "unlock", "--help"}},
 	{"help-teardown", []string{"teardown", "--help"}},
@@ -131,6 +138,7 @@ var goldenCases = []goldenCase{
 	{"help-cmd-route-add", []string{"help", "route", "add"}},
 	{"help-cmd-worktree", []string{"help", "worktree"}},
 	{"help-cmd-worktree-remove", []string{"help", "worktree", "remove"}},
+	{"help-cmd-remove", []string{"help", "remove"}},
 	{"help-cmd-list", []string{"help", "list"}},
 	{"help-cmd-worktree-rename", []string{"help", "worktree", "rename"}},
 	{"help-cmd-dev", []string{"help", "dev"}},
@@ -212,6 +220,8 @@ var goldenCases = []goldenCase{
 	{"complete-teardown-status-flags", []string{"__complete", "teardown", "status", "--"}},
 	{"complete-worktree-rename-slug", []string{"__complete", "worktree", "rename", ""}},
 	{"complete-worktree-remove-flags", []string{"__complete", "worktree", "remove", "--"}},
+	{"complete-remove-flags", []string{"__complete", "remove", "--"}},
+	{"complete-rm-flags", []string{"__complete", "rm", "--"}},
 	{"complete-no-descriptions", []string{"__completeNoDesc", "router", ""}},
 	{"complete-config-file", []string{"__complete", "status", "--config", ""}},
 	{"complete-backup-directories", []string{"__complete", "backup", ""}},
@@ -267,10 +277,12 @@ var goldenCases = []goldenCase{
 	{"err-unknown-option-long-suggest", []string{"--hepl"}},
 	{"err-unknown-option-long-suggest-nested", []string{"list", "--al"}},
 	{"err-unknown-option-long-suggest-domain", []string{"worktree", "remove", "--domai", "foo"}},
+	{"err-unknown-option-long-suggest-remove-domain", []string{"remove", "--domai", "foo"}},
 	{"err-unknown-option-long-suggest-unlock", []string{"worktree", "unlock", "--holder-unverifable"}},
 	{"err-unknown-option-short", []string{"-x"}},
 	{"err-unknown-option-short-nested", []string{"list", "-x"}},
 	{"err-unknown-option-short-leaf", []string{"worktree", "remove", "-x"}},
+	{"err-unknown-option-short-remove", []string{"remove", "-x"}},
 	// "-hx": pflag reads a clustered short flag left to right, so "-h"
 	// itself is recognised before "x" is found not to be — the shorthand
 	// cluster fails on "x", not on the flag as a whole.
@@ -280,6 +292,8 @@ var goldenCases = []goldenCase{
 	{"err-missing-option-arg-config", []string{"status", "--config"}},
 	{"err-missing-option-arg-domain", []string{"worktree", "remove", "--domain"}},
 	{"err-missing-option-arg-label-namespace", []string{"worktree", "remove", "--label-namespace"}},
+	{"err-missing-option-arg-remove-domain", []string{"remove", "--domain"}},
+	{"err-missing-option-arg-remove-label-namespace", []string{"rm", "--label-namespace"}},
 
 	// --- run: anything but the name before "--" is refused, however it is
 	// spelled; the arguments after "--" are the command's own ---
@@ -297,6 +311,8 @@ var goldenCases = []goldenCase{
 	{"err-excess-arguments-rename", []string{"worktree", "rename", "a", "b"}},
 	{"err-excess-arguments-remove-one", []string{"worktree", "remove", "foo", "bar"}},
 	{"err-excess-arguments-remove-two", []string{"worktree", "remove", "a", "b", "c"}},
+	{"err-excess-arguments-top-remove", []string{"remove", "foo", "bar"}},
+	{"err-excess-arguments-top-rm", []string{"rm", "a", "b", "c"}},
 	{"err-excess-arguments-status", []string{"status", "one", "two"}},
 	{"err-excess-arguments-init", []string{"init", "extra"}},
 	{"err-excess-arguments-dev", []string{"dev", "extra"}},

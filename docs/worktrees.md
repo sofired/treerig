@@ -34,6 +34,9 @@ own, because Docker went away or every container is gone, ends the session
 with a message on stderr and its own exit code (1 when it exited 0). A
 `kill -9` of treerig itself frees the lock with the process but leaves the log
 follower running on its own; end it with `kill`.
+A session whose stdout or stderr closes (`treerig dev | head -1`) stops the
+follower and releases the lock as Ctrl-C does, prints a notice, and exits 0
+([Closed output](output-and-exit-codes.md#closed-output)).
 
 ## Naming a worktree
 
@@ -150,8 +153,9 @@ runs the pin and removes nothing: pass `--config <file>` (see
 
 ## Removing a worktree
 
-`worktree remove` is the only destructive verb. It inventories everything
-the worktree owns, verifies the full [ownership tuple](concepts.md#ownership-labels) on every resource, and
+`remove` (alias `rm`) and `worktree remove` are the same command, and the
+only destructive verb. It keeps the worktree's directory. It inventories
+everything the worktree owns, verifies the full [ownership tuple](concepts.md#ownership-labels) on every resource, and
 refuses the whole operation if a single one fails — before it asks you to
 type the hostname to confirm (`--yes` skips the prompt). Then, in an order
 chosen so that an interrupted removal can simply be run again: Docker

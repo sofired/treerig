@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -19,11 +18,11 @@ const defaultHelpWidth = 80
 const minWrapWidth = 24
 
 // terminalWidth is w's window width when w is a terminal, else
-// defaultHelpWidth. Only an *os.File can be a terminal, so a test's buffer
-// always gets the default, which keeps the golden corpus at a fixed width
-// whatever terminal runs the tests.
+// defaultHelpWidth. Only a writer with a file descriptor can be a terminal,
+// so a test's buffer always gets the default, which keeps the golden corpus
+// at a fixed width whatever terminal runs the tests.
 func terminalWidth(w io.Writer) int {
-	f, ok := w.(*os.File)
+	f, ok := w.(interface{ Fd() uintptr })
 	if !ok {
 		return defaultHelpWidth
 	}
