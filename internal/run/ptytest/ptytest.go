@@ -16,6 +16,7 @@ package ptytest
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -25,16 +26,33 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// pollInterval is how often the waits that have nothing to be woken by (a
+// file appearing, a foreground group changing) look again. The waits that do
+// have an event, a pty's output or its close, never poll.
+const pollInterval = 5 * time.Millisecond
+
+// The deadlines of the waits below.
+const (
+	readTimeout       = 10 * time.Second
+	handoffTimeout    = 2 * time.Second
+	fileTimeout       = 10 * time.Second
+	transcriptTimeout = 2 * time.Second
+)
+
 // output is everything read so far from one pty's master side, filled by
 // a single background reader. The master can't take a read deadline on
 // macOS, where Go's poller doesn't register terminal devices ("file type does
 // not support deadline"), so reads block in their own goroutine and callers
-// poll the buffer against their own timeout instead.
+// wait on its changed and done channels against their own timeout instead.
 type output struct {
 	mu       sync.Mutex
 	buf      bytes.Buffer
 	err      error
 	consumed int
+	// changed is closed, and replaced, whenever buf or err changes.
+	changed chan struct{}
+	// done is closed once the reader has stopped, after err is set.
+	done chan struct{}
 }
 
 // outputs holds each pty master's output, so every ReadUntil on one
@@ -44,52 +62,71 @@ var outputs sync.Map
 // outputOf returns ptmx's output, starting its reader on first use. The
 // reader ends when the pty's slave side closes or ptmx itself is closed.
 func outputOf(ptmx *os.File) *output {
-	fresh := &output{}
+	fresh := &output{changed: make(chan struct{}), done: make(chan struct{})}
 	value, loaded := outputs.LoadOrStore(ptmx, fresh)
 	out := value.(*output)
 	if !loaded {
-		go func() {
-			chunk := make([]byte, 256)
-			for {
-				n, err := ptmx.Read(chunk)
-				out.mu.Lock()
-				out.buf.Write(chunk[:n])
-				if err != nil {
-					out.err = err
-				}
-				out.mu.Unlock()
-				if err != nil {
-					return
-				}
-			}
-		}()
+		go out.read(ptmx)
 	}
 	return out
+}
+
+// read copies ptmx into o until a read fails, waking waiters after each
+// chunk, then closes done.
+func (o *output) read(ptmx *os.File) {
+	defer close(o.done)
+	chunk := make([]byte, 256)
+	for {
+		n, err := ptmx.Read(chunk)
+		o.mu.Lock()
+		o.buf.Write(chunk[:n])
+		if err != nil {
+			o.err = err
+		}
+		close(o.changed)
+		o.changed = make(chan struct{})
+		o.mu.Unlock()
+		if err != nil {
+			return
+		}
+	}
 }
 
 // ReadUntil waits up to 10s for want to appear in ptmx's output after
 // whatever an earlier ReadUntil on the same pty already matched.
 func ReadUntil(t *testing.T, ptmx *os.File, want string) {
 	t.Helper()
+	if err := readUntil(ptmx, want, readTimeout); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readUntil is ReadUntil with its own timeout and an error in place of a
+// failed test. It returns when want has arrived, when the pty's reader has
+// failed (the process exited and the slave side closed) or when timeout
+// passes, and a failure names what was read.
+func readUntil(ptmx *os.File, want string, timeout time.Duration) error {
 	out := outputOf(ptmx)
-	deadline := time.Now().Add(10 * time.Second)
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	for {
 		out.mu.Lock()
 		unread := out.buf.Bytes()[out.consumed:]
 		if i := bytes.Index(unread, []byte(want)); i >= 0 {
 			out.consumed += i + len(want)
 			out.mu.Unlock()
-			return
+			return nil
 		}
-		seen, err := string(unread), out.err
+		seen, err, changed := string(unread), out.err, out.changed
 		out.mu.Unlock()
 		if err != nil {
-			t.Fatalf("read: %v (saw %q)", err, seen)
+			return fmt.Errorf("read: %w (saw %q)", err, seen)
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("never saw %q, only %q", want, seen)
+		select {
+		case <-changed:
+		case <-timer.C:
+			return fmt.Errorf("never saw %q, only %q", want, seen)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -98,15 +135,35 @@ func ReadUntil(t *testing.T, ptmx *os.File, want string) {
 // tests use for a background helper's marker files.
 func WaitFile(t *testing.T, path string) string {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) > 0 {
-			return strings.TrimSpace(string(data))
-		}
-		time.Sleep(10 * time.Millisecond)
+	content, err := waitFile(path, fileTimeout)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatalf("%s never appeared", path)
-	return ""
+	return content
+}
+
+// waitFile is WaitFile with its own timeout and an error in place of a
+// failed test. A file that exists but is blank at the deadline is reported
+// with what it held.
+func waitFile(path string, timeout time.Duration) (string, error) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
+	for {
+		data, err := os.ReadFile(path)
+		if err == nil && len(strings.TrimSpace(string(data))) > 0 {
+			return strings.TrimSpace(string(data)), nil
+		}
+		select {
+		case <-ticker.C:
+		case <-timer.C:
+			if err != nil {
+				return "", fmt.Errorf("%s never appeared (last read: %v)", path, err)
+			}
+			return "", fmt.Errorf("%s never appeared with content (saw %q)", path, data)
+		}
+	}
 }
 
 // StartHelperWatch reaps the helper process's own next wait4(WUNTRACED)
@@ -161,16 +218,21 @@ func WaitHelperEvent(t *testing.T, pid int) unix.WaitStatus {
 // handful of retried writes.
 func WaitForegroundHandoff(t *testing.T, ptmx *os.File, helperPid int) int {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	timer := time.NewTimer(handoffTimeout)
+	defer timer.Stop()
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
 	for {
 		if fg := liveForeground(int(ptmx.Fd()), helperPid); fg != 0 {
 			return fg
 		}
-		if time.Now().After(deadline) {
+		select {
+		case <-ticker.C:
+		case <-timer.C:
 			fg, err := unix.IoctlGetInt(int(ptmx.Fd()), unix.TIOCGPGRP)
 			t.Fatalf("terminal foreground pgid never left treerig's own group %d (last saw %d, err=%v)", helperPid, fg, err)
+			return 0
 		}
-		time.Sleep(2 * time.Millisecond)
 	}
 }
 
@@ -272,14 +334,13 @@ func liveForeground(fd, helperPid int) int {
 // slave side close, so the last line is not lost to a read still in flight.
 func Transcript(ptmx *os.File) string {
 	out := outputOf(ptmx)
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		out.mu.Lock()
-		text, done := out.buf.String(), out.err != nil
-		out.mu.Unlock()
-		if done || time.Now().After(deadline) {
-			return text
-		}
-		time.Sleep(10 * time.Millisecond)
+	timer := time.NewTimer(transcriptTimeout)
+	defer timer.Stop()
+	select {
+	case <-out.done:
+	case <-timer.C:
 	}
+	out.mu.Lock()
+	defer out.mu.Unlock()
+	return out.buf.String()
 }
