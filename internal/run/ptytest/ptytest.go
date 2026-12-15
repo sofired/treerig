@@ -272,6 +272,9 @@ func WaitForegroundHandoff(t *testing.T, ptmx *os.File, helperPid int) int {
 // in place of a failed test.
 func waitForeground(ptmx *os.File, helperPid int, timeout time.Duration) (int, error) {
 	fd := int(ptmx.Fd())
+	// ptmx is not used past this line: keep it alive so its finalizer cannot
+	// close fd while liveForeground still reads it.
+	defer runtime.KeepAlive(ptmx)
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	ticker := time.NewTicker(pollInterval)
