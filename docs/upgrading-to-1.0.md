@@ -36,6 +36,11 @@ pipefail`.
 
 ## Output
 
+- An error caused by another error names what failed on its first line and
+  gives the cause once, whole, on the `caused by:` line under it, not also in
+  the first line cut short (`teardown pin` saving the pin, reading the pin, the
+  locking test). `doctor`'s teardown-pin check puts the cause first:
+  `could not be read (permission denied): …`.
 - Plain notices lose the `[treerig]` prefix (`Stopping
   feature-login.acme.localhost.`). Errors, warnings and the detail lines `-v`
   adds keep it (`[treerig] ERROR: …`, or `[trig] ERROR: …` when run as `trig`). A

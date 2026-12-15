@@ -105,7 +105,8 @@ release may change commands, output and exit codes. [Upgrading to
 - A `teardown pin` that cannot save the pin, a pin that cannot be read and a
   failed locking test print their cause once, on the "caused by" line, not
   also in the message
-  ([#339](https://github.com/sofired/treerig/pull/339)).
+  ([#339](https://github.com/sofired/treerig/pull/339);
+  [upgrading](docs/upgrading-to-1.0.md#output)).
 
 ## [0.1.0] - 2026-10-21
 
