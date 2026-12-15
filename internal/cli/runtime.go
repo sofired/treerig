@@ -23,7 +23,7 @@ var newRunner func() run.Runner
 // over is fixed for the whole invocation except configPath, which is only
 // known once --config has been parsed (see program.env). args is argv as
 // cli.Main received it, program path included — commands.Env.Args, which
-// `worktree remove`'s teardown gate (#146) hands unchanged to the pinned
+// `remove`'s teardown gate (#146) hands unchanged to the pinned
 // binary it runs instead, and its --dev-teardown relocation (#7) to the
 // standalone copy. executable and execFn become
 // commands.Env's own Executable and Exec unchanged — nil from Main, so
@@ -72,7 +72,7 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 }
 
 // osExec is commands.Env.Exec's production implementation: it replaces this
-// process's image with the program at path (worktree remove's pinned teardown
+// process's image with the program at path (remove's pinned teardown
 // binary, #146, or its standalone copy, #7), handing it argv and envv unchanged. golang.org/x/sys/unix.Exec wraps the
 // same execve(2) internal/lock already relies on surviving fork and exec for
 // an inherited lock descriptor. On success it never returns.

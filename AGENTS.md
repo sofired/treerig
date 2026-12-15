@@ -89,7 +89,7 @@ break them are not merged.
 
 - The Docker integration suites remove whatever a killed run left behind.
   Run one of them at a time on a machine.
-- `worktree remove` on a development build (what every build here is: a plain
+- `remove` on a development build (what every build here is: a plain
   `go build` reports `0.0.0-dev`) refuses without a pinned teardown binary
   (#146); a release build removes with itself. So a suite or a hand trial that
   removes through a built binary pins that binary first, in the same scratch
@@ -109,7 +109,7 @@ break them are not merged.
   `TREERIG_CONTROL_HOME` lives outside every checkout (a temp directory does).
   The gate does nothing under `cli.Main` and hand-built Envs (their
   `Executable` and `Exec` are nil), so unit tests and in-process tests are
-  unaffected. `worktree remove --dev-teardown` removes with the invoked build and
+  unaffected. `remove --dev-teardown` removes with the invoked build and
   warns on every run; never make it a setting, a `treerig.toml` key or an
   environment variable (`internal/style` checks). Never touch the real pin under
   `~/.treerig/control-home/teardown/`.

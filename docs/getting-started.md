@@ -59,7 +59,7 @@ treerig status            # this worktree's state, each service's, and its URLs 
 treerig down              # stop it; data is kept
 ```
 
-When you are done with a worktree, `treerig worktree remove` tears it down, and
+When you are done with a worktree, `treerig remove` tears it down, and
 `treerig doctor` checks the setup. Each command's flags, streams and exit codes
 are in the [command reference](reference.md).
 
@@ -81,7 +81,7 @@ before bringing up a branch you did not write.
 `up` starts the Compose project under a name derived from the worktree's UUIDs
 and labels the containers, networks, images and named volumes it creates for
 the worktree with its [ownership labels](concepts.md#ownership-labels). The
-anonymous volumes an image declares get none, so `worktree remove` leaves them.
+anonymous volumes an image declares get none, so `remove` leaves them.
 Your Compose file is never asked to add them: a generated override file does
 it, and also publishes each routed service's pinned port. The Compose file sees
 the variables listed in

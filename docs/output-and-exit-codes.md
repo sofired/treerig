@@ -42,7 +42,7 @@ is a warning on stderr in both forms, and exit 1, so stdout stays the report or
 the document.
 
 Every command that runs `docker compose up` or `down` (`up`, `dev`, `down`,
-`router up`, `router down`, `shared up`, `worktree remove` and `worktree
+`router up`, `router down`, `shared up`, `remove` and `worktree
 rename`) tells what happened in treerig's own words, on stderr, and `up` adds
 its URL table on stdout. Docker Compose's own progress (`Container web
 Started`) is not passed through: pass `-v` to see it, on stderr (see [Verbose
@@ -52,7 +52,7 @@ Compose said. **Changed in 1.0:** the output of every hook (`prepare`, `seed`,
 it on, so `dir=$(treerig backup)` gets the path `backup` wrote and nothing else;
 a script that read a hook's output from stdout adds `2>&1` to read it from the
 same pipe, which also carries treerig's own notices and warnings (see
-[Hooks](hooks.md#output-and-exit-codes)). `worktree remove` prints two lines
+[Hooks](hooks.md#output-and-exit-codes)). `remove` prints two lines
 naming the pinned binary when a pin is used (the one it runs, and the pinned
 binary saying it ran), and any refusal of the teardown check, on stderr, never
 on stdout. `dev` is `up` and then the followed logs, which keep their streams: a

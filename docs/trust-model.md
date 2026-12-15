@@ -77,5 +77,5 @@ None of them can point Git at another repository or make it run anything.
 What the tool does guarantee is ownership: every resource it creates carries
 its [ownership labels](concepts.md#ownership-labels), and it refuses to touch
 anything whose full ownership tuple does not match. That is what keeps
-`worktree remove` from deleting something it did not create — not a claim about
+`remove` from deleting something it did not create — not a claim about
 what your branch's code can do once it runs.

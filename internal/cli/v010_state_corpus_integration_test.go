@@ -87,7 +87,7 @@ type corpusRoot struct {
 // fresh scratch root, rewriting its FIXTURE placeholder to the root's path, and
 // points the process at it: the environment variables the fake Docker and the
 // build read, the working directory and PATH. Nothing is shared between roots,
-// so a command that changes the state (`down`, `worktree remove`) leaves the
+// so a command that changes the state (`down`, `remove`) leaves the
 // next case's copy as the corpus had it.
 func newCorpusRoot(t *testing.T, dir string) corpusRoot {
 	t.Helper()

@@ -103,6 +103,9 @@ release may change commands, output and exit codes. [Upgrading to
 - The messages and hints of `list`, `doctor`, `status`, `backup`, `dev`, `up`,
   `teardown` and an interrupted removal say `treerig remove`, not `treerig
   worktree remove` ([#335](https://github.com/sofired/treerig/pull/335)).
+- The help of `dev`, `backup`, `route`, `shared down` and `teardown` says
+  `treerig remove`, not `treerig worktree remove`
+  ([#336](https://github.com/sofired/treerig/pull/336)).
 - The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
   of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
 

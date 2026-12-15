@@ -16,7 +16,7 @@ traverses the 0700 parents, and every `up` resets only the home itself to
 hook if your umask made it private) stays loosened. For anything such a
 service *writes*, use a named volume: `postgres`, `mysql`, and `redis` `chown`
 their data directory to their own uid as root before dropping privileges, and
-`worktree remove` cannot delete a directory another uid has taken ownership
+`remove` cannot delete a directory another uid has taken ownership
 of. When that happens it stops and prints a one-off `docker run … chown` that
 hands them back to you; run it, then run the removal again and it finishes.
 
@@ -33,14 +33,14 @@ under `/mnt/c` present as 0777 and behave like the macOS case.
 ## Docker Desktop file sharing and the file provider
 
 Routes come from files
-`up`, `down` and `worktree remove` write and remove under the router's own
+`up`, `down` and `remove` write and remove under the router's own
 state directory, watched by Traefik's file provider inside the container. On
 macOS Docker Desktop, both file-sharing backends (virtiofs, the current
 default, and the older grpcfuse) bridge the host's filesystem events into
 the container, and that bridge can occasionally miss the rename half of the
 atomic write a route-file update makes — the container's watcher then keeps
 routing (or fails to route) what the file on disk no longer says. If a route
-looks stale after an `up`, `down` or `worktree remove` on such a host, run
+looks stale after an `up`, `down` or `remove` on such a host, run
 `X router down` then `X router up` (with `X` the name you invoked this build
 as; see [Calling it something else](install.md#calling-it-something-else)) to force Traefik to reread every
 route file from a clean start, rather than waiting on the next filesystem

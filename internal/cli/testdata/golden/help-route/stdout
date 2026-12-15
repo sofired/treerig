@@ -1,8 +1,8 @@
 A host route sends a hostname of this worktree to a process running on the host
 (a dev server, an API run from the IDE), through the same router as its
 services. The process must listen on 127.0.0.1. `treerig up` and `treerig down`
-leave host routes alone; `treerig worktree remove` removes them. The route
-commands need a registered worktree: run `treerig up` first.
+leave host routes alone; `treerig remove` removes them. The route commands need
+a registered worktree: run `treerig up` first.
 
 Usage:
   treerig route [flags]
