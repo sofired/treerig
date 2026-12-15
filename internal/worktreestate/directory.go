@@ -73,7 +73,7 @@ func (g *Gatherer) directoryOf(p *probes, entry *registry.WorktreeEntry, listed 
 	case gitErr != nil:
 		return undetermined(couldNotCheck(gitErr))
 	case entry == nil && recordedRoot == "":
-		return undetermined("Git does not list it and no directory was recorded for it: run '" + g.command + " worktree remove " + slug + "' if it is gone.")
+		return undetermined("Git does not list it and no directory was recorded for it: run '" + g.command + " remove " + slug + "' if it is gone.")
 	case entry == nil:
 		// Git lists nothing with this worktree's identity (pruned, or never in
 		// this repository): the same checks, on the directory the last `up`

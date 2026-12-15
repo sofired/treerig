@@ -130,7 +130,7 @@ func TestIdentityMarkerFormat(t *testing.T) {
 			}
 			_, err = f.identities.Inspect(ctx, f.root, registry.InspectOptions{})
 			want := "Invalid identity marker: " + marker + ". A marker is the line \"format 1\" and then the checkout's UUID. " +
-				"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `doctor` for `worktree remove` to clear."
+				"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `doctor` for `remove` to clear."
 			if err == nil || err.Error() != want {
 				t.Fatalf("got %v", err)
 			}
@@ -280,7 +280,7 @@ func TestSharedRecordFormat(t *testing.T) {
 // TestMovingAnIdentityMarkerAside pins what the invalid-marker message
 // promises: a checkout whose worktree marker is moved aside gets a new
 // identity, and its old registration is then a prune candidate, which is what
-// `doctor` reports under missing checkouts for `worktree remove` to clear.
+// `doctor` reports under missing checkouts for `remove` to clear.
 func TestMovingAnIdentityMarkerAside(t *testing.T) {
 	ctx := context.Background()
 	f := newRegistryFixture(t, "feature/aside", acmeDomain)

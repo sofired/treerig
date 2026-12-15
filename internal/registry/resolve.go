@@ -85,7 +85,7 @@ func IsUUID(name string) bool {
 // IsPathName reports whether name is written as a path: "." or "..", or a
 // name that starts with "/", "./", "../" or "~". Anything else is never read
 // as a directory, so a directory called feature-x cannot change what
-// 'treerig worktree remove feature-x' means. Shell completion uses the same
+// 'treerig remove feature-x' means. Shell completion uses the same
 // rule (isPathPrefix in internal/cli).
 func IsPathName(name string) bool {
 	switch name {
@@ -296,7 +296,7 @@ func (r *Registry) currentRepositoryID(ctx context.Context, opts NameOptions) st
 // fails it only when that directory could contain the path: its text, compared
 // without regard to case, is the path or one of its parents, spelled as typed
 // or resolved. An unreadable one that cannot contain it is skipped, so one
-// broken record does not stop 'worktree remove' and 'worktree unlock' naming
+// broken record does not stop 'remove' and 'worktree unlock' naming
 // the others. The test is on text, so a directory reached only through a
 // symbolic link that cannot be read is not seen as a candidate.
 func (r *Registry) resolvePath(records []RegisteredWorktree, name string, opts NameOptions) (*Resolved, error) {

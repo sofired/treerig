@@ -189,7 +189,7 @@ func TestList(t *testing.T) {
 		if got["feature-pruned"].State != worktree.StateDirectoryMissing {
 			t.Fatalf("pruned: %+v", got["feature-pruned"])
 		}
-		if row := got["feature-unrecorded"]; row.State != worktree.StateUnknown || row.Hint != "Git does not list it and no directory was recorded for it: run 'treerig worktree remove feature-unrecorded' if it is gone." {
+		if row := got["feature-unrecorded"]; row.State != worktree.StateUnknown || row.Hint != "Git does not list it and no directory was recorded for it: run 'treerig remove feature-unrecorded' if it is gone." {
 			t.Fatalf("unrecorded: %+v", row)
 		}
 		hinted := false

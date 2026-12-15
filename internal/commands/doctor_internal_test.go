@@ -2136,7 +2136,7 @@ func TestDoctorInACheckoutSections(t *testing.T) {
 				details = append(details, c.Detail)
 			}
 		}
-		if len(details) != 1 || !strings.Contains(details[0], "run 'bt worktree remove feature-gone' if it is gone") {
+		if len(details) != 1 || !strings.Contains(details[0], "run 'bt remove feature-gone' if it is gone") {
 			t.Fatalf("details = %q", details)
 		}
 	})

@@ -19,7 +19,7 @@ package router
 // rewritten. A recorded route whose file is missing is reported by doctor and
 // not recreated here (re-running `route add` with the same fields heals it):
 // repair only ever acts on a file that exists, so it never brings back a file
-// a removal has taken. A rewrite that raced a `worktree remove` can still put
+// a removal has taken. A rewrite that raced a `remove` can still put
 // one file back, a window service files share; doctor then reports it as
 // belonging to no registration.
 //

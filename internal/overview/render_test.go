@@ -102,7 +102,7 @@ func TestRendering(t *testing.T) {
 		gone := renderTestEntry()
 		gone.State = worktree.StateDirectoryMissing
 		goneSnapshot := IndexSnapshot{Entries: []IndexEntry{gone}, GeneratedAt: "now", DockerReachable: true}
-		if !strings.Contains(RenderIndexHTML(goneSnapshot), "treerig worktree remove feature-a") {
+		if !strings.Contains(RenderIndexHTML(goneSnapshot), "treerig remove feature-a") {
 			t.Error("missing remove guidance in HTML")
 		}
 	})
@@ -244,7 +244,7 @@ func TestRendering(t *testing.T) {
 		if !strings.Contains(html, "<title>Worktrees (1)</title>") {
 			t.Error("missing row count in title")
 		}
-		if !strings.Contains(html, `<dl class="legend"><div><dt>removing</dt> <dd>a removal was interrupted: &#39;treerig worktree remove&#39; finishes it.</dd></div>`) {
+		if !strings.Contains(html, `<dl class="legend"><div><dt>removing</dt> <dd>a removal was interrupted: &#39;treerig remove&#39; finishes it.</dd></div>`) {
 			t.Error("missing legend")
 		}
 		for _, state := range worktree.States {

@@ -341,7 +341,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 		_, report, _ := runDoctor(t, env)
 		wantLine(t, report, "warn", "feature-gone.acme.localhost",
-			"registered, but Git no longer lists it, and treerig cannot tell whether its directory is gone. Git does not list it and no directory was recorded for it: run 'treerig worktree remove feature-gone' if it is gone.")
+			"registered, but Git no longer lists it, and treerig cannot tell whether its directory is gone. Git does not list it and no directory was recorded for it: run 'treerig remove feature-gone' if it is gone.")
 	})
 
 	t.Run("an identity marker it cannot read costs one unknown line, not the missing-worktree scan, and Git is asked once", func(t *testing.T) {
