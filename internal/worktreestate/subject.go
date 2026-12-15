@@ -51,7 +51,7 @@ func Namespaces(controlHome string, registrations []registry.RegisteredWorktree,
 // be told. Every service the card names counts, whether or not it is routed to
 // a link: the state is about containers, and does not depend on the router's
 // port. The card only holds the services `up` routed, so a service that is not
-// routed and was never started is not known here (see docs/commands.md).
+// routed and was never started is not known here (see docs/state-words.md).
 func SubjectOf(record registry.RegisteredWorktree, indexCard *card.IndexCard, readErr error) Subject {
 	subject := Subject{Registration: record}
 	if readErr != nil {

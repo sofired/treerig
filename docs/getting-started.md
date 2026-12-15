@@ -50,30 +50,18 @@ plan = "./scripts/keycloak.sh plan"   # on demand, with `treerig run plan`
 
 ## Bring a worktree up
 
-With the file in place, these are the commands you will use:
+With the file in place, check it, bring the worktree up, and see where it runs:
 
 ```bash
-treerig config validate     # parse and check the file
-treerig config schema       # print its JSON Schema, for editors
-treerig up                   # register this worktree, start its services, run prepare (+ seed the first time)
-treerig dev                  # the same, then follow its logs until Ctrl-C
-treerig status               # this worktree's state, each service's, and its URLs while its services run
-treerig status feature-x     # another worktree's, by slug, host, UUID or path
-treerig route add web --port 5173 --subdomain app   # route a dev server on the host at app.<slug>.<domain>
-treerig route ls             # this worktree's host routes
-treerig run plan             # run one of the project's own [commands], on the terminal
-treerig backup [dir]         # run the backup hook, writing a bundle into dir (default: under the worktree's home)
-treerig restore <dir>        # run the restore hook on a bundle directory
-treerig down                 # stop it; data is kept
-treerig shared up            # start the shared services, or replace one, and reconnect every worktree
-treerig shared status        # their state, addresses and whether this worktree is connected
-treerig shared down          # stop them; their named volumes are kept
-treerig list                 # this repository's worktrees: state, URL and directory (--all: every repository)
-treerig worktree remove      # tear it down, verified by ownership
-treerig worktree rename NEW  # change its slug, and with it its hostname
-treerig worktree unlock      # clear a dead holder's lock, once it is checked gone
-treerig doctor               # check prerequisites, registry, router; run verify
+treerig config validate   # parse and check the file
+treerig up                # register this worktree, start its services, run prepare (+ seed the first time)
+treerig status            # this worktree's state, each service's, and its URLs while its services run
+treerig down              # stop it; data is kept
 ```
+
+When you are done with a worktree, `treerig worktree remove` tears it down, and
+`treerig doctor` checks the setup. Each command's flags, streams and exit codes
+are in the [command reference](reference.md).
 
 `up`, `down` and the other commands that start or stop things say what happened
 in a few lines on stderr. Add `-v` to see Docker Compose's own progress and each

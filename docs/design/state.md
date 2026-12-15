@@ -93,7 +93,7 @@ but the current reads as no card).
 
 **Removal marker.** `worktree remove` writes it when it starts tearing a worktree
 down, before it deletes anything, so that an interrupted removal can be told from
-a worktree that was never up (the state `removing`, `docs/commands.md`). It is a
+a worktree that was never up (the state `removing`, `docs/state-words.md`). It is a
 store of its own, not a field of the registration: a registration has a closed
 shape (an unknown key is a shape error), so a build that did not know a new key
 would read every registration as malformed, and raising the registration's
