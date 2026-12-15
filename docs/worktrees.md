@@ -150,9 +150,9 @@ runs the pin and removes nothing: pass `--config <file>` (see
 
 ## Removing a worktree
 
-`remove` (alias `rm`) and `worktree remove` are the same command, and the
-only destructive verb. It keeps the worktree's directory. It inventories
-everything the worktree owns, verifies the full [ownership tuple](concepts.md#ownership-labels) on every resource, and
+`remove` (alias `rm`) is the only destructive verb. It keeps the worktree's
+directory. It inventories everything the worktree owns, verifies the full
+[ownership tuple](concepts.md#ownership-labels) on every resource, and
 refuses the whole operation if a single one fails — before it asks you to
 type the hostname to confirm (`--yes` skips the prompt). Then, in an order
 chosen so that an interrupted removal can simply be run again: Docker

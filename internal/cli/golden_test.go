@@ -19,7 +19,7 @@ package cli_test
 // `shared up|down|status` (#123); help-worktree-unlock also shows `--shared`.
 //
 // help-worktree, help-worktree-short, help-worktree-unlock,
-// help-cmd-worktree, help-cmd-worktree-remove, help-cmd-worktree-list and
+// help-cmd-worktree, help-cmd-worktree-list, help-cmd-worktree-remove and
 // bare-worktree show `worktree unlock --registry`/`--router` (#21). help-run,
 // help-cmd-run and the err-run-* and run-* cases pin `run` (#94); help-dev and
 // help-cmd-dev pin `dev` (#5).
@@ -34,14 +34,13 @@ package cli_test
 // goldens list it.
 //
 // help-status, status-missing-file, complete-status-flags and
-// err-excess-arguments-status pin `status [worktree]` (#203); urls-stub*, index-stub* and worktree-list-stub* pin
-// the hidden stubs `urls` (#203), `index` and `worktree list` (#204) became;
+// err-excess-arguments-status pin `status [worktree]` (#203); urls-stub*, index-stub*, worktree-list-stub* and
+// worktree-remove-stub* pin the hidden stubs `urls` (#203), `index`, `worktree list` (#204) and `worktree remove` (#211) became;
 // list-missing-file, help-list and complete-list-flags pin `list` (#204).
 //
 // help-remove, help-rm, help-cmd-remove, complete-remove-flags,
 // complete-rm-flags and the err-* cases whose name contains remove or top-r
-// pin the top-level `remove` and its alias `rm` (#211 step 1a), which run
-// `worktree remove`'s code.
+// pin the top-level `remove` and its alias `rm` (#211 step 1a).
 //
 // help-all, help-cmd-all-status and help-help pin `help --all` (#199); the
 // verbose-*, progress-*, err-progress-*, err-version-* and err-config-* cases
@@ -117,7 +116,6 @@ var goldenCases = []goldenCase{
 	{"help-route-ls", []string{"route", "ls", "--help"}},
 	{"help-worktree", []string{"worktree", "--help"}},
 	{"help-worktree-short", []string{"worktree", "-h"}},
-	{"help-worktree-remove", []string{"worktree", "remove", "--help"}},
 	{"help-remove", []string{"remove", "--help"}},
 	{"help-rm", []string{"rm", "--help"}},
 	{"help-worktree-rename", []string{"worktree", "rename", "--help"}},
@@ -137,7 +135,6 @@ var goldenCases = []goldenCase{
 	{"help-cmd-route", []string{"help", "route"}},
 	{"help-cmd-route-add", []string{"help", "route", "add"}},
 	{"help-cmd-worktree", []string{"help", "worktree"}},
-	{"help-cmd-worktree-remove", []string{"help", "worktree", "remove"}},
 	{"help-cmd-remove", []string{"help", "remove"}},
 	{"help-cmd-list", []string{"help", "list"}},
 	{"help-cmd-worktree-rename", []string{"help", "worktree", "rename"}},
@@ -219,7 +216,6 @@ var goldenCases = []goldenCase{
 	{"complete-teardown-pin-release", []string{"__complete", "teardown", "pin", "--release", ""}},
 	{"complete-teardown-status-flags", []string{"__complete", "teardown", "status", "--"}},
 	{"complete-worktree-rename-slug", []string{"__complete", "worktree", "rename", ""}},
-	{"complete-worktree-remove-flags", []string{"__complete", "worktree", "remove", "--"}},
 	{"complete-remove-flags", []string{"__complete", "remove", "--"}},
 	{"complete-rm-flags", []string{"__complete", "rm", "--"}},
 	{"complete-no-descriptions", []string{"__completeNoDesc", "router", ""}},
@@ -276,12 +272,10 @@ var goldenCases = []goldenCase{
 	{"err-unknown-option-long", []string{"--frobnicate"}},
 	{"err-unknown-option-long-suggest", []string{"--hepl"}},
 	{"err-unknown-option-long-suggest-nested", []string{"list", "--al"}},
-	{"err-unknown-option-long-suggest-domain", []string{"worktree", "remove", "--domai", "foo"}},
 	{"err-unknown-option-long-suggest-remove-domain", []string{"remove", "--domai", "foo"}},
 	{"err-unknown-option-long-suggest-unlock", []string{"worktree", "unlock", "--holder-unverifable"}},
 	{"err-unknown-option-short", []string{"-x"}},
 	{"err-unknown-option-short-nested", []string{"list", "-x"}},
-	{"err-unknown-option-short-leaf", []string{"worktree", "remove", "-x"}},
 	{"err-unknown-option-short-remove", []string{"remove", "-x"}},
 	// "-hx": pflag reads a clustered short flag left to right, so "-h"
 	// itself is recognised before "x" is found not to be — the shorthand
@@ -290,8 +284,6 @@ var goldenCases = []goldenCase{
 
 	// --- missing option argument ---
 	{"err-missing-option-arg-config", []string{"status", "--config"}},
-	{"err-missing-option-arg-domain", []string{"worktree", "remove", "--domain"}},
-	{"err-missing-option-arg-label-namespace", []string{"worktree", "remove", "--label-namespace"}},
 	{"err-missing-option-arg-remove-domain", []string{"remove", "--domain"}},
 	{"err-missing-option-arg-remove-label-namespace", []string{"rm", "--label-namespace"}},
 
@@ -309,8 +301,6 @@ var goldenCases = []goldenCase{
 	// --- too many arguments ---
 	{"err-missing-argument-rename", []string{"worktree", "rename"}},
 	{"err-excess-arguments-rename", []string{"worktree", "rename", "a", "b"}},
-	{"err-excess-arguments-remove-one", []string{"worktree", "remove", "foo", "bar"}},
-	{"err-excess-arguments-remove-two", []string{"worktree", "remove", "a", "b", "c"}},
 	{"err-excess-arguments-top-remove", []string{"remove", "foo", "bar"}},
 	{"err-excess-arguments-top-rm", []string{"rm", "a", "b", "c"}},
 	{"err-excess-arguments-status", []string{"status", "one", "two"}},
@@ -385,8 +375,14 @@ var goldenCases = []goldenCase{
 	{"worktree-list-stub-all", []string{"worktree", "list", "--all"}},
 	{"worktree-list-stub-help", []string{"worktree", "list", "--help"}},
 	{"worktree-list-stub-config", []string{"worktree", "list", "--config", "/nonexistent-treerig-config-x7z.toml"}},
+	// worktree remove is one too (#211 step 1f).
+	{"worktree-remove-stub", []string{"worktree", "remove"}},
+	{"worktree-remove-stub-yes", []string{"worktree", "remove", "--yes", "feature-x"}},
+	{"worktree-remove-stub-help", []string{"worktree", "remove", "--help"}},
+	{"worktree-remove-stub-config", []string{"worktree", "remove", "--config", "/nonexistent-treerig-config-x7z.toml"}},
 	{"help-cmd-index", []string{"help", "index"}},
 	{"help-cmd-worktree-list", []string{"help", "worktree", "list"}},
+	{"help-cmd-worktree-remove", []string{"help", "worktree", "remove"}},
 	{"backup-missing-file", []string{"backup", "--config", "/nonexistent-treerig-config-x7z.toml"}},
 	{"restore-missing-file", []string{"restore", "somewhere", "--config", "/nonexistent-treerig-config-x7z.toml"}},
 	{"run-missing-file", []string{"run", "plan", "--config", "/nonexistent-treerig-config-x7z.toml"}},
