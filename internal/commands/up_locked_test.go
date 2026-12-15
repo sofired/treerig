@@ -92,8 +92,15 @@ func TestUpLockedAndDownLocked(t *testing.T) {
 			t.Fatal("upLocked ran no `compose up`")
 		}
 		for _, env := range ups {
-			if want := "http://login." + acme + ":8080"; env["TREERIG_URL"] != want {
-				t.Fatalf("Compose up's TREERIG_URL = %q, want %q", env["TREERIG_URL"], want)
+			want := map[string]string{
+				"TREERIG_URL":              "http://login." + acme + ":8080",
+				"TREERIG_SERVICE_URL_API":  "http://login." + acme + ":8080",
+				"TREERIG_SERVICE_URL_MAIL": "http://mail.login." + acme + ":8080",
+			}
+			for name, value := range want {
+				if env[name] != value {
+					t.Fatalf("Compose up's %s = %q, want %q", name, env[name], value)
+				}
 			}
 			for name, value := range env {
 				if strings.HasPrefix(name, "TREERIG_") && strings.Contains(value, "feature-login") {
@@ -241,8 +248,15 @@ func TestUpLockedAndDownLocked(t *testing.T) {
 			t.Fatal("downLocked ran no `compose down`")
 		}
 		for _, env := range downs {
-			if !strings.HasPrefix(env["TREERIG_URL"], "http://login."+acme) {
-				t.Fatalf("Compose down's TREERIG_URL = %q, want the renamed host %s", env["TREERIG_URL"], r.host)
+			want := map[string]string{
+				"TREERIG_URL":              "http://login." + acme,
+				"TREERIG_SERVICE_URL_API":  "http://login." + acme,
+				"TREERIG_SERVICE_URL_MAIL": "http://mail.login." + acme,
+			}
+			for name, value := range want {
+				if env[name] != value {
+					t.Fatalf("Compose down's %s = %q, want %q", name, env[name], value)
+				}
 			}
 			for name, value := range env {
 				if strings.HasPrefix(name, "TREERIG_") && strings.Contains(value, "feature-login") {
