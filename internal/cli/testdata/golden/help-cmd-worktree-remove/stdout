@@ -1,22 +1,10 @@
-Remove a worktree's environment: containers, volumes, networks, images, home,
-and registration.
-
-Name the worktree by its UUID, its host, the path to its directory (./ ../ / ~)
-or its slug. With no name, the worktree you are in.
+'treerig worktree remove' is now 'treerig remove'.
 
 Usage:
-  treerig worktree remove [worktree] [flags]
+  treerig worktree remove [flags]
 
 Flags:
-      --config string            path to treerig.toml (default: nearest in the
-                                 repository, if any)
-      --domain string            narrow a slug registered under more than one
-                                 domain
-  -h, --help                     Show help
-      --label-namespace string   supply the Docker label namespace when nothing
-                                 on disk records it (a worktree of another
-                                 repository, or run without a treerig.toml)
-      --yes                      skip the confirmation phrase
+  -h, --help   Show help
 
 Global Flags:
       --progress mode   'plain' prints one line per change and never redraws
