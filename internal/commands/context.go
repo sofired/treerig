@@ -115,9 +115,9 @@ type CommandContext struct {
 	// Progress shows a long phase (Env.Progress picks the writer); nil, as in
 	// a hand-built context, is the plain writer over Logger.
 	Progress progress.Progress
-	// RouteClient sends the requests `up` and `route add` wait on before they
-	// print a route; nil skips the wait. cli.MainProcess supplies the real
-	// one; a test supplies a fake, or a client for a real router.
+	// RouteClient sends the requests `up`, `dev` and `route add` wait on
+	// before they print a route; nil skips the wait. cli.MainProcess supplies
+	// the real one; a test supplies a fake, or a client for a real router.
 	RouteClient routeClient
 	// RouteClock is the time that wait reads; nil is the wall clock.
 	RouteClock routeClock

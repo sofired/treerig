@@ -74,9 +74,10 @@ type Env struct {
 	// on; nil dials (ports.DialListener). Tests set a fake so they bind
 	// nothing.
 	Listeners ports.ListenerProbe
-	// RouteClient sends the requests `up` and `route add` wait on before they
-	// print a route (CommandContext.RouteClient); nil skips the wait, as from
-	// cli.Main and hand-built Envs. cli.MainProcess supplies the real one.
+	// RouteClient sends the requests `up`, `dev` and `route add` wait on
+	// before they print a route (CommandContext.RouteClient); nil skips the
+	// wait, as from cli.Main and hand-built Envs. cli.MainProcess supplies the
+	// real one.
 	RouteClient routeClient
 	// RouteWait is how long that wait may take; zero means ten seconds. Only
 	// a test that runs against a real router sets it.
