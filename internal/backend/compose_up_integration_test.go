@@ -146,7 +146,7 @@ func TestComposeRuntimeAgainstARealDaemon(t *testing.T) {
 	runtime := NewCompose(Options{
 		ComposeFile: composeFile, ProjectRoot: fixture, ConfigFile: filepath.Join(fixture, "treerig.toml"),
 		ProjectName: "treerig-test", Domain: "test.localhost", ControlHome: controlHome,
-		LabelNamespace: composeNamespace, Runner: osrun.New(), Logger: logger.Silent{},
+		LabelNamespace: composeNamespace, Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
 		WaitTimeoutSeconds: intPtr(60), Environ: os.Environ(),
 	})
 	ctx := context.Background()

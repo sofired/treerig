@@ -253,7 +253,7 @@ func (l *Lock) Acquire(ctx context.Context, command string) (context.Context, er
 // holder that never released, recording this process as the new holder, and
 // starting the watchdog.
 func (l *Lock) finishAcquire(ctx context.Context, command string) (context.Context, error) {
-	if err := l.recoverPreviousHolder(); err != nil {
+	if err := l.recoverPreviousHolder(ctx); err != nil {
 		l.mu.Lock()
 		file := l.file
 		l.file = nil

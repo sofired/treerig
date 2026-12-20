@@ -58,6 +58,21 @@ func TestTeardownPinChecks(t *testing.T) {
 		}
 	})
 
+	t.Run("fails on a pin it cannot read, and says why in the one line it has", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads anything")
+		}
+		opts, control := newOptions(t)
+		pin(t, opts, control, "my-build", "binary")
+		if err := os.Chmod(control.PinPath, 0); err != nil {
+			t.Fatal(err)
+		}
+		checks := teardownPinChecks(opts)
+		if summary(checks) != "fail registry.teardown-pin " || !strings.Contains(checks[0].Detail, "Could not read the teardown pin") || !strings.Contains(checks[0].Detail, "permission denied") {
+			t.Fatalf("checks = %+v; want the message and its cause", checks)
+		}
+	})
+
 	t.Run("is ok, not needed, for a release build with no pin, and says how to pin anyway", func(t *testing.T) {
 		opts, _ := newOptions(t)
 		opts.Version = "0.1.0-rc.3"

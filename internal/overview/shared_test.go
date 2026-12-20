@@ -156,8 +156,6 @@ func sharedSnapshot(available bool) IndexSnapshot {
 
 // TestSharedServicesRendering covers the page.
 func TestSharedServicesRendering(t *testing.T) {
-	pinHomeDir(t, "/Users/dev")
-
 	t.Run("a page without shared services is unchanged", func(t *testing.T) {
 		if strings.Contains(RenderIndexHTML(renderTestSnapshot()), "Shared services") {
 			t.Error("the group appeared with nothing to list")

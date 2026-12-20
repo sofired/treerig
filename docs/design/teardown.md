@@ -199,7 +199,7 @@ the gate. It returns the pin, no pin, or a refusal:
 | Newer `version` | `stateformat.Newer("use", "the teardown pin <path>", …)`: `state.md`'s refusal, "Upgrade treerig". |
 | No version, an unknown version, an unknown key, a duplicate key or a bad field | Foreign: the text below. Never "Upgrade treerig"; never rewritten. |
 | `pin.json` is a symlink or not a regular file, or the directory is | `Refusing symlinked or non-file managed path: <path>` (`files.AssertSafeFilePath`). |
-| The file cannot be read | `Could not read the teardown pin <path>: <reason>. Check its permissions, or delete <control home>/teardown/ and pin again.` `<reason>` is the system error without the path (`permission denied`). The gate re-wraps it in its own refusal. |
+| The file cannot be read | `Could not read the teardown pin <path>. Check its permissions, or delete <control home>/teardown/ and pin again.` The system error (`open <path>: permission denied`) follows on the "caused by" line. The gate re-wraps it in its own refusal. |
 
 ```
 Refusing to use the teardown pin <path>: it is not a pin this build wrote. Delete <control home>/teardown/ and pin again.

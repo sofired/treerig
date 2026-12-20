@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -123,25 +122,6 @@ func compactPath(target, home string) string {
 	return filepath.Join("~", rel)
 }
 
-// userHomeDir resolves the current user's home directory. A var, not a
-// direct call to os.UserHomeDir, so a test can pin it to a fixed value: a
-// test that both sets up the expectation and exercises the row-rendering
-// code by calling compactPath against the real environment's home directory
-// can never catch a regression in compactPath, since both sides would be
-// wrong together.
-var userHomeDir = os.UserHomeDir
-
-// homeDir is the current user's home directory, compactPath's default at
-// its two production call sites; "" (compactPath's harmless no-match) if it
-// cannot be read.
-func homeDir() string {
-	home, err := userHomeDir()
-	if err != nil {
-		return ""
-	}
-	return home
-}
-
 // indexSection is one whole table: every row of one domain, headed by its
 // project names (or the domain alone).
 type indexSection struct {
@@ -211,13 +191,13 @@ func sections(entries []IndexEntry) []indexSection {
 // guidance, and every declared service. unchecked
 // means Docker could not be asked, so a service link is shown live rather
 // than greyed out — nothing has actually confirmed it is unavailable.
-func renderRow(entry IndexEntry, unchecked bool) string {
+func renderRow(entry IndexEntry, unchecked bool, home string) string {
 	// Nothing was asked of a worktree Git says has lost its directory; its
 	// services are not "not answering", they are not there.
 	gone := entry.State == worktree.StateDirectoryMissing
 	compact := ""
 	if entry.Root != "" {
-		compact = compactPath(entry.Root, homeDir())
+		compact = compactPath(entry.Root, home)
 	}
 	directory := `<span class="muted">—</span>`
 	if entry.Root != "" {
@@ -512,7 +492,7 @@ func RenderIndexHTML(snapshot IndexSnapshot) string {
 		id := fmt.Sprintf("worktrees-%d", index)
 		rows := make([]string, len(section.Entries))
 		for i, entry := range section.Entries {
-			rows[i] = renderRow(entry, !snapshot.DockerReachable && entry.State != worktree.StateDirectoryMissing)
+			rows[i] = renderRow(entry, !snapshot.DockerReachable && entry.State != worktree.StateDirectoryMissing, snapshot.Home)
 		}
 		tableStrings[index] = fmt.Sprintf(`
     <section>

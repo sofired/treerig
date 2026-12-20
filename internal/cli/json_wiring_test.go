@@ -77,7 +77,7 @@ func TestJSONOutputThroughTheProgram(t *testing.T) {
 	getenv := jsonWiringFixture(t)
 	run := func(args ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
-		code := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, getenv)
+		code := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, getenv, os.Environ())
 		return code, stdout.String(), stderr.String()
 	}
 

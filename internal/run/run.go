@@ -54,7 +54,9 @@ type Spec struct {
 	Args    []string
 	// Dir is the working directory; empty means this process's.
 	Dir string
-	// Env is the child's entire environment; nothing is merged in. Nil inherits this process's.
+	// Env is the child's entire environment; nothing is merged in. Nil runs
+	// the child in the Runner's own environment (osrun: the one it was built
+	// with), which the command is resolved against too.
 	Env []string
 	// Input is written to stdin; nil gives the child no stdin at all.
 	Input []byte

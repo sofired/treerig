@@ -72,7 +72,7 @@ func TestTeardownProbeTimesOut(t *testing.T) {
 	if err := f.pin(options); err != nil {
 		t.Fatal(err)
 	}
-	f.env.Runner = osrun.New()
+	f.env.Runner = osrun.NewWithEnviron(os.Environ())
 	defer commands.SetProbeTimeoutForTest(time.Second)()
 
 	start := time.Now()
