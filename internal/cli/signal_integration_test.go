@@ -226,7 +226,7 @@ func TestInterruptedMutation(t *testing.T) {
 					"TREERIG_HOME="+controlHome, "TREERIG_CONTROL_HOME="+controlHome,
 					"TREERIG_ROUTER_PORT="+strconv.Itoa(routerPort),
 					"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-				// `worktree remove` runs only the pinned teardown binary (#146):
+				// `remove` runs only the pinned teardown binary (#146):
 				// pin the build under test first. It is the same process id
 				// after the gate's exec, so the signal below reaches the pinned
 				// build exactly as it reached this one.

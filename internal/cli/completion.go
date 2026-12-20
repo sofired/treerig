@@ -52,7 +52,7 @@ func withPrefix(comps []cobra.Completion, toComplete string) []cobra.Completion 
 }
 
 // worktreeCandidates resolves cmd's own commands.Env and CommandContext —
-// the same p.env/commands.ContextWithoutConfig sequence `worktree remove`
+// the same p.env/commands.ContextWithoutConfig sequence `remove`
 // and `worktree unlock` build theirs with, so completion works outside a
 // repository too — and reads every registered worktree through it: the
 // boilerplate identifierCompletionFunc and domainCompletionFunc both need
@@ -102,7 +102,7 @@ func describeWorktreeCandidate(c commands.RegisteredWorktreeCandidate) string {
 	return domain + " — " + text.Printable(c.Root)
 }
 
-// identifierCompletionFunc is `worktree remove`'s and `worktree unlock`'s
+// identifierCompletionFunc is `remove`'s and `worktree unlock`'s
 // own ValidArgsFunction: every worktree registered anywhere on this
 // machine, sorted by slug and each described by its domain and its
 // last-known path, narrowed to --domain once one is already given. Each is
@@ -167,8 +167,8 @@ func isPathPrefix(word string) bool {
 	return registry.IsPathName(word)
 }
 
-// domainCompletionFunc is `worktree remove --domain`'s and `worktree
-// unlock --domain`'s own flag completion function: every domain a worktree
+// domainCompletionFunc is `remove --domain`'s and `worktree unlock --domain`'s
+// own flag completion function: every domain a worktree
 // is registered under anywhere on this machine, deduplicated and sorted,
 // leaving out any that carries a control character.
 func domainCompletionFunc(p *program) func(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {

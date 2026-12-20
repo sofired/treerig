@@ -179,11 +179,11 @@ internal/
                           and `doctor`
   registry/               identity markers, slugs, the registry
   lock/                   flock-based locks and their checked recovery
-  binstore/               the content-addressed store `worktree remove
+  binstore/               the content-addressed store `remove
                           --dev-teardown` runs itself from, outside any checkout
   teardown/               the store behind the pinned teardown binary: the pin file,
                           its installed binaries, the sweep of stale ones, and the
-                          verified descriptor `worktree remove` executes
+                          verified descriptor `remove` executes
   releasefetch/           the bounded HTTPS fetch of a release for `teardown pin`:
                           URLs, checksums.txt, the cosign policy, archive extraction
   semver/                 a small, strict Semantic Versioning 2.0.0 comparer
@@ -218,7 +218,7 @@ is only a contract if it survives the entry point, and no mock at the
 `run.Runner` seam can prove it. These are excluded from the default
 `go test ./...` and run separately (see "Go" below).
 
-`worktree remove` on a development build (a plain `go build`, which reports
+`remove` on a development build (a plain `go build`, which reports
 `0.0.0-dev`) refuses without a pinned teardown binary, while a release build
 (`semver.IsPublishedRelease`) removes with itself (`docs/design/teardown.md`,
 #146). So every suite that runs it through a built binary pins that binary first,
@@ -491,8 +491,7 @@ runner:
   that `/usr/bin/treerig` in each is the archive's `treerig`;
 - runs the archive's `treerig` through three legs, each with its own scratch
   `TREERIG_HOME` and `TREERIG_CONTROL_HOME` and no terminal, ending in a
-  `worktree remove` that removes nothing (the checkout is not a registered
-  worktree): **pin** (`teardown pin --release` with the real cosign,
+  removal that removes nothing (the directory is not a registered worktree): **pin** (`teardown pin --release` with the real cosign,
   `teardown status`, and both "pinned teardown binary" lines of the gate),
   **no pin** (a release removes with itself: no refusal and neither line, and
   `teardown status --json` says `"removal": "this-build"`) and **corrupt pin**
@@ -504,8 +503,7 @@ runner:
 (a snapshot reports `0.0.0-dev+<commit>`): if `BIN help remove` succeeds the
 top-level `remove` exists, and the legs use the `remove` row of the table;
 otherwise they need `help worktree remove` to succeed and use that row. The
-table has no `remove` row yet, so a binary with the command stops the script
-until #211 adds one. The commands and lines for each case are
+commands and lines for each case are
 one table, `cap_table`, near the top of `release-smoke.sh`. A PR that moves or
 rewords a command changes its row there, and its own snapshot job passes.
 `release-smoke.sh selftest` table-tests that switch against fake binaries (it

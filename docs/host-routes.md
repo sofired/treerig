@@ -32,7 +32,7 @@ route add` again with the same name, port, subdomain and path (`treerig route ls
 shows the URL) and it writes the file and changes nothing else. `up` and `down`
 leave host routes alone, so a route survives `down` (the process on the host is
 not treerig's to stop) and the hostname answers `502 Bad Gateway` until something
-listens on the port. `worktree remove` removes them before the registration.
+listens on the port. `remove` removes them before the registration.
 `treerig status` (a row named `<name> (host route)`; `status --json` marks it
 `"hostRoute": true`), the overview, and `TREERIG_SERVICE_URL_<NAME>` and
 `TREERIG_SERVICE_PORT_<NAME>` in hooks and `treerig run` include them; the

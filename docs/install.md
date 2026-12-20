@@ -43,7 +43,7 @@ A plain build prints `0.0.0-dev` for `treerig --version`, not a release's
 version. To stamp one, build with
 `-ldflags "-X github.com/sofired/treerig/internal/brand.Version=<version>"`.
 Stamp a local build `0.0.0-dev+<label>`, not a release-looking version such as
-`1.2.3`: `worktree remove` treats a build whose version looks like a release's as a
+`1.2.3`: `remove` treats a build whose version looks like a release's as a
 release, which removes with itself and needs no pinned teardown binary
 ([Teardown pin](teardown-pin.md)). The same goes for a version set by `-ldflags`
 or `GOFLAGS` from an environment you have not reviewed (direnv, mise, a
@@ -319,13 +319,13 @@ PowerShell. It completes commands, their flags with descriptions, and
 read-only: no lock is taken, Docker is never touched, and nothing is
 written:
 
-- `worktree remove` and `worktree unlock` complete a registered worktree's
+- `remove` and `worktree unlock` complete a registered worktree's
   slug, described with its domain and its last-known path, from any directory:
   no `treerig.toml` is needed. `worktree unlock` also offers a worktree it can
   still recover a stale lock for even though it was never registered (or is no
   longer), named by its UUID.
 - `worktree rename` completes nothing: the new slug is yours to choose.
-- `--domain` on `worktree remove` and `worktree unlock` completes a
+- `--domain` on `remove` and `worktree unlock` completes a
   registered domain, and narrows the slugs offered to that domain once one
   is given — hiding any recoverable, unregistered worktree `worktree
   unlock` would otherwise also offer, since one carries no domain to match.

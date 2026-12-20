@@ -39,10 +39,10 @@ worktree's registration is still *pending* (the worktree reads `not started`),
 which it stays until `prepare` and `seed` have both exited zero. A failed first
 `up` therefore seeds on the retry; a successful one never seeds again until the
 environment is removed.
-An interrupted `worktree remove` also returns the registration to pending,
+An interrupted `remove` also returns the registration to pending,
 since its volumes may already be gone, so the next `up` seeds again rather
 than starting on empty stores. The interrupted command says so and names the
-two ways on: `worktree remove` finishes the removal, `up` starts it again. Until
+two ways on: `remove` finishes the removal, `up` starts it again. Until
 then the worktree reads as `removing` in `status` and `list`.
 Write `prepare` to be idempotent; write `seed` assuming an empty, migrated
 store.
@@ -140,7 +140,7 @@ reaches Compose too, along with the other variables listed in
 `docker compose exec` or `logs` finds this worktree's containers. One that runs
 `docker compose up` (or `run`) starts containers in the worktree's project
 **without treerig's ownership labels**: `treerig up --remove-orphans` may remove
-them, and `worktree remove` will not reap them, since it finds containers by
+them, and `remove` will not reap them, since it finds containers by
 label and never by name. Let `treerig up` start services, and use `exec` and
 `run --rm` for anything transient.
 
@@ -158,7 +158,7 @@ itself resolves the same treerig root and control home the user did.
 
 A hook may run the tool against another worktree, but not against its own:
 `up`, `backup` and `restore` hold that worktree's lock while their hooks
-run, so `up`, `down`, `dev`, `backup`, `restore`, `worktree remove`,
+run, so `up`, `down`, `dev`, `backup`, `restore`, `remove`,
 `worktree rename` or a locked `run` on the same worktree would wait on its own
 caller. They refuse at once instead, when `TREERIG_WORKTREE_ID` names the
 worktree they were asked to change. A locked [command](#commands) holds the
@@ -302,7 +302,7 @@ hook is run directly, not through a shell.
 The hooks run in the project root with the worktree's own Compose project in
 their environment ([`COMPOSE_PROJECT_NAME`](#environment)), so
 `docker compose exec` reaches this worktree's database and no other. Keep the
-data on a named volume, as below: Compose labels it, so `worktree remove`
+data on a named volume, as below: Compose labels it, so `remove`
 reaps it. The anonymous volume a Postgres image declares for itself is not
 reaped, and would outlive the worktree.
 
@@ -374,7 +374,7 @@ worktree's live data.
 **Why the default is inside the worktree's home.** The home is the one private
 (0700) place treerig already keeps a worktree's state, so a bundle holding its
 data is protected the same way, with no location for the user to pick, and the
-timestamped names sort in time order. The cost is that `treerig worktree remove`
+timestamped names sort in time order. The cost is that `treerig remove`
 deletes the home, bundles included, and nothing prunes old bundles. treerig
 makes the loss visible rather than avoiding it: the removal plan names them
 (`its home directory under the control home, including 2 backup bundle(s) in
@@ -409,7 +409,7 @@ command that is refused. The domain and ports the hook sees are those in the
 registration once the lock is won.
 
 While the hook runs, the worktree's operation lock is held, as it is for the
-hooks of `up`: `up`, `down`, `worktree remove`, a locked `run` and another
+hooks of `up`: `up`, `down`, `remove`, a locked `run` and another
 `backup` or `restore` wait for it and name `treerig backup` or `treerig restore`.
 The development lock is not taken, so both work during a `dev` session. The
 hook is not interactive and its output is streamed as for any other hook.
@@ -506,7 +506,7 @@ script, with a clearer message than treerig could give.
 ### Locking
 
 By default a command holds the worktree's operation lock while it runs, the
-lock `up`, `down`, `worktree remove` and `worktree rename` take. Those wait for it (up to 25
+lock `up`, `down`, `remove` and `worktree rename` take. Those wait for it (up to 25
 minutes; see [Locks](concepts.md#locks)) and, after a couple of seconds, say what they are waiting on:
 `treerig run apply`, without the arguments after `--`, which may carry a secret.
 A second `run` waits too, and one inside the same worktree's own hooks or
@@ -523,8 +523,8 @@ outliving `treerig run`.
 `SIGINT`, `SIGTERM` and `SIGHUP`, forwards them to the command, and waits for
 its group. It is *trusted, not enforced*, and meant for read-only commands
 such as a `plan`, the way `doctor` runs `verify` unlocked. Do not use it for
-anything that writes: `up`, `down`, `worktree remove` and `worktree rename` do not wait for
-such a command, and `worktree remove` can delete the data under a running
+anything that writes: `up`, `down`, `remove` and `worktree rename` do not wait for
+such a command, and `remove` can delete the data under a running
 `apply`.
 
 - Because it carries the worktree's `TREERIG_WORKTREE_ID`, stale-lock recovery
@@ -533,7 +533,7 @@ such a command, and `worktree remove` can delete the data under a running
 - There is no lock to wait on, so `treerig run` of another `lock = false`
   command works from inside it. But the command carries
   `TREERIG_WORKTREE_ID` all the same, so it cannot drive its own worktree's
-  locked verbs (`up`, `down`, `worktree remove`, `worktree rename`, a locked `run`) either: those
+  locked verbs (`up`, `down`, `remove`, `worktree rename`, a locked `run`) either: those
   refuse at once, as they do inside a hook, because the refusal cannot know
   whether the caller holds the lock.
 

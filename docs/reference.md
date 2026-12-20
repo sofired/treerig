@@ -10,7 +10,7 @@ Every command `treerig help --all` lists, in that order: its synopsis, flags, wh
 - **Streams:** results go to stdout. Notices, progress, prompts, warnings and errors go to stderr, and so does the output of every hook. Errors and warnings start with `[treerig] ERROR:` or `[treerig] WARNING:`.
 - **Exit codes:** 0 is success. A refusal or failure treerig reports is 1, with the reason on stderr. A hook's or a `run` command's own exit code becomes treerig's. 124 means something did not answer in time: a hook past its `[hooks.timeout]` limit, or Docker for `down`. `dev` ends with the status of the signal that ended it: 130, 143 or 129. See [Output and exit codes](output-and-exit-codes.md).
 - **Groups:** a command that only groups subcommands (`worktree`, `config`, `route`, `router`, `shared`, `teardown`, `completion`), run with no subcommand, prints its help on stderr and exits 1.
-- **Naming a worktree:** `status`, `remove`, `worktree remove` and `worktree unlock` take its UUID, its host, the path to its directory (starting `./`, `../`, `/` or `~`) or its slug. With no name, they act on the worktree you are in. See [Naming a worktree](worktrees.md#naming-a-worktree).
+- **Naming a worktree:** `status`, `remove` and `worktree unlock` take its UUID, its host, the path to its directory (starting `./`, `../`, `/` or `~`) or its slug. With no name, they act on the worktree you are in. See [Naming a worktree](worktrees.md#naming-a-worktree).
 
 ## `init`
 
@@ -48,7 +48,7 @@ Registers this worktree, starts the shared router and its services, and runs its
 treerig dev [--config <path>]
 ```
 
-Does everything `up` does, then follows the logs of the worktree's services until you press Ctrl-C. The services keep running afterwards. While the session is attached, `worktree remove` and a second `dev` refuse.
+Does everything `up` does, then follows the logs of the worktree's services until you press Ctrl-C. The services keep running afterwards. While the session is attached, `remove` and a second `dev` refuse.
 
 - **Flags:** `--config` only.
 - **Stdout:** `up`'s URL table, then each container's stdout.
@@ -223,7 +223,7 @@ Runs the `restore` hook on a bundle directory, in this registered worktree, whic
 treerig route <add|rm|ls>
 ```
 
-Routes a hostname of this worktree to a process running on the host (a dev server, an API run from the IDE), through the same router as its services. The process must listen on `127.0.0.1`. The subcommands need a registered worktree: run `treerig up` first. `up` and `down` leave host routes alone; `worktree remove` removes them.
+Routes a hostname of this worktree to a process running on the host (a dev server, an API run from the IDE), through the same router as its services. The process must listen on `127.0.0.1`. The subcommands need a registered worktree: run `treerig up` first. `up` and `down` leave host routes alone; `remove` removes them.
 
 - **Detail:** [Host routes](host-routes.md).
 
@@ -458,7 +458,7 @@ Shows the shared services: state, addresses, definition and connection.
 treerig teardown <pin|status>
 ```
 
-The pinned teardown binary is the build of treerig that `worktree remove` runs in place of whichever build you invoke, so that code from a branch does not run during a removal. These commands install the pin and check it.
+The pinned teardown binary is the build of treerig that `remove` runs in place of whichever build you invoke, so that code from a branch does not run during a removal. These commands install the pin and check it.
 
 - **Detail:** [Teardown pin](teardown-pin.md).
 

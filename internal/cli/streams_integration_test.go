@@ -481,7 +481,7 @@ backup  = "./backup.sh"
 		if !regexp.MustCompile(`(?m)^No checks failed \(1 warning\(s\), 1 skipped\)\.$`).MatchString(result.Stderr) {
 			t.Errorf("stderr = %q, want the no-failures notice", result.Stderr)
 		}
-		// The one warning is that nothing is pinned for `worktree remove`; it is
+		// The one warning is that nothing is pinned for `remove`; it is
 		// a warning and not a failure, so doctor still exits 0.
 		if !strings.Contains(result.Stdout, "  warn  teardown pin   none pinned; `treerig remove` will refuse until you pin one with ") {
 			t.Errorf("stdout = %q, want the warning about the missing teardown pin", result.Stdout)

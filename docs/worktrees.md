@@ -9,7 +9,7 @@ project: the last 100 lines of each container, then new ones. It is `up` all
 the way through (the same checks, router, shared services, hooks and URL
 table), and if `up` fails, `dev` fails the same way, with the same exit code,
 and follows nothing. What it adds is a session: while it is attached,
-`worktree remove` and a second `dev` refuse, naming the session, and telling
+`remove` and a second `dev` refuse, naming the session, and telling
 you to press Ctrl-C in the terminal running it. `up`, `down`, `run` and the
 other verbs still work meanwhile.
 
@@ -19,7 +19,7 @@ containers are gone, and then so does the session, with a message; or it may
 keep waiting for new containers (Compose 5.5.0 has done so after a
 `restart: always` service restarted), and then `dev` says once that no
 container is left and idles, and a later `treerig up` may show the new
-containers' logs. An idle session still refuses `worktree remove` until
+containers' logs. An idle session still refuses `remove` until
 Ctrl-C. The services keep running when it ends; `treerig down` stops them.
 
 Ctrl-C, SIGTERM and SIGHUP stop the log follower's whole process group and
@@ -40,7 +40,7 @@ follower and releases the lock as Ctrl-C does, prints a notice, and exits 0
 
 ## Naming a worktree
 
-`worktree remove` and `worktree unlock` take the worktree to act on as one
+`remove` and `worktree unlock` take the worktree to act on as one
 argument, and shell completion offers the same names. The forms cannot be
 confused with each other, so the order below is only the order to read them in:
 
@@ -66,7 +66,7 @@ confused with each other, so the order below is only the order to read them in:
   you name one of those.
 
 A bare word is never read as a directory, so a directory called `feature-x`
-cannot change what `treerig worktree remove feature-x` means: write
+cannot change what `treerig remove feature-x` means: write
 `./feature-x` for the directory.
 
 `--domain <domain>`, which both commands still accept, narrows a slug to the
@@ -75,7 +75,7 @@ nothing to a UUID, a host or a path, which already name one worktree.
 
 With no argument the command acts on the worktree you are in.
 
-`worktree remove` hands the removal to the pinned teardown binary (see
+`remove` hands the removal to the pinned teardown binary (see
 [Teardown pin](teardown-pin.md)), and a pin installed before this change (0.1.x)
 knows only a slug or a UUID, so treerig finds the worktree you named (or the one
 you are in) by any of the forms and gives the pin its UUID. A worktree this
@@ -85,7 +85,7 @@ newer pin with `treerig teardown pin` to have it resolve the forms itself.
 
 ## Running without a treerig.toml
 
-`list`, `worktree unlock` and `worktree remove <worktree>` work from
+`list`, `worktree unlock` and `remove <worktree>` work from
 labels and records alone, so they need no `treerig.toml`, and you can run them
 from any directory, inside a repository or not. So does the completion of
 worktree names. They still take `--config <path>` and use that file when it
@@ -122,7 +122,7 @@ it](configuration.md#where-treerig-finds-it)).
   any of the [names above](#naming-a-worktree). With no name it unlocks the
   worktree you are in, and outside a Git worktree it says so and asks for a
   name.
-- **`worktree remove <worktree>`** finds the worktree the same way and takes
+- **`remove <worktree>`** finds the worktree the same way and takes
   the Docker label namespace of its resources from its registration, then from
   its index card, and never from the resources it is about to delete. When
   neither records it, and no `treerig.toml` can say, it stops with nothing
@@ -130,7 +130,7 @@ it](configuration.md#where-treerig-finds-it)).
   repository that created the worktree, or to pass `--label-namespace`. With no
   name it removes the worktree you are in; outside a Git worktree it says so
   and asks for a name. Run from outside the repository, it leaves the
-  worktree's identity marker in its directory, which `worktree remove` run from
+  worktree's identity marker in its directory, which `remove` run from
   inside the repository would remove.
 - **A `treerig.toml` that does not parse** is set aside with a warning
   (`Ignoring treerig.toml for this command: <path> is not valid TOML: …`)
@@ -140,7 +140,7 @@ it](configuration.md#where-treerig-finds-it)).
   refuse it.
 
 On a development build with no pin, the pin check comes before the check for
-a worktree to remove, so a bare `worktree remove` outside a repository asks for
+a worktree to remove, so a bare `remove` outside a repository asks for
 a pin first.
 
 A pinned teardown binary from before this change (0.1.x) still reads a
@@ -160,7 +160,7 @@ refuses the whole operation if a single one fails — before it asks you to
 type the hostname to confirm (`--yes` skips the prompt). Then, in an order
 chosen so that an interrupted removal can simply be run again: Docker
 resources, the home directory, the registration, the identity marker.
-`treerig worktree remove <worktree>` removes another worktree, including one
+`treerig remove <worktree>` removes another worktree, including one
 whose directory is already gone, and needs no `treerig.toml`
 ([below](#running-without-a-treerigtoml)); `--label-namespace` supplies the
 Docker label namespace of its resources when nothing on disk records it.
@@ -170,11 +170,11 @@ a removal marker beside the registration (`<id>.removing` in the control home's
 `worktrees` directory for the repository, one line: `format 1`), and the marker
 goes when the registration does. A removal that is interrupted, or that stops
 because a network is still in use, leaves it, and the worktree reads as
-`removing` in `status`, `list` and the overview until `worktree remove`
+`removing` in `status`, `list` and the overview until `remove`
 is run again. `treerig up` calls the removal off instead: it clears the marker.
 A marker of a newer format refuses both, and is left alone. A marker file that is
 no marker this build wrote (garbage, an unknown format, a symbolic link) blocks
-`up` but not `worktree remove`: the removal replaces it, warns naming the file,
+`up` but not `remove`: the removal replaces it, warns naming the file,
 and deletes it with the registration. The one exception is a directory with
 something in it at the marker's place, which it refuses, naming it: delete it by
 hand and run the removal again. A removal run by a
@@ -205,7 +205,7 @@ the registration tells either from an interrupted removal, so a check could
 only warn about the ordinary case. `list` shows it as `not started`,
 or as `removing` when the removal marker is there.
 
-Before `worktree remove` does anything else, it decides which code does the removal.
+Before `remove` does anything else, it decides which code does the removal.
 
 - **A pin wins, for every build.** If you pinned a teardown binary
   (`treerig teardown pin`, [Teardown pin](teardown-pin.md)), it checks the pinned
@@ -233,7 +233,7 @@ Before `worktree remove` does anything else, it decides which code does the remo
   branch. Pin a build ([Getting a pin](teardown-pin.md#getting-a-pin)) or use
   `--dev-teardown`.
 
-`worktree remove --dev-teardown` removes with the build you invoked, whatever
+`remove --dev-teardown` removes with the build you invoked, whatever
 its kind and whether or not a pin exists, for work on removal itself. It is a
 flag and nothing else: no setting, no `treerig.toml` key and no environment
 variable turns it on, and nothing remembers it. It prints a warning on every run
@@ -280,7 +280,7 @@ and `up` writes them at the new hostname. A Compose file that builds
 on the next `up`; treerig cannot see inside the file, so the old volume is left
 in place, and `docker volume ls --filter label=<namespace>.worktree-uuid=<id>`
 (the namespace defaults to `dev.treerig`) lists every volume the worktree owns.
-`worktree remove` removes the old one along with the rest.
+`remove` removes the old one along with the rest.
 
 A worktree with containers, running or stopped, is refused: they were created
 with the old `TREERIG_SLUG` and `TREERIG_HOST`. Run `treerig down` first, which keeps

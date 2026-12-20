@@ -39,7 +39,7 @@ services:
       - ${TREERIG_WORKTREE_HOME}/config:/etc/app:ro
 ```
 
-Data a container writes belongs on a named volume, not a bind mount: on Linux a container running as another user can leave files in the worktree home that `worktree remove` cannot delete. See [Data and cleanup](#data-and-cleanup) and [Bind mounts on Linux](platforms.md#bind-mounts-on-linux).
+Data a container writes belongs on a named volume, not a bind mount: on Linux a container running as another user can leave files in the worktree home that `remove` cannot delete. See [Data and cleanup](#data-and-cleanup) and [Bind mounts on Linux](platforms.md#bind-mounts-on-linux).
 
 ### Tell an app its own address
 
@@ -134,7 +134,7 @@ A dev server that then answers `403` or `Invalid Host header` is refusing the ho
 
 You edit nothing for this. `up` writes an override file that Compose merges over yours and that:
 
-- labels every container, network, image and named volume with the worktree's [ownership labels](concepts.md#ownership-labels), which is how `worktree remove` knows what is the worktree's to delete;
+- labels every container, network, image and named volume with the worktree's [ownership labels](concepts.md#ownership-labels), which is how `remove` knows what is the worktree's to delete;
 - publishes each routed service's container port on its [pinned `127.0.0.1` port](routing.md#ports).
 
 Services that have no `[service.<name>]` table still run, and still get labels, but are not routed or published.
@@ -150,9 +150,9 @@ Remove the setting, or remove the service's `[service.<name>]` table so it isn't
 
 ## Data and cleanup
 
-`treerig worktree remove` deletes what carries the worktree's ownership labels, and then the worktree home:
+`treerig remove` deletes what carries the worktree's ownership labels, and then the worktree home:
 
-| Kind of data | On `worktree remove` |
+| Kind of data | On `remove` |
 | --- | --- |
 | Named volume declared in your `volumes:` | Removed |
 | Bind mount under `${TREERIG_WORKTREE_HOME}` | Removed with the worktree home, on Linux only if your user owns the files; otherwise removal stops and prints a `chown` command (see [Bind mounts on Linux](platforms.md#bind-mounts-on-linux)) |
@@ -223,6 +223,6 @@ file = "compose.yaml"
 subdomain = "api"             # api.<slug>.acme.localhost; port 8080 comes from expose
 ```
 
-With this, `treerig up` in a worktree whose slug is `feature-login` serves `http://feature-login.acme.localhost` (web) and `http://api.feature-login.acme.localhost` (api), and `web` gets each of them as its `PUBLIC_URL` and `VITE_API_URL`, for the browser. `db` runs, unrouted, with its data in `pgdata`; `worktree remove` deletes the `pgdata` and `uploads` volumes. If a router port other than 80 is in use, the URLs include it.
+With this, `treerig up` in a worktree whose slug is `feature-login` serves `http://feature-login.acme.localhost` (web) and `http://api.feature-login.acme.localhost` (api), and `web` gets each of them as its `PUBLIC_URL` and `VITE_API_URL`, for the browser. `db` runs, unrouted, with its data in `pgdata`; `remove` deletes the `pgdata` and `uploads` volumes. If a router port other than 80 is in use, the URLs include it.
 
 Run `treerig config validate` to check the TOML, and `treerig up` to start it.

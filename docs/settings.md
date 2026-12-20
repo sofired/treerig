@@ -32,7 +32,7 @@ file; `doctor` warns when the running router serves a different port; and
 an `up` that moves the router to a new port says that URLs already open — the
 overview page included — still use the old one.
 
-Because `worktree remove` deletes inside it, the control home must be empty
+Because `remove` deletes inside it, the control home must be empty
 or one the tool created earlier — it leaves a `.treerig-control-home` marker to
 recognise its own, and refuses a directory whose marker holds anything but
 its own format, or is empty beside existing content. The marker says which
@@ -54,7 +54,7 @@ treerig, for example `Refusing to use the router state … : it is format 2,
 written by a newer treerig, and this build reads format 1. Upgrade treerig, then
 run this again.`; it does not read, repair, rewrite or delete that state. A
 container, network or image of a newer format, or without the label, is not
-proven to be yours, so `worktree remove`, `shared down` and the network
+proven to be yours, so `remove`, `shared down` and the network
 connects and disconnects refuse to touch it, and the message says what to
 remove by hand. State with no recognisable format is treated as not treerig's.
 `doctor` reports it for the control home, registrations, shared-service

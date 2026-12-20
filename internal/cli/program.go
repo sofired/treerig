@@ -494,7 +494,7 @@ func removedCommand(commandName, path, replacement string) *cobra.Command {
 	}
 }
 
-// newTeardownRunCommand is the hidden `teardown run` (#210): `worktree remove`'s
+// newTeardownRunCommand is the hidden `teardown run` (#210): `remove`'s
 // removal behind the form a pinned binary is asked for. It is in no help
 // screen and no completion, so its flags are hidden too: cobra completes a
 // hidden command's visible flags when asked for them by path. --domain and
@@ -907,7 +907,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		Long: fmt.Sprintf("Do everything `%s up` does (register the worktree, start the shared router and any shared services, "+
 			"start the services, run its hooks), then follow the logs of the worktree's services until you press Ctrl-C. "+
 			"The services keep running afterwards; `%s down` stops them, and the session may stay open, idle, until you press Ctrl-C. "+
-			"While a session is attached, `%s worktree remove` and a second `%s dev` refuse, but `up`, `down` and `run` work as usual. "+
+			"While a session is attached, `%s remove` and a second `%s dev` refuse, but `up`, `down` and `run` work as usual. "+
 			"Ctrl-C, SIGTERM and SIGHUP end the session, stop the log follower and release the lock, with exit status 130, 143 and 129. "+
 			"If `up` fails, so does `dev`, the same way, and no logs are followed. "+
 			"If the log follower ends on its own, because Docker went away or every container is gone, `dev` says so and exits non-zero.",
@@ -1010,7 +1010,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	root.AddCommand(listCmd)
 
 	// remove, in the day-to-day group; `rm` is its short form. It runs the
-	// code `worktree remove` runs, flags included, until #211 moves the rest.
+	// code `worktree remove` runs, flags included.
 	removeCmd := newRemoveCommand(p, version)
 	removeCmd.Aliases = []string{"rm"}
 	removeCmd.Short = "remove a worktree's environment; its directory is kept"
@@ -1046,10 +1046,10 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		Long: fmt.Sprintf("Run the backup hook %s declares under [hooks], in this worktree, which must be registered and have a running service, "+
 			"with the worktree's TREERIG_* environment and the bundle directory as its first argument. "+
 			"The directory is created, or must be empty if it exists; without one the bundle goes to a timestamped "+
-			"directory under the worktree's home, which worktree remove deletes along with it. "+
+			"directory under the worktree's home, which %s remove deletes along with it. "+
 			"The path is reported on stderr when the hook succeeds. "+
-			"The hook's exit code becomes treerig backup's, and the worktree's lock is held while it runs. "+
-			"docs/hooks.md has the details.", brand.ConfigFile),
+			"The hook's exit code becomes %s backup's, and the worktree's lock is held while it runs. "+
+			"docs/hooks.md has the details.", brand.ConfigFile, commandName, commandName),
 		Args: maxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := p.env(cmd)
@@ -1166,7 +1166,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		Short: "route processes running on the host through this worktree's hostname",
 		Long: "A host route sends a hostname of this worktree to a process running on the host (a dev server, an API run from the IDE), " +
 			"through the same router as its services. The process must listen on 127.0.0.1. `" + commandName + " up` and `" + commandName +
-			" down` leave host routes alone; `" + commandName + " worktree remove` removes them. The route commands need a registered worktree: run `" + commandName + " up` first.",
+			" down` leave host routes alone; `" + commandName + " remove` removes them. The route commands need a registered worktree: run `" + commandName + " up` first.",
 		Args: usageArgs(unknownSubcommand),
 		RunE: bareGroup(p),
 	}
@@ -1271,7 +1271,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		Short: "stop shared services; their data is kept unless you pass --volumes",
 		Long: "Stop and remove the named shared services' containers, or all of them, found by their labels from any checkout of the repository: " +
 			"no " + brand.ConfigFile + " is needed. Their data and pinned ports are kept; --volumes deletes the data and releases the ports, and asks you to confirm, " +
-			"as `worktree remove` does. It does not ask whether worktrees are using them.",
+			"as `remove` does. It does not ask whether worktrees are using them.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := p.env(cmd)
 			if err != nil {
@@ -1380,10 +1380,10 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	teardownGroup := &cobra.Command{
 		Use:   "teardown",
 		Short: "pin and check the trusted treerig build for worktree removal",
-		Long: "The pinned teardown binary is the build of treerig that `worktree remove` runs in place of whichever build you invoke, so that code from a branch does not run during a removal. " +
+		Long: "The pinned teardown binary is the build of treerig that `remove` runs in place of whichever build you invoke, so that code from a branch does not run during a removal. " +
 			"These commands install the pin and check it. " +
-			"A development build's `worktree remove` refuses without a pin. A release build's removes with itself. Either runs the pinned binary when one exists. " +
-			"`worktree remove --dev-teardown` removes with the build you invoke instead.",
+			"A development build's `remove` refuses without a pin. A release build's removes with itself. Either runs the pinned binary when one exists. " +
+			"`remove --dev-teardown` removes with the build you invoke instead.",
 		Args: usageArgs(unknownSubcommand),
 		RunE: bareGroup(p),
 	}
@@ -1431,7 +1431,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		Long: "Check the teardown pin on this machine: that it can be read, and that the stored binary for this platform exists and still has the sha256 the pin records. " +
 			"Exit 0 means removal would run: the pin is intact, or there is none and this is a release build, which needs none. " +
 			"A development build with no pin, or any other problem, is reported on stderr with exit 1. " +
-			"The text report ends with a line saying what `worktree remove` would do, which also takes into account where the control home is and who can write it. " +
+			"The text report ends with a line saying what `remove` would do, which also takes into account where the control home is and who can write it. " +
 			"With --json, one document on stdout whose \"removal\" is \"pin\", \"this-build\" or \"refuse\"; with no pin, {\"pinned\": false, \"removal\": …}; empty stdout with exit 1 means the pin could not be read.",
 		Args: maxArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
