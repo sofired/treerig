@@ -18,9 +18,8 @@ package cli_test
 // help-shared*, bare-shared, complete-shared* and the err-*-shared* cases pin
 // `shared up|down|status` (#123); help-worktree-unlock also shows `--shared`.
 //
-// help-worktree, help-worktree-short, help-worktree-unlock,
-// help-cmd-worktree, help-cmd-worktree-list, help-cmd-worktree-remove and
-// bare-worktree show `worktree unlock --registry`/`--router` (#21). help-run,
+// help-worktree, help-worktree-short, help-worktree-unlock, help-cmd-worktree
+// and bare-worktree show `worktree unlock --registry`/`--router` (#21). help-run,
 // help-cmd-run and the err-run-* and run-* cases pin `run` (#94); help-dev and
 // help-cmd-dev pin `dev` (#5).
 //
@@ -34,9 +33,12 @@ package cli_test
 // goldens list it.
 //
 // help-status, status-missing-file, complete-status-flags and
-// err-excess-arguments-status pin `status [worktree]` (#203); urls-stub*, index-stub*, worktree-list-stub* and
-// worktree-remove-stub* pin the hidden stubs `urls` (#203), `index`, `worktree list` (#204) and `worktree remove` (#211) became;
-// list-missing-file, help-list and complete-list-flags pin `list` (#204).
+// err-excess-arguments-status pin `status [worktree]` (#203); urls-stub*,
+// index-stub*, worktree-list-stub*, worktree-remove-stub*,
+// help-cmd-worktree-list and help-cmd-worktree-remove pin the hidden stubs
+// `urls` (#203), `index`, `worktree list` (#204) and `worktree remove` (#211)
+// became; list-missing-file, help-list and complete-list-flags pin `list`
+// (#204).
 //
 // help-remove, help-rm, help-cmd-remove, complete-remove-flags,
 // complete-rm-flags and the err-* cases whose name contains remove or top-r
