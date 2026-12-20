@@ -3,12 +3,20 @@ package overview
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// TestIndexGolden checks RenderIndexHTML against
-// internal/overview/testdata/index-golden.json, a hand-maintained
-// fixture covering: empty, placeholder, several domains and projects,
+// goldenMaxLine is the longest line a golden file may hold: the review bot
+// reads a file whole only when no line is longer, so each fixture's page is
+// its own file, line for line as RenderIndexHTML writes it.
+const goldenMaxLine = 1950
+
+// TestIndexGolden checks RenderIndexHTML against the hand-maintained
+// fixtures in internal/overview/testdata: index-golden.json holds each
+// fixture's name and snapshot, and index-golden/<name>.html the page it
+// renders. They cover: empty, placeholder, several domains and projects,
 // missing and unknown worktrees, a worktree never brought up, hostile
 // names, long paths needing wrap, and non-ASCII. Every byte must match.
 //
@@ -34,7 +42,6 @@ func TestIndexGolden(t *testing.T) {
 		Fixtures []struct {
 			Name     string        `json:"name"`
 			Snapshot IndexSnapshot `json:"snapshot"`
-			HTML     string        `json:"html"`
 		} `json:"fixtures"`
 	}
 	if err := json.Unmarshal(data, &golden); err != nil {
@@ -46,9 +53,34 @@ func TestIndexGolden(t *testing.T) {
 
 	for _, fixture := range golden.Fixtures {
 		t.Run(fixture.Name, func(t *testing.T) {
-			if got := RenderIndexHTML(fixture.Snapshot); got != fixture.HTML {
-				t.Errorf("RenderIndexHTML mismatch:\n--- got ---\n%s\n--- want ---\n%s", got, fixture.HTML)
+			path := filepath.Join("testdata", "index-golden", fixture.Name+".html")
+			want, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("reading the fixture's page: %v", err)
+			}
+			if got := RenderIndexHTML(fixture.Snapshot); got != string(want) {
+				t.Errorf("RenderIndexHTML mismatch for %s:\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
 			}
 		})
+	}
+
+	// Every golden file stays readable whole, and every page has a fixture.
+	pages, err := filepath.Glob(filepath.Join("testdata", "index-golden", "*.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != len(golden.Fixtures) {
+		t.Errorf("%d pages under testdata/index-golden for %d fixtures; delete a page with no fixture", len(pages), len(golden.Fixtures))
+	}
+	for _, path := range append(pages, filepath.Join("testdata", "index-golden.json")) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if len(line) > goldenMaxLine {
+				t.Errorf("%s:%d is %d bytes, over %d: the review bot cannot read it whole", path, i+1, len(line), goldenMaxLine)
+			}
+		}
 	}
 }

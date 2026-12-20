@@ -52,6 +52,18 @@ func (p logsProbe) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
 	return p.Runner.Run(ctx, spec)
 }
 
+// sigpipeRunner answers a `compose logs` with a follower that died of
+// SIGPIPE, and delegates every other call.
+type sigpipeRunner struct{ run.Runner }
+
+// Run reports a follower killed by SIGPIPE for a `compose logs`.
+func (r sigpipeRunner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
+	if len(spec.Args) > 0 && spec.Args[0] == "compose" && strings.Contains(" "+strings.Join(spec.Args, " ")+" ", " logs ") {
+		return run.Result{ExitCode: 128 + int(syscall.SIGPIPE), Signal: syscall.SIGPIPE}, nil
+	}
+	return r.Runner.Run(ctx, spec)
+}
+
 // pollRunner wraps a Runner to script and count the session's container
 // polls (`compose ps --all --quiet`) and to hold the log follower until it
 // has seen enough of them, which keeps a test off the clock.
@@ -362,6 +374,86 @@ func TestDevSession(t *testing.T) {
 		for _, call := range w.Docker.Calls() {
 			if strings.Contains(call, " logs ") {
 				t.Fatalf("logs were followed on a cancelled context: %q", call)
+			}
+		}
+	})
+
+	t.Run("ends with exit 0, and follows nothing, when stdout or stderr is already closed", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		tc := w.Context("", acme, nil)
+		givePorts(tc)
+		closed := make(chan struct{})
+		close(closed)
+		ctx := run.WithClosed(context.Background(), closed, nil)
+
+		err := commands.DevWithContext(ctx, tc.CommandContext, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{})
+
+		if err != nil {
+			t.Fatalf("DevWithContext = %v, want nil", err)
+		}
+		for _, call := range w.Docker.Calls() {
+			if strings.Contains(call, " logs ") {
+				t.Fatalf("logs were followed on a closed stream: %q", call)
+			}
+		}
+		lines, _ := tc.Logger.Snapshot()
+		want := `The development session of feature-login.acme.localhost ended (its output closed).`
+		if !strings.Contains(strings.Join(lines, "\n"), want) {
+			t.Fatalf("log lines = %v, want %q", lines, want)
+		}
+	})
+
+	t.Run("stops the follower and ends with exit 0 when a stream closes while it follows", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		tc := w.Context("", acme, nil)
+		givePorts(tc)
+		closed := make(chan struct{})
+		ctx := run.WithClosed(context.Background(), closed, nil)
+		tc.Runner = logsProbe{Runner: tc.Runner, onLogs: func() { close(closed) }, afterLogs: func(ctx context.Context) error {
+			<-ctx.Done()
+			return context.Cause(ctx)
+		}}
+
+		err := commands.DevWithContext(ctx, tc.CommandContext, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{})
+
+		if err != nil {
+			t.Fatalf("DevWithContext = %v, want nil", err)
+		}
+	})
+
+	t.Run("a follower that dies of SIGPIPE is the output closing, known closed or not", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		tc := w.Context("", acme, nil)
+		givePorts(tc)
+		tc.Runner = sigpipeRunner{tc.Runner}
+
+		err := commands.DevWithContext(context.Background(), tc.CommandContext, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{})
+
+		if err != nil {
+			t.Fatalf("DevWithContext = %v, want nil", err)
+		}
+		lines, _ := tc.Logger.Snapshot()
+		want := `The development session of feature-login.acme.localhost ended (its output closed).`
+		if !strings.Contains(strings.Join(lines, "\n"), want) {
+			t.Fatalf("log lines = %v, want %q", lines, want)
+		}
+	})
+
+	t.Run("a follower that exits non-zero is the output closing only when a stream is known closed", func(t *testing.T) {
+		for _, known := range []bool{true, false} {
+			w := commandstest.New(t, "feature/login", acme)
+			tc := w.Context("", acme, nil)
+			givePorts(tc)
+			w.Docker.FailCall(" logs ", "", 1, -1)
+			ctx := run.WithClosed(context.Background(), nil, func() bool { return known })
+
+			err := commands.DevWithContext(ctx, tc.CommandContext, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{})
+
+			if known && err != nil {
+				t.Fatalf("known closed: DevWithContext = %v, want nil", err)
+			}
+			if !known && (err == nil || !strings.Contains(err.Error(), "The log follower of feature-login.acme.localhost")) {
+				t.Fatalf("not known closed: DevWithContext = %v, want the follower ending on its own", err)
 			}
 		}
 	})

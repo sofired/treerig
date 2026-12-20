@@ -9,8 +9,10 @@ import (
 // fakeOS is an injectable OS for tests: it never touches real signal
 // delivery and never actually exits.
 type fakeOS struct {
-	mu      sync.Mutex
-	ch      chan<- os.Signal
+	mu sync.Mutex
+	ch chan<- os.Signal
+	// pipeCh is the channel Notify was given for SIGPIPE alone.
+	pipeCh  chan<- os.Signal
 	ignored map[os.Signal]bool
 	// notified is the signals the last Notify asked for.
 	notified []os.Signal
@@ -35,6 +37,10 @@ func newFakeOS() *fakeOS { return &fakeOS{ignored: map[os.Signal]bool{}} }
 func (f *fakeOS) Notify(c chan<- os.Signal, sig ...os.Signal) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(sig) == 1 && sig[0] == syscall.SIGPIPE {
+		f.pipeCh = c
+		return
+	}
 	f.ch = c
 	f.notified = sig
 }

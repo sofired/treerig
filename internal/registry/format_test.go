@@ -129,8 +129,8 @@ func TestIdentityMarkerFormat(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = f.identities.Inspect(ctx, f.root, registry.InspectOptions{})
-			want := "Invalid identity marker: " + marker + ". A marker is the line \"format 1\" and then the checkout's UUID. " +
-				"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `treerig doctor` for `treerig remove` to clear."
+			want := "Invalid identity marker: " + marker + ". A marker is the line \"format 1\" and then the worktree's UUID. " +
+				"To start over, move the file aside: the worktree then gets a new identity, and its old registration is reported by `treerig doctor` for `treerig remove` to clear."
 			if err == nil || err.Error() != want {
 				t.Fatalf("got %v", err)
 			}
@@ -139,6 +139,24 @@ func TestIdentityMarkerFormat(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("tells a person to put back an invalid repository marker, not move it aside", func(t *testing.T) {
+		f := newIdentityFixture(t, "feature/foreign")
+		identity, err := f.identities.Ensure(ctx, f.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		marker := filepath.Join(identity.GitCommonDir, "treerig", "repository-id")
+		if err := os.WriteFile(marker, []byte("format 1\nnot-a-uuid\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.identities.Inspect(ctx, f.root, registry.InspectOptions{})
+		want := "Invalid identity marker: " + marker + ". A marker is the line \"format 1\" and then the repository's UUID. " +
+			"Moving it aside would give the repository a new identity and orphan its worktrees' registrations: put back that line and the UUID its worktrees are registered under, which `treerig list --all --json` run outside this repository shows as repositoryId."
+		if err == nil || err.Error() != want {
+			t.Fatalf("got %v", err)
+		}
+	})
 }
 
 // TestRegistrationFormat covers the version in a registry record: written by

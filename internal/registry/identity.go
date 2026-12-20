@@ -255,9 +255,18 @@ func assertIdentityMarkerPath(base, marker string) error {
 	return nil
 }
 
-// readUUID reads an identity marker, treating a missing file (including a
-// dangling symlink) as absent rather than an error.
-func readUUID(file string) (value string, present bool, err error) {
+// identityMarkerKind says which identity marker a file is, for the recovery its
+// refusal gives: a worktree's marker can be replaced, the repository's cannot.
+type identityMarkerKind int
+
+const (
+	worktreeMarkerKind identityMarkerKind = iota
+	repositoryMarkerKind
+)
+
+// readUUID reads an identity marker of the given kind, treating a missing file
+// (including a dangling symlink) as absent rather than an error.
+func readUUID(file string, kind identityMarkerKind) (value string, present bool, err error) {
 	exists, err := files.PathExists(file)
 	if err != nil || !exists {
 		return "", false, err
@@ -281,7 +290,7 @@ func readUUID(file string) (value string, present bool, err error) {
 	if err != nil {
 		return "", false, err
 	}
-	value, err = parseIdentityMarker(file, string(data))
+	value, err = parseIdentityMarker(file, kind, string(data))
 	if err != nil {
 		return "", false, err
 	}
@@ -301,7 +310,7 @@ func IdentityMarkerContents(id string) string {
 // layout is not this build's to judge. A marker with no format line, an
 // unknown one, or anything else but the UUID after it, is not one treerig wrote:
 // it is invalid, like any other garbage in the marker's place.
-func parseIdentityMarker(file, text string) (string, error) {
+func parseIdentityMarker(file string, kind identityMarkerKind, text string) (string, error) {
 	first, rest, _ := strings.Cut(strings.TrimSuffix(text, "\n"), "\n")
 	switch verdict, found := stateformat.Line(first, stateformat.IdentityMarker); verdict {
 	case stateformat.FromNewer:
@@ -311,9 +320,17 @@ func parseIdentityMarker(file, text string) (string, error) {
 			return rest, nil
 		}
 	}
-	return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the checkout's UUID. "+
-		"To start over, move the file aside: the checkout then gets a new identity, and its old registration is reported by `%s doctor` for `%s remove` to clear.",
-		file, stateformat.FormatLine(stateformat.IdentityMarker), brand.Name, brand.Name)
+	format := stateformat.FormatLine(stateformat.IdentityMarker)
+	// The repository's marker names every registration of its worktrees:
+	// moving it aside would orphan them all, so it is put back, not replaced.
+	if kind == repositoryMarkerKind {
+		return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the repository's UUID. "+
+			"Moving it aside would give the repository a new identity and orphan its worktrees' registrations: put back that line and the UUID its worktrees are registered under, which `%s list --all --json` run outside this repository shows as repositoryId.",
+			file, format, brand.Name)
+	}
+	return "", clierr.Newf("Invalid identity marker: %s. A marker is the line \"%s\" and then the worktree's UUID. "+
+		"To start over, move the file aside: the worktree then gets a new identity, and its old registration is reported by `%s doctor` for `%s remove` to clear.",
+		file, format, brand.Name, brand.Name)
 }
 
 // newUUIDv4 generates a random RFC 4122 version-4 UUID.
@@ -330,8 +347,8 @@ func newUUIDv4() (string, error) {
 // readOrCreateUUID reads the marker, or mints and stores one. An exclusive
 // hard link from a per-caller temp file selects one identity across
 // concurrent creators; the loser reads the winner's value back.
-func readOrCreateUUID(file string) (string, error) {
-	existing, present, err := readUUID(file)
+func readOrCreateUUID(file string, kind identityMarkerKind) (string, error) {
+	existing, present, err := readUUID(file, kind)
 	if err != nil {
 		return "", err
 	}
@@ -369,7 +386,7 @@ func readOrCreateUUID(file string) (string, error) {
 		if !errors.Is(err, fs.ErrExist) {
 			return "", err
 		}
-		winner, present, err := readUUID(file)
+		winner, present, err := readUUID(file, kind)
 		if err != nil {
 			return "", err
 		}
@@ -429,19 +446,19 @@ func (s *IdentityService) Inspect(ctx context.Context, worktree string, opts Ins
 	var repositoryID, worktreeID string
 	var haveRepositoryID, haveWorktreeID bool
 	if opts.CreateMarkers {
-		if repositoryID, err = readOrCreateUUID(repositoryMarker); err != nil {
+		if repositoryID, err = readOrCreateUUID(repositoryMarker, repositoryMarkerKind); err != nil {
 			return nil, err
 		}
 		haveRepositoryID = true
-		if worktreeID, err = readOrCreateUUID(worktreeMarker); err != nil {
+		if worktreeID, err = readOrCreateUUID(worktreeMarker, worktreeMarkerKind); err != nil {
 			return nil, err
 		}
 		haveWorktreeID = true
 	} else {
-		if repositoryID, haveRepositoryID, err = readUUID(repositoryMarker); err != nil {
+		if repositoryID, haveRepositoryID, err = readUUID(repositoryMarker, repositoryMarkerKind); err != nil {
 			return nil, err
 		}
-		if worktreeID, haveWorktreeID, err = readUUID(worktreeMarker); err != nil {
+		if worktreeID, haveWorktreeID, err = readUUID(worktreeMarker, worktreeMarkerKind); err != nil {
 			return nil, err
 		}
 	}
@@ -564,7 +581,7 @@ func (s *IdentityService) repositoryAt(ctx context.Context, topLevel string) (id
 	if err := assertIdentityMarkerPath(gitCommonDir, marker); err != nil {
 		return "", false, err
 	}
-	return readUUID(marker)
+	return readUUID(marker, repositoryMarkerKind)
 }
 
 // RemoveWorktreeMarker removes this worktree's identity marker, for
@@ -575,7 +592,7 @@ func (s *IdentityService) RemoveWorktreeMarker(identity WorktreeIdentity) error 
 	if err := assertIdentityMarkerPath(identity.GitDir, marker); err != nil {
 		return err
 	}
-	current, present, err := readUUID(marker)
+	current, present, err := readUUID(marker, worktreeMarkerKind)
 	if err != nil {
 		return err
 	}
@@ -709,7 +726,7 @@ func (s *IdentityService) Entries(ctx context.Context) ([]WorktreeEntry, error) 
 		if err == nil {
 			marker := filepath.Join(commonDir, repositoryMarkerRelative)
 			if err = assertIdentityMarkerPath(commonDir, marker); err == nil {
-				repositoryID, _, err = readUUID(marker)
+				repositoryID, _, err = readUUID(marker, repositoryMarkerKind)
 			}
 		}
 		commonErr = err
@@ -833,7 +850,7 @@ func identityFromGitDir(commonDir, root string) (string, error) {
 		if err := assertIdentityMarkerPath(canonicalDir, marker); err != nil {
 			return "", err
 		}
-		id, _, err := readUUID(marker)
+		id, _, err := readUUID(marker, worktreeMarkerKind)
 		return id, err
 	}
 	return "", nil
