@@ -43,7 +43,7 @@ func realCheckout(t *testing.T, volume string, log logger.Logger, envFile string
 		RepositoryID: repository, LabelNamespace: ns, ControlHome: filepath.Join(parent, "control"),
 		ComposeFile: filepath.Join(dir, "compose.shared.yaml"), ProjectName: "acme",
 		WorktreeRoots: []string{filepath.Join(parent, "acme")}, Environ: os.Environ(),
-		Runner: osrun.New(), Logger: log,
+		Runner: osrun.NewWithEnviron(os.Environ()), Logger: log,
 	})
 	return stack, parent
 }
@@ -122,7 +122,7 @@ func TestSharedDefinitionIgnoresWorktreeURLVariablesWithRealCompose(t *testing.T
 			RepositoryID: repository, LabelNamespace: ns, ControlHome: filepath.Join(parent, "control"),
 			ComposeFile: filepath.Join(dir, "compose.shared.yaml"), ProjectName: "acme",
 			WorktreeRoots: []string{filepath.Join(parent, "acme")},
-			Environ:       append(os.Environ(), inherited...), Runner: osrun.New(), Logger: logger.Silent{},
+			Environ:       append(os.Environ(), inherited...), Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
 		})
 		definition, err := stack.ReadDefinition(context.Background())
 		if err != nil {

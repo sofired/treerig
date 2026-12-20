@@ -20,14 +20,6 @@ import (
 	"github.com/sofired/treerig/internal/teardown"
 )
 
-// init turns off cobra's alphabetical sorting of subcommands, a
-// package-wide setting, so help lists them in the order buildProgram adds
-// them: the everyday workflow first. It is set once here, never per call,
-// so concurrent Main calls never write it.
-func init() {
-	cobra.EnableCommandSorting = false
-}
-
 // errVersionRequested is root's PersistentPreRunE's own signal that it has
 // already printed the version and decided the exit code (0): runMain
 // recognises it and returns without going through report() or clierr.Code,
@@ -1041,10 +1033,10 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		Long: fmt.Sprintf("Run the backup hook %s declares under [hooks], in this worktree, which must be registered and have a running service, "+
 			"with the worktree's TREERIG_* environment and the bundle directory as its first argument. "+
 			"The directory is created, or must be empty if it exists; without one the bundle goes to a timestamped "+
-			"directory under the worktree's home, which treerig remove deletes along with it. "+
+			"directory under the worktree's home, which %s remove deletes along with it. "+
 			"The path is reported on stderr when the hook succeeds. "+
-			"The hook's exit code becomes treerig backup's, and the worktree's lock is held while it runs. "+
-			"docs/hooks.md has the details.", brand.ConfigFile),
+			"The hook's exit code becomes %s backup's, and the worktree's lock is held while it runs. "+
+			"docs/hooks.md has the details.", brand.ConfigFile, commandName, commandName),
 		Args: maxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := p.env(cmd)

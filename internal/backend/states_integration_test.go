@@ -78,7 +78,7 @@ func TestServiceStatesAgreeOnARealDaemon(t *testing.T) {
 	runtime := NewCompose(Options{
 		ComposeFile: composeFile, ProjectRoot: dir, ConfigFile: filepath.Join(dir, "treerig.toml"),
 		ProjectName: "treerig-test", Domain: "test.localhost", ControlHome: controlHome,
-		LabelNamespace: statesNamespace, Runner: osrun.New(), Logger: logger.Silent{},
+		LabelNamespace: statesNamespace, Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
 		WaitTimeoutSeconds: intPtr(60), Environ: os.Environ(),
 	})
 	ctx := context.Background()
@@ -100,7 +100,7 @@ func TestServiceStatesAgreeOnARealDaemon(t *testing.T) {
 	}
 	// docker ps's view, the one worktree list and the overview use.
 	fromDockerPs := func() map[string]string {
-		inventory, err := worktreestate.New(worktreestate.Options{Runner: osrun.New()}).Inventory(ctx, []string{statesNamespace})
+		inventory, err := worktreestate.New(worktreestate.Options{Runner: osrun.NewWithEnviron(os.Environ())}).Inventory(ctx, []string{statesNamespace})
 		if err != nil || !inventory.Answered {
 			t.Fatalf("Inventory = %+v, %v", inventory, err)
 		}

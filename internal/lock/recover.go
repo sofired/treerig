@@ -19,14 +19,15 @@ import (
 const judgeDelay = 1 * time.Second
 
 // recoverPreviousHolder runs while this process already holds the flock: it
-// judges any record left by a holder that never released.
-func (l *Lock) recoverPreviousHolder() error {
+// judges any record left by a holder that never released. Its second looks
+// wait on ctx, so a Ctrl-C during Acquire ends them early.
+func (l *Lock) recoverPreviousHolder(ctx context.Context) error {
 	rec, err := readRecord(l.recordPath())
 	if err != nil {
 		return l.refuse(fmt.Sprintf("its holder record %s could not be read (%s), so whether its holder is gone cannot be told", l.recordPath(), err))
 	}
 	if rec != nil && rec.ReleasedAt == nil {
-		if _, err := l.judgeAndHandle(rec, false); err != nil {
+		if _, err := l.judgeAndHandle(ctx, rec, false); err != nil {
 			return err
 		}
 	}
@@ -39,7 +40,7 @@ func (l *Lock) recoverPreviousHolder() error {
 // every ordinary Lock (recoverPreviousHolder never offers it); Clear passes
 // through whatever --holder-unverifiable said. Returns the verdict it
 // settled on, once every check — including the marker scan — has passed.
-func (l *Lock) judgeAndHandle(rec *Record, allowUnverifiable bool) (Verdict, error) {
+func (l *Lock) judgeAndHandle(ctx context.Context, rec *Record, allowUnverifiable bool) (Verdict, error) {
 	self, err := l.opts.Table.Self()
 	if err != nil {
 		self = procid.Identity{}
@@ -52,7 +53,9 @@ func (l *Lock) judgeAndHandle(rec *Record, allowUnverifiable bool) (Verdict, err
 	}
 
 	if verdict.Kind == Alive {
-		time.Sleep(judgeDelay)
+		if err := clearSleep(ctx, judgeDelay); err != nil {
+			return Verdict{}, err
+		}
 		verdict, err = judgeHolder(rec, l.fileID, self, hostname, l.opts.Table)
 		if err != nil {
 			return Verdict{}, err
@@ -66,7 +69,7 @@ func (l *Lock) judgeAndHandle(rec *Record, allowUnverifiable bool) (Verdict, err
 	}
 	// Gone, or an unverifiable verdict Clear was told to accept: still scan
 	// for anything it started before trusting the lock is really free of its work.
-	if err := l.scanSurvivors(); err != nil {
+	if err := l.scanSurvivors(ctx); err != nil {
 		return Verdict{}, err
 	}
 	return verdict, nil
@@ -120,7 +123,7 @@ func (l *Lock) aliveContradiction(reason string) error {
 
 // scanSurvivors is the marker scan step 4 describes: rescanning once after a
 // second, so something just finishing is not mistaken for a survivor.
-func (l *Lock) scanSurvivors() error {
+func (l *Lock) scanSurvivors(ctx context.Context) error {
 	if l.scope.Markers.Project == "" && l.scope.Markers.WorktreeID == "" {
 		return nil
 	}
@@ -128,7 +131,9 @@ func (l *Lock) scanSurvivors() error {
 	if err != nil || len(survivors) == 0 {
 		return err
 	}
-	time.Sleep(judgeDelay)
+	if err := clearSleep(ctx, judgeDelay); err != nil {
+		return err
+	}
 	survivors, err = l.markedSurvivors()
 	if err != nil || len(survivors) == 0 {
 		return err

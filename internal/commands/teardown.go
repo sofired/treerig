@@ -241,7 +241,8 @@ func installPin(env *Env, options TeardownPinOptions, binary []byte, release, pl
 	outcome = teardown.Update(existing, found, build(written))
 	saved, err := teardown.Save(control, userHome, binary, outcome.Pin, written)
 	if err != nil {
-		return clierr.Wrap(fmt.Sprintf("Could not pin the teardown binary in %s: %s.", text.Printable(control.TeardownDir), text.OneLine(err.Error(), 300)), err)
+		// The cause is the "caused by" line's, whole; the message says what failed.
+		return clierr.Wrap(fmt.Sprintf("Could not pin the teardown binary in %s.", text.Printable(control.TeardownDir)), err)
 	}
 	env.Logger.Info(fmt.Sprintf("Pinned the teardown binary: release %s (%s), stored at %s.", release, platform, text.Printable(saved.BinaryPath)))
 	if saved.SweepErr != nil {

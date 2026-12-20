@@ -172,7 +172,7 @@ func newWalkFixture(t *testing.T, namePrefix, branch, tomlBody, compose string) 
 	w.state = state
 	w.env = &commands.Env{
 		CommandName: "treerig", Invocation: "treerig up", Logger: logger.Silent{}, Getenv: getenv,
-		Environ: os.Environ(), Cwd: w.checkout, Runner: osrun.New(), OS: runtime.GOOS,
+		Environ: os.Environ(), Cwd: w.checkout, Runner: osrun.NewWithEnviron(os.Environ()), OS: runtime.GOOS,
 	}
 	// Home is the treerig root the getenv above resolves (HOME/.treerig), so the
 	// router this walk starts is labelled as this walk's own (#82) — what

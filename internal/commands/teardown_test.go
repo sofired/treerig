@@ -556,6 +556,51 @@ func TestTeardownPinConfirmation(t *testing.T) {
 	})
 }
 
+func TestTeardownPinSaveError(t *testing.T) {
+	t.Run("a pin that cannot be saved says its cause once, whole", func(t *testing.T) {
+		f := newTeardownFixture(t)
+		// A long control home makes the cause longer than any cut the message
+		// could apply.
+		long := registrytest.TempDir(t)
+		for len(long) < 400 {
+			long = filepath.Join(long, strings.Repeat("d", 60))
+		}
+		f.control = layout.ControlLayout(filepath.Join(long, "control-home"))
+		f.env.Getenv = func(key string) (string, bool) {
+			switch key {
+			case "HOME":
+				return f.home, true
+			case "TREERIG_HOME":
+				return long, true
+			}
+			return "", false
+		}
+		// A directory where the binary is to be stored: the save refuses it.
+		if err := os.MkdirAll(f.stored(f.digest), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		err := f.pin(f.pinOptions())
+		if err == nil || !clierr.Expected(err) {
+			t.Fatalf("err = %#v, want an expected failure", err)
+		}
+		cause := errors.Unwrap(err)
+		if cause == nil || len(cause.Error()) <= 300 {
+			t.Fatalf("cause = %v, want one longer than 300 characters", cause)
+		}
+		// What the reporter prints: the message, then the cause on its own line.
+		printed := err.Error() + "\n  caused by: " + cause.Error()
+		if got := strings.Count(printed, cause.Error()); got != 1 {
+			t.Errorf("the cause appears %d times in %q, want once", got, printed)
+		}
+		if strings.Contains(err.Error(), "…") || strings.Contains(err.Error(), cause.Error()[:40]) {
+			t.Errorf("the message repeats the cause: %q", err)
+		}
+		if want := "Could not pin the teardown binary in " + f.control.TeardownDir + "."; err.Error() != want {
+			t.Errorf("message = %q, want %q", err, want)
+		}
+	})
+}
+
 func TestTeardownStatus(t *testing.T) {
 	t.Run("with no pin, a development build prints only the closing line and refuses", func(t *testing.T) {
 		f := newTeardownFixture(t)

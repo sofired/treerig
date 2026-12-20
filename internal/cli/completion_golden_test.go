@@ -521,7 +521,7 @@ func TestGoldenCompletion(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 			args := append([]string{"treerig"}, tc.args...)
-			code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, getenv)
+			code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, getenv, os.Environ())
 
 			if *update {
 				writeFixture(t, dir, stdout.String(), stderr.String(), code)

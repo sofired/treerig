@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"strings"
 
@@ -101,7 +102,7 @@ func confirm(env *Env, prompt, expected string, approved bool) error {
 		_, _ = io.WriteString(env.Stderr, confirmationQuestion(env, prompt, expected))
 	}
 	answer, err := bufio.NewReader(env.Stdin).ReadString('\n')
-	if err != nil && err != io.EOF {
+	if err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
 	answer = strings.TrimRight(answer, "\r\n")
