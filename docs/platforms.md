@@ -20,6 +20,10 @@ their data directory to their own uid as root before dropping privileges, and
 of. When that happens it stops and prints a one-off `docker run … chown` that
 hands them back to you; run it, then run the removal again and it finishes.
 
+## Docker and Compose versions CI covers
+
+No Docker Engine version is required. CI runs the Docker tests against the Engine and Compose its runner ships, and prints their versions, with the image-store driver, at the top of each Docker job's log. One more job runs treerig's real-daemon tests with Compose 2.21, the oldest version treerig documents, against that same Engine. Compose 2.21 predates Docker API 1.44, which Engine 29.0 to 29.2 requires as its minimum, so on such an Engine that job starts the daemon with `DOCKER_MIN_API_VERSION=1.24` and says so in its log. If `docker compose` fails with `client version 1.43 is too old` on your own Engine 29 with Compose 2.21, set the same variable on the daemon, or update Compose.
+
 ## Docker Desktop on macOS
 
 File sharing performs I/O as your macOS user, so
