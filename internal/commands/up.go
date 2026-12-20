@@ -291,7 +291,7 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 }
 
 // announceUp is what `up` says once the worktree's operation and registry
-// locks are released: it waits, up to ten seconds, for the router on
+// locks are released: it waits, about ten seconds when a route never loads, for the router on
 // routerPort to load the routes just written, so a URL is not printed before
 // it answers; then the host and its URLs, then a note for each route that is
 // not answering, then the best-effort overview refresh, which may wait on the

@@ -649,7 +649,7 @@ feature-x.myapp.localhost is running.
 
 The lines before the blank one are stderr; the rest is stdout, and its URLs are
 plain. Before printing them, once the operation and registry locks are
-released, `up` pauses, usually about two seconds and at most ten, until the
+released, `up` pauses, usually about two seconds, about ten when a route never loads, until the
 router answers for the route of each service it started. It probes them in
 parallel under one deadline, each request cut short after a couple of seconds,
 at `127.0.0.1` with the route's `Host` header (never `localhost`), by the rule

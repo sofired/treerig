@@ -139,7 +139,7 @@ advice.
 Traefik's file provider picks a route file up after a throttle of about two
 seconds, so a URL printed the moment its file is written can answer `404`.
 `up`, `dev` and `route add` therefore pause before they print, usually about
-two seconds and at most ten, until the router answers for each new route. The
+two seconds, about ten when a route never loads, until the router answers for each new route. The
 operation and registry locks are released by then. `dev` keeps its
 development-session lock, which lasts the whole session, so it holds it during
 the pause; `up` takes none.
