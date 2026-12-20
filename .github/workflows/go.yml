@@ -393,19 +393,23 @@ jobs:
       # package. -p 1: one package at a time, as in the docker job (the router
       # suites pick their ports from a deterministic start). No -race: this leg
       # is about Compose, and the docker job races the same code. pipefail, from
-      # shell: bash, keeps a failing go test failing through the tee.
+      # shell: bash, keeps a failing go test failing through the pipe.
       #
-      # The log is then checked. Every skip line is printed. A skip fails the
-      # leg unless its reason is one of these, which depend on the machine, not
-      # on Docker or Compose:
+      # `go test -json` goes through .github/scripts/skipcheck, which prints the
+      # run as the text -v gives and then checks it. It takes each skip's reason
+      # from that test's own events (pairing a `--- SKIP` line with the log
+      # line nearest to it takes another test's reason), prints every skip as
+      # `reason => --- SKIP: test`, and fails the leg unless the reason is one
+      # of these, which depend on the machine, not on Docker or Compose:
       #   cannot listen on ...                  the IPv6-only listener tests, where
       #                                         the runner has no ::1
       #   not a native rootful Linux engine     router's requireNativeLinuxEngine
       #   ss is not installed                   the router's port-owner test
       # "docker is not available", TREERIG_TEST_SKIP_DOCKER and any reason not
-      # listed fail the job. Each of internal/commands and internal/router must
-      # report a PASS from an OnARealDaemon test, so a -run that selects nothing
-      # there fails, and so does a run that passed nothing.
+      # listed fail the job, as does a skip with no reason. Each of
+      # internal/commands and internal/router must report a PASS from an
+      # OnARealDaemon test, so a -run that selects nothing there fails, and so
+      # does a run that passed nothing.
       - name: Real-daemon tests with Compose 2.21
         shell: bash
         env:
@@ -418,39 +422,15 @@ jobs:
           esac
           pkgs=$(go list -tags integration ./...) || exit 1
           others=$(printf '%s\n' "$pkgs" | grep -v '/internal/backend$') || exit 1
-          log="$RUNNER_TEMP/compose-2-21-tests.log"
-          go test -v -p 1 -timeout 20m -count=1 -tags integration ./internal/backend/ 2>&1 | tee "$log"
-          # One package per run, with a log each, so the check below can ask
-          # internal/commands and internal/router separately.
-          for pkg in $others; do
-            pkglog="$RUNNER_TEMP/compose-2-21-$(basename "$pkg").log"
-            go test -v -p 1 -timeout 20m -count=1 -tags integration -run 'OnARealDaemon$' "$pkg" 2>&1 | tee "$pkglog" | tee -a "$log"
-          done
-          status=0
-          skips=$(awk '/^ +[A-Za-z0-9_]+\.go:[0-9]+: / { reason = $0 } /^ *--- SKIP/ { print reason " => " $0 }' "$log")
-          if [ -n "$skips" ]; then
-            echo "Skipped tests (reason => test):"
-            printf '%s\n' "$skips"
-            unknown=$(printf '%s\n' "$skips" | grep -v -e ': cannot listen on ' -e ': not a native rootful Linux engine' -e ': ss is not installed' || true)
-            if [ -n "$unknown" ]; then
-              echo "::error::a test skipped for a reason this leg does not allow (Docker or Compose absent, or a new skip to look at):"
-              printf '%s\n' "$unknown"
-              status=1
-            fi
-          fi
-          passed=$(grep -c -- '^--- PASS' "$log" || true)
-          if [ "$passed" -eq 0 ]; then
-            echo "::error::no test reported PASS"
-            status=1
-          fi
-          for pkg in commands router; do
-            if ! grep -q -- '^--- PASS: Test.*OnARealDaemon ' "$RUNNER_TEMP/compose-2-21-$pkg.log"; then
-              echo "::error::internal/$pkg ran no passing ...OnARealDaemon test"
-              status=1
-            fi
-          done
-          [ "$status" -eq 0 ] || exit 1
-          echo "$passed top-level tests passed on Compose $(docker compose version --short)"
+          {
+            go test -json -p 1 -timeout 20m -count=1 -tags integration ./internal/backend/
+            for pkg in $others; do
+              go test -json -p 1 -timeout 20m -count=1 -tags integration -run 'OnARealDaemon$' "$pkg"
+            done
+          } 2>&1 | go run .github/scripts/skipcheck/main.go \
+            -allow '^cannot listen on ,^not a native rootful Linux engine,^ss is not installed$' \
+            -require /internal/commands,/internal/router
+          echo "on Compose $(docker compose version --short)"
 
   # Everything the release builds, minus the publishing and the signing, which
   # need a tag and an OIDC token: GoReleaser's check, then a snapshot of the
