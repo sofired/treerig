@@ -9,7 +9,7 @@ Not installed yet? `brew install sofired/tap/treerig`, or see [Install](install.
 
 ## Write a `treerig.toml`
 
-The tool is tested with Docker Compose 2.21 and newer (`treerig doctor` checks,
+The tool is tested with Docker Compose 2.24.6 and newer (`treerig doctor` checks,
 as does `docker compose version`). From the root of your repository,
 `treerig init` writes a starter `treerig.toml` there (the file is commented, names
 your Compose file, and opens with the schema directive described under

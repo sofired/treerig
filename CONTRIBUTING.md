@@ -274,14 +274,22 @@ run it twice. When a slow Docker test
 makes a shard the longest, move its name into the shorter of the first two
 lists.
 
+A job of its own, `docker-compose-2-24`, runs the real-daemon tests with the
+Compose 2.24.6 release binary on every code change: `internal/backend` and
+every test named `…OnARealDaemon`, without `-race`. It fails unless
+`docker compose version --short` starts `2.24.6`, and on any skip that means
+Docker or Compose is missing. `go.yml` has the details: the pinned checksum
+(bump `COMPOSE_VERSION` and `COMPOSE_SHA256` together) and the allowed skips.
+`docs/platforms.md` says what CI covers; no Engine version is required.
+
 ## CI
 
 `go.yml` runs on pull requests, on the merge queue, on pushes to `main` and
 nightly, and runs less where a full run would repeat itself:
 
 - **A pull request** runs Linux in full (format, vet, staticcheck, the build,
-  the tests with `-race` and without cgo, the Docker shards and the release
-  snapshot) and, on macOS, the tests without cgo, the build that ships. A new
+  the tests with `-race` and without cgo, the Docker shards, the Compose 2.24.6
+  leg and the release snapshot) and, on macOS, the tests without cgo, the build that ships. A new
   push cancels the pull request's run in progress.
 - **The merge queue** runs everything for a code change, the macOS `-race`
   run included, on the pull request merged with `main`, before it merges (a
@@ -304,8 +312,8 @@ nightly, and runs less where a full run would repeat itself:
 Format, vet, staticcheck and the build check run on Linux only, vet and
 staticcheck a second time with `GOOS=darwin`; the macOS minutes go to the
 tests. The ruleset on `main` requires one check, `ci`. It passes only when
-every job the change calls for succeeded: `go`, `docker` and `release
-snapshot` for a code change, `docs` for a Markdown-only one. The other set is
+every job the change calls for succeeded: `go`, `docker`,
+`docker-compose-2-24` and `release snapshot` for a code change, `docs` for a Markdown-only one. The other set is
 skipped.
 
 ## Go

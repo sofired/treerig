@@ -67,7 +67,7 @@ import (
 const gitMinimum = "2.36"
 
 // composeMinimum is the oldest Compose docs/getting-started.md promises to work with.
-const composeMinimum = "2.21"
+const composeMinimum = "2.24.6"
 
 // dockerProbeTimeout is how long Docker gets to answer before it counts as unavailable.
 const dockerProbeTimeout = 30 * time.Second
