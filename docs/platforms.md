@@ -20,6 +20,17 @@ their data directory to their own uid as root before dropping privileges, and
 of. When that happens it stops and prints a one-off `docker run … chown` that
 hands them back to you; run it, then run the removal again and it finishes.
 
+## Docker and Compose versions CI covers
+
+No Docker Engine version is required. CI runs the Docker tests against the
+Engine and Compose that its runner ships, and prints their versions and the
+image-store driver at the top of each Docker job's log. One more job runs the
+real-daemon tests with Compose 2.24.6, the oldest version treerig supports.
+
+Older Compose versions keep only one of the router's two `treerig-loopback`
+entries (IPv4 and IPv6), so a route reaches `::1` only and your service
+answers 502. `treerig doctor` reports such a Compose as too old.
+
 ## Docker Desktop on macOS
 
 File sharing performs I/O as your macOS user, so

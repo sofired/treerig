@@ -1149,6 +1149,30 @@ func TestDoctorSections(t *testing.T) {
 		}
 	})
 
+	t.Run("compares the Compose patch number: 2.24.5 fails and 2.24.6 passes", func(t *testing.T) {
+		for _, tc := range []struct {
+			version string
+			failed  bool
+		}{{"2.24.5", true}, {"2.24.6", false}} {
+			runner := newDoctorRunner(nil)
+			runner.state.docker["compose"] = okOutcome(tc.version + "\n")
+			opts := testOpts(t, func(o *doctorOptions) { o.Runner = runner })
+			sections, err := doctorSections(context.Background(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			failed := false
+			for _, c := range section(sections, "Prerequisites") {
+				if c.Detail == tc.version+"; 2.24.6 or newer is needed" {
+					failed = true
+				}
+			}
+			if failed != tc.failed {
+				t.Fatalf("Compose %s: failed = %v, want %v; prerequisites = %+v", tc.version, failed, tc.failed, section(sections, "Prerequisites"))
+			}
+		}
+	})
+
 	t.Run("fails a Compose or Git older than the minimum, and a Git that cannot be started", func(t *testing.T) {
 		runner := newDoctorRunner(nil)
 		runner.state.docker["compose"] = okOutcome("2.20.3\n")
@@ -1160,7 +1184,7 @@ func TestDoctorSections(t *testing.T) {
 		}
 		found20, found30 := false, false
 		for _, c := range section(sections, "Prerequisites") {
-			if c.Detail == "2.20.3; 2.21 or newer is needed" {
+			if c.Detail == "2.20.3; 2.24.6 or newer is needed" {
 				found20 = true
 			}
 			if c.Detail == "2.30.1; 2.36 or newer is needed" {

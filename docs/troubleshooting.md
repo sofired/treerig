@@ -290,12 +290,12 @@ A remote daemon is refused too, with `treerig routes through a proxy that reache
 `treerig doctor` shows a failing line for Docker Compose:
 
 ```text
-  fail  Docker Compose  2.20.3; 2.21 or newer is needed
+  fail  Docker Compose  2.20.3; 2.24.6 or newer is needed
 ```
 
-**Fix:** update Docker Compose; `docker compose version` shows what you have. If the line says `could not read a version from …` instead, Compose answered with output treerig could not parse; run `docker compose version --short` to see it. The 2.21 floor is stated in [Getting started](getting-started.md).
+**Fix:** update Docker Compose; `docker compose version` shows what you have. If the line says `could not read a version from …` instead, Compose answered with output treerig could not parse; run `docker compose version --short` to see it. The 2.24.6 floor is stated in [Getting started](getting-started.md).
 
-**Why:** Compose is older than 2.21, the oldest version treerig is tested with.
+**Why:** Compose is older than 2.24.6, the oldest version treerig is tested with. Earlier versions keep only one of the router's two `treerig-loopback` entries (IPv4 and IPv6), so a route reaches `::1` only and your service answers 502.
 
 ## A pinned port is held
 
