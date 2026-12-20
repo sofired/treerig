@@ -15,7 +15,7 @@ import (
 )
 
 // TestTeardownPinChecks pins what doctor says about the teardown pin in each
-// state, and that it only looks (docs/design/teardown.md, "How `worktree remove`
+// state, and that it only looks (docs/design/teardown.md, "How `remove`
 // uses it"): the severity, the id and instance, and the gate's own sentences.
 func TestTeardownPinChecks(t *testing.T) {
 	const command = "`treerig teardown pin --latest` (or `--file`; see `treerig teardown pin --help`)"
@@ -53,7 +53,7 @@ func TestTeardownPinChecks(t *testing.T) {
 	t.Run("warns when nothing is pinned", func(t *testing.T) {
 		opts, _ := newOptions(t)
 		checks := teardownPinChecks(opts)
-		if summary(checks) != "warn registry.teardown-pin " || checks[0].Detail != "none pinned; `treerig worktree remove` will refuse until you pin one with "+command {
+		if summary(checks) != "warn registry.teardown-pin " || checks[0].Detail != "none pinned; `treerig remove` will refuse until you pin one with "+command {
 			t.Fatalf("checks = %+v", checks)
 		}
 	})
@@ -77,12 +77,12 @@ func TestTeardownPinChecks(t *testing.T) {
 		opts, _ := newOptions(t)
 		opts.Version = "0.1.0-rc.3"
 		checks := teardownPinChecks(opts)
-		want := "not needed: `treerig worktree remove` runs this release build; pin one with `treerig teardown pin --release 0.1.0-rc.3` to keep removal on a verified build"
+		want := "not needed: `treerig remove` runs this release build; pin one with `treerig teardown pin --release 0.1.0-rc.3` to keep removal on a verified build"
 		if summary(checks) != "ok registry.teardown-pin " || checks[0].Detail != want {
 			t.Fatalf("checks = %+v", checks)
 		}
 		opts.Version = "0.1.0"
-		want = "not needed: `treerig worktree remove` runs this release build; pin one with `treerig teardown pin --latest` to keep removal on a verified build"
+		want = "not needed: `treerig remove` runs this release build; pin one with `treerig teardown pin --latest` to keep removal on a verified build"
 		if got := teardownPinChecks(opts); summary(got) != "ok registry.teardown-pin " || got[0].Detail != want {
 			t.Fatalf("stable release: %+v", got)
 		}
@@ -116,7 +116,7 @@ func TestTeardownPinChecks(t *testing.T) {
 		if err := os.Remove(teardown.BinaryPath(control, digest)); err != nil {
 			t.Fatal(err)
 		}
-		if got := teardownPinChecks(opts); summary(got) != "fail registry.teardown-pin " || !strings.Contains(got[0].Detail, " is missing, so `treerig worktree remove` will refuse; pin it again with `treerig teardown pin --file ") {
+		if got := teardownPinChecks(opts); summary(got) != "fail registry.teardown-pin " || !strings.Contains(got[0].Detail, " is missing, so `treerig remove` will refuse; pin it again with `treerig teardown pin --file ") {
 			t.Fatalf("missing: %+v", got)
 		}
 		opts.Arch = "arm64"

@@ -201,7 +201,7 @@ func TeardownPin(ctx context.Context, env *Env, options TeardownPinOptions) erro
 	return installPin(env, options, binary, release, platform, func(now time.Time) teardown.Pin {
 		return teardown.FilePin(path, release, platform, want, now)
 	}, func(existing teardown.Pin, found bool, outcome teardown.Outcome) string {
-		return pinPlan(existing, found, outcome, platform, want, [][2]string{{"signer", noSignerText + "; no signature was checked"}})
+		return pinPlan(env.CommandName, existing, found, outcome, platform, want, [][2]string{{"signer", noSignerText + "; no signature was checked"}})
 	})
 }
 
@@ -269,7 +269,7 @@ func controlHomeNoExec(noExec func(path string) (bool, error), control layout.Co
 // noExecAdvice is the warning for a noexec control home, which `teardown pin`,
 // `teardown status` and `doctor` print: removal will refuse until it is fixed.
 func noExecAdvice(commandName string, control layout.Control) string {
-	return fmt.Sprintf("The filesystem holding the control home (%s) is mounted noexec, so the pinned teardown binary cannot run and `%s worktree remove` will refuse. Remount it with exec, or move the control home with TREERIG_CONTROL_HOME.",
+	return fmt.Sprintf("The filesystem holding the control home (%s) is mounted noexec, so the pinned teardown binary cannot run and `%s remove` will refuse. Remount it with exec, or move the control home with TREERIG_CONTROL_HOME.",
 		text.Printable(control.ControlHome), commandName)
 }
 
@@ -344,7 +344,7 @@ func reasonWithoutPath(err error) string {
 // are name, value pairs between "source" and "platform". Every value is
 // borrowed from the network, the file system or a pin on disk, so each goes
 // through text.Printable.
-func pinPlan(existing teardown.Pin, found bool, outcome teardown.Outcome, platform, digest string, extra [][2]string) string {
+func pinPlan(commandName string, existing teardown.Pin, found bool, outcome teardown.Outcome, platform, digest string, extra [][2]string) string {
 	current := "none"
 	if found {
 		current = text.Printable(existing.Release)
@@ -363,7 +363,7 @@ func pinPlan(existing teardown.Pin, found bool, outcome teardown.Outcome, platfo
 	for _, row := range rows {
 		lines = append(lines, "  "+text.PadEnd(row[0], 8)+"  "+row[1])
 	}
-	lines = append(lines, "  `worktree remove` will run this binary instead of the build you invoke.")
+	lines = append(lines, fmt.Sprintf("  `%s remove` will run this binary instead of the build you invoke.", commandName))
 	return strings.Join(lines, "\n")
 }
 
@@ -385,7 +385,7 @@ type TeardownRunningReport struct {
 	NewerThanPin bool   `json:"newerThanPin"`
 }
 
-// What `worktree remove` would do, as `teardown status --json` reports it in
+// What `remove` would do, as `teardown status --json` reports it in
 // "removal": run the pinned binary, remove with this release build (no pin,
 // and none needed), or refuse.
 const (
@@ -396,7 +396,7 @@ const (
 
 // TeardownStatusReport is `teardown status --json` for a pin that exists. OK
 // is true only when the pinned binary for this platform is installed and has
-// the recorded digest. Removal says what `worktree remove` would do, which
+// the recorded digest. Removal says what `remove` would do, which
 // also needs the pin store to be somewhere and owned as the gate requires.
 type TeardownStatusReport struct {
 	Pinned   bool                  `json:"pinned"`
@@ -413,7 +413,7 @@ type TeardownStatusReport struct {
 
 // TeardownStatus is `teardown status`: it reads the pin and checks that the
 // stored binary for this platform is there and has the digest the pin
-// records, and says what `worktree remove` would do. Exit 0 means removal would
+// records, and says what `remove` would do. Exit 0 means removal would
 // run: the pin is intact and its store acceptable to the gate (outside every
 // checkout, private to you, on a filesystem that can run programs), or there
 // is no pin and this is a release build, which needs none. Anything else is
@@ -437,9 +437,9 @@ func TeardownStatus(ctx context.Context, env *Env, options TeardownStatusOptions
 		// No pin is fine for a release build, which removes with itself; for a
 		// development build it is the problem it was.
 		release := semver.IsPublishedRelease(options.Version)
-		removal, closing := removalRefuse, "worktree remove: would refuse"
+		removal, closing := removalRefuse, "remove: would refuse"
 		if release {
-			removal, closing = removalThisBuild, "worktree remove: will run this build (a release; no pin needed)"
+			removal, closing = removalThisBuild, "remove: will run this build (a release; no pin needed)"
 		}
 		if options.JSON {
 			if err := outputJSON(env, struct {
@@ -470,12 +470,12 @@ func TeardownStatus(ctx context.Context, env *Env, options TeardownStatusOptions
 	}
 
 	problems := storeProblems(env.CommandName, options.Version, env.NoExec, control, teardown.HomeFromUserDatabase(env.PasswdHome, userHome), binary)
-	removal, closing := removalPin, "worktree remove: will run this binary"
+	removal, closing := removalPin, "remove: will run this binary"
 	switch {
 	case check.State != teardown.BinaryOK:
-		removal, closing = removalRefuse, "worktree remove: would refuse"
+		removal, closing = removalRefuse, "remove: would refuse"
 	case len(problems) > 0:
-		removal, closing = removalRefuse, "worktree remove: would refuse (see the warning below)"
+		removal, closing = removalRefuse, "remove: would refuse (see the warning below)"
 	}
 	if options.JSON {
 		report := TeardownStatusReport{
@@ -502,7 +502,7 @@ func TeardownStatus(ctx context.Context, env *Env, options TeardownStatusOptions
 	switch check.State {
 	case teardown.BinaryOK:
 		if len(problems) > 0 {
-			return clierr.Newf("The pin is intact, but `%s worktree remove` would refuse; see the warning above.", env.CommandName)
+			return clierr.Newf("The pin is intact, but `%s remove` would refuse; see the warning above.", env.CommandName)
 		}
 		return nil
 	case teardown.BinaryNone:

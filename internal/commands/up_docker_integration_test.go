@@ -3,7 +3,7 @@
 package commands_test
 
 // `up` against a real daemon, the way a developer uses it: up, the routed
-// host answers, then down and worktree remove — once from a fresh checkout,
+// host answers, then down and remove — once from a fresh checkout,
 // and once run a second time over the same, already-registered and
 // initialized worktree. The router is a real shared router, but one of
 // this test's own name, port and state directory (commands.SharedRouter),
@@ -300,7 +300,7 @@ func (w *walk) owned(t *testing.T, worktreeID string, kind ...string) []string {
 }
 
 // downAndRemove is the rest of the walk: down stops the services, the host
-// stops being routed, and worktree remove leaves nothing of the worktree
+// stops being routed, and remove leaves nothing of the worktree
 // behind, by its labels or on disk.
 func (w *walk) downAndRemove(t *testing.T, result *commands.UpResult, host string) {
 	t.Helper()
@@ -317,7 +317,7 @@ func (w *walk) downAndRemove(t *testing.T, result *commands.UpResult, host strin
 
 	cctx := w.context(t)
 	if _, err := commands.RemoveWithContext(ctx, cctx, w.env, commands.RemoveOptions{Yes: true}); err != nil {
-		t.Fatalf("worktree remove: %v", err)
+		t.Fatalf("remove: %v", err)
 	}
 	for _, kind := range [][]string{{"ps", "-aq"}, {"volume", "ls", "-q"}, {"network", "ls", "-q"}, {"image", "ls", "-q"}} {
 		if left := w.owned(t, registration.WorktreeID, kind...); len(left) != 0 {
@@ -328,7 +328,7 @@ func (w *walk) downAndRemove(t *testing.T, result *commands.UpResult, host strin
 	paths := layout.WorktreeLayout(w.controlHome, registration.RepositoryID, registration.WorktreeID)
 	for _, path := range []string{paths.Home, paths.RecordPath, filepath.Join(w.checkout, ".git", "treerig", "worktree-id")} {
 		if found, _ := files.PathExists(path); found {
-			t.Fatalf("%s survived worktree remove", path)
+			t.Fatalf("%s survived remove", path)
 		}
 	}
 }
@@ -445,7 +445,7 @@ func TestRemoveFromOutsideARepositoryOnARealDaemon(t *testing.T) {
 
 	removed, err := commands.RemoveWithContext(context.Background(), cctx, &outside, commands.RemoveOptions{Identifier: "feature-walk", Yes: true})
 	if err != nil {
-		t.Fatalf("worktree remove from outside: %v", err)
+		t.Fatalf("remove from outside: %v", err)
 	}
 	if !removed.Registration || !removed.Home {
 		t.Fatalf("result = %+v", removed)
@@ -459,7 +459,7 @@ func TestRemoveFromOutsideARepositoryOnARealDaemon(t *testing.T) {
 	paths := layout.WorktreeLayout(w.controlHome, registration.RepositoryID, registration.WorktreeID)
 	for _, path := range []string{paths.Home, paths.RecordPath} {
 		if found, _ := files.PathExists(path); found {
-			t.Fatalf("%s survived worktree remove", path)
+			t.Fatalf("%s survived remove", path)
 		}
 	}
 	// The directory is not this command's to touch: its identity marker stays

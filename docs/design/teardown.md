@@ -569,18 +569,18 @@ exit 1: a development build with no pin, a pin that cannot be used, or an intact
 pin whose store the gate would refuse (a control home inside a git work tree, a
 store others can write, or a noexec mount), the last as a warning first, with the
 gate's own words, in the text form and with `--json` alike (stdout stays the report
-or the document). The closing line says `worktree remove: would refuse (see the
+or the document). The closing line says `remove: would refuse (see the
 warning below)` for that last case, and a plain `would refuse` for the others, whose
 problem line below it is the error.
 
 | State | Stdout | Exit |
 | --- | --- | --- |
-| Intact, and the store acceptable to the gate | `Teardown pin: release 1.2.3 (linux_amd64)`, then `source`, `signer` (`none (digest supplied by you)` for a file pin), `binary <path> sha256 <hash> ok`, `pinned <time>`, `attestation not checked` for a release pin, and the unindented line `worktree remove: will run this binary` | 0 |
-| No pin, a development build | the line `worktree remove: would refuse` | 1 |
-| No pin, a release build | the line `worktree remove: will run this build (a release; no pin needed)`; stderr says none is needed and how to pin | 0 |
+| Intact, and the store acceptable to the gate | `Teardown pin: release 1.2.3 (linux_amd64)`, then `source`, `signer` (`none (digest supplied by you)` for a file pin), `binary <path> sha256 <hash> ok`, `pinned <time>`, `attestation not checked` for a release pin, and the unindented line `remove: will run this binary` | 0 |
+| No pin, a development build | the line `remove: would refuse` | 1 |
+| No pin, a release build | the line `remove: will run this build (a release; no pin needed)`; stderr says none is needed and how to pin | 0 |
 | Newer or foreign | nothing | 1 |
-| Intact, but the store is one the gate would refuse | the report, ending `worktree remove: would refuse (see the warning below)` | 1 |
-| No binary for this platform, or the binary missing or different | the report, with `missing` or `sha256 <found>, pinned <want>`, and the line `worktree remove: would refuse` | 1 |
+| Intact, but the store is one the gate would refuse | the report, ending `remove: would refuse (see the warning below)` | 1 |
+| No binary for this platform, or the binary missing or different | the report, with `missing` or `sha256 <found>, pinned <want>`, and the line `remove: would refuse` | 1 |
 
 The problem lines on stderr:
 
@@ -1529,7 +1529,7 @@ As built (`.github/workflows/release-smoke.yml`, with the checks in
 
 **Strings step 6 changed** (goldens reviewed with #146; `<pin command>` is rendered
 by `pinCommandFor` from the running version, as "The pin command" says): the last plan line of `teardown pin`, from "`worktree remove` does not
-run this binary yet." to "`worktree remove` will run this binary instead of the
+run this binary yet." to "`treerig remove` will run this binary instead of the
 build you invoke."; the help text of `teardown` (which says a development build's `worktree remove`
 refuses without a pin, a release build's removes with itself, either runs the
 pinned binary when one exists, and `--dev-teardown` removes with the invoked
@@ -1537,8 +1537,8 @@ build) and of `teardown status` (which says what `worktree remove` would do); `d
 the README's roadmap and safety text, `docs/worktrees.md`, `docs/glossary.md`,
 `docs/troubleshooting.md`, `SECURITY.md`'s first in-scope item and `AGENTS.md`
 ("Running things safely"); the help text of `worktree remove` (adds
-`--dev-teardown`); `status` gains the unindented line `worktree remove: will run
-this binary` (intact) or `worktree remove: would refuse` (otherwise) after its
+`--dev-teardown`); `status` gains the unindented line `remove: will run
+this binary` (intact) or `remove: would refuse` (otherwise) after its
 report, in the text form only (its exit codes are redefined by the rework below); and the removal
 refusals, the two lines and the warning above appear, in the frozen
 `worktree remove` goldens as the two lines (the stored binary's name scrubbed to

@@ -11,7 +11,7 @@ import (
 	"github.com/sofired/treerig/internal/text"
 )
 
-// teardownPinChecks is doctor's look at the teardown pin that `worktree remove`
+// teardownPinChecks is doctor's look at the teardown pin that `remove`
 // runs (docs/design/teardown.md), without executing anything. It uses the
 // gate's own pieces (OpenBinary, newerHint, and the same three store checks),
 // so what doctor says is what a removal would do.
@@ -43,10 +43,10 @@ func teardownPinChecks(opts doctorOptions) []Check {
 		return []Check{{Status: StatusFail, ID: "registry.teardown-pin", Subject: subject, Detail: reason + ": " + text.OneLine(err.Error(), 300)}}
 	case !found && semver.IsPublishedRelease(version):
 		return []Check{{Status: StatusOK, ID: "registry.teardown-pin", Subject: subject,
-			Detail: fmt.Sprintf("not needed: `%s worktree remove` runs this release build; pin one with %s to keep removal on a verified build", name, pinCommandFor(name, version))}}
+			Detail: fmt.Sprintf("not needed: `%s remove` runs this release build; pin one with %s to keep removal on a verified build", name, pinCommandFor(name, version))}}
 	case !found:
 		return []Check{{Status: StatusWarn, ID: "registry.teardown-pin", Subject: subject,
-			Detail: fmt.Sprintf("none pinned; `%s worktree remove` will refuse until you pin one with %s", name, pinCommandFor(name, version))}}
+			Detail: fmt.Sprintf("none pinned; `%s remove` will refuse until you pin one with %s", name, pinCommandFor(name, version))}}
 	}
 
 	platform := teardown.PlatformKey(opts.OS, opts.Arch)
@@ -58,7 +58,7 @@ func teardownPinChecks(opts doctorOptions) []Check {
 	switch check.State {
 	case teardown.BinaryNone:
 		checks = append(checks, Check{Status: StatusWarn, ID: "registry.teardown-pin", Subject: subject,
-			Detail: fmt.Sprintf("%s has no binary for %s, so `%s worktree remove` will refuse here; pin one for this machine with %s", text.Printable(pin.Release), platform, name, again)})
+			Detail: fmt.Sprintf("%s has no binary for %s, so `%s remove` will refuse here; pin one for this machine with %s", text.Printable(pin.Release), platform, name, again)})
 	case teardown.BinaryOK:
 		if hint := newerHint(name, pin, version); hint != "" {
 			checks = append(checks, Check{Status: StatusWarn, ID: "registry.teardown-pin", Subject: subject, Detail: which + ": " + hint})
@@ -67,7 +67,7 @@ func teardownPinChecks(opts doctorOptions) []Check {
 		}
 	default:
 		checks = append(checks, Check{Status: StatusFail, ID: "registry.teardown-pin", Subject: subject,
-			Detail: fmt.Sprintf("%s: the stored binary %s %s, so `%s worktree remove` will refuse; pin it again with %s", which, text.Printable(check.Path), check.Problem, name, again)})
+			Detail: fmt.Sprintf("%s: the stored binary %s %s, so `%s remove` will refuse; pin it again with %s", which, text.Printable(check.Path), check.Problem, name, again)})
 	}
 
 	if problem, _ := locationProblem(control, teardown.HomeFromUserDatabase(opts.PasswdHome, opts.UserHome)); problem != "" {

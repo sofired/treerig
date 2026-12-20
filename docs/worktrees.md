@@ -126,7 +126,7 @@ it](configuration.md#where-treerig-finds-it)).
   the Docker label namespace of its resources from its registration, then from
   its index card, and never from the resources it is about to delete. When
   neither records it, and no `treerig.toml` can say, it stops with nothing
-  removed and tells you to run `treerig worktree remove <slug>` from inside the
+  removed and tells you to run `treerig remove <slug>` from inside the
   repository that created the worktree, or to pass `--label-namespace`. With no
   name it removes the worktree you are in; outside a Git worktree it says so
   and asks for a name. Run from outside the repository, it leaves the
@@ -187,7 +187,7 @@ A SIGINT, SIGTERM or SIGHUP that arrives once the removal has started (its
 marker is written) leaves the worktree `removing`, and treerig says so on stderr
 before it dies by the signal: `Interrupted (<signal>) while removing <host>.
 Removed so far (at least): <what>. It is still registered and now reads
-'removing': 'treerig worktree remove' finishes the removal, 'treerig up' calls it
+'removing': 'treerig remove' finishes the removal, 'treerig up' calls it
 off and runs the seed hook again.` Before anything is destroyed (a signal during
 `compose down`, say) it says only that `'treerig up' calls it off`: there is
 nothing to seed again. The counts are a lower bound (the resource being

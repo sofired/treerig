@@ -81,7 +81,7 @@ start.
 | `registry.host-conflict` | `registry` | the host | a hostname claimed by more than one worktree |
 | `registry.index-host` | `registry` | worktree ID | a worktree registered on the overview's own hostname |
 | `registry.port-conflict` | `registry` | the port | a loopback port recorded for more than one service, in one worktree or several |
-| `registry.teardown-pin` | `registry` | | the [teardown pin](teardown-pin.md) `worktree remove` runs: ok when it and its stored binary are intact, and also when none is pinned and the running build is a release (removal needs none); `warn` when none is pinned and the running build is a development build (removal will refuse), it has no binary for this platform, or the running build is newer than it; `fail` when it cannot be read, is of a newer format or not one treerig wrote, or its binary is missing or different. Nothing is executed |
+| `registry.teardown-pin` | `registry` | | the [teardown pin](teardown-pin.md) `remove` runs: ok when it and its stored binary are intact, and also when none is pinned and the running build is a release (removal needs none); `warn` when none is pinned and the running build is a development build (removal will refuse), it has no binary for this platform, or the running build is newer than it; `fail` when it cannot be read, is of a newer format or not one treerig wrote, or its binary is missing or different. Nothing is executed |
 | `registry.teardown-store` | `registry` | `location`, `ownership`, `noexec` | why removal will refuse a pin that is otherwise intact: the control home is inside a git work tree or the pin store is not private to you (`fail`), or the control home's filesystem is mounted noexec (`warn`). Only with a pin |
 | `locks.none` | `locks` | | no lock is held |
 | `locks.scan` | `locks` | | the locks could not be read |
@@ -167,7 +167,7 @@ For a per-item kind, filter by id and read `instance`:
       { "id": "registry.control-home", "status": "ok", "subject": "control home", "detail": "…" },
       { "id": "registry.router-state", "status": "ok", "subject": "router state", "detail": "…" },
       { "id": "registry.registrations", "status": "ok", "subject": "registrations", "detail": "1 readable" },
-      { "id": "registry.teardown-pin", "status": "warn", "subject": "teardown pin", "detail": "none pinned; `treerig worktree remove` will refuse until you pin one with `treerig teardown pin --latest` (or `--file`; see `treerig teardown pin --help`)" } ] },
+      { "id": "registry.teardown-pin", "status": "warn", "subject": "teardown pin", "detail": "none pinned; `treerig remove` will refuse until you pin one with `treerig teardown pin --latest` (or `--file`; see `treerig teardown pin --help`)" } ] },
     { "id": "locks", "title": "Locks", "checks": [
       { "id": "locks.none", "status": "ok", "subject": "locks", "detail": "none held" } ] },
     { "id": "router", "title": "Router", "checks": [

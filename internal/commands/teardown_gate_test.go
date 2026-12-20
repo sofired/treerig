@@ -53,7 +53,7 @@ type gateFixture struct {
 	git *registrytest.GitRunner
 }
 
-// newGateFixture builds a gateFixture whose argv is `trig worktree remove --yes`.
+// newGateFixture builds a gateFixture whose argv is `trig remove --yes`.
 func newGateFixture(t *testing.T) *gateFixture {
 	t.Helper()
 	f := &gateFixture{teardownFixture: newTeardownFixture(t)}
@@ -61,7 +61,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 	if err := os.WriteFile(f.running, teardowntestExecutable("an invoked branch build"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	f.env.Args = []string{"trig", "worktree", "remove", "--yes"}
+	f.env.Args = []string{"trig", "remove", "--yes"}
 	f.env.Environ = []string{"PATH=/usr/bin", "LD_PRELOAD=/x.so", "HOME=" + f.home, "DYLD_INSERT_LIBRARIES=/y.dylib", "GODEBUG=x=1", "GOFLAGS=-mod=mod", "LD_LIBRARY_PATH=/z", "LDX=kept"}
 	f.env.Executable = func() (string, error) { return f.running, nil }
 	f.git = registrytest.NewGitRunner()
@@ -91,7 +91,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 // the exec having happened, which the real one never returns from.
 var errExecStopped = errors.New("test: exec stopped here")
 
-// remove runs `worktree remove` as version with options' other fields as given.
+// remove runs `remove` as version with options' other fields as given.
 func (f *gateFixture) remove(options commands.RemoveOptions) error {
 	if options.Version == "" {
 		options.Version = "0.0.0-dev"
@@ -306,7 +306,7 @@ func TestTeardownGate(t *testing.T) {
 			f := newGateFixture(t)
 			f.pinnedFile(t)
 			// What was typed does not matter: flags this build does not model, and --progress, never reach the pin.
-			f.env.Args = []string{"trig", "--progress", "plain", "worktree", "remove", "--bogus", "x"}
+			f.env.Args = []string{"trig", "--progress", "plain", "remove", "--bogus", "x"}
 			f.env.Verbose, f.env.ConfigPath = c.verbose, c.config
 			if err := f.remove(c.options); !errors.Is(err, errExecStopped) {
 				t.Errorf("%s: err = %v", c.name, err)
@@ -320,10 +320,10 @@ func TestTeardownGate(t *testing.T) {
 
 	t.Run("hands the relocated --dev-teardown copy the caller's argv as it is", func(t *testing.T) {
 		f := newGateFixture(t)
-		f.env.Args = []string{"trig", "worktree", "remove", "--dev-teardown", "-v", "--progress", "plain"}
+		f.env.Args = []string{"trig", "remove", "--dev-teardown", "-v", "--progress", "plain"}
 		f.execErr = nil
 		_ = f.remove(commands.RemoveOptions{Yes: true, DevTeardown: true})
-		if len(f.calls) != 1 || strings.Join(f.calls[0].argv, " ") != "trig worktree remove --dev-teardown -v --progress plain" {
+		if len(f.calls) != 1 || strings.Join(f.calls[0].argv, " ") != "trig remove --dev-teardown -v --progress plain" {
 			t.Fatalf("exec calls = %+v, want the caller's argv unchanged", f.calls)
 		}
 	})
@@ -714,7 +714,7 @@ func TestTeardownGate(t *testing.T) {
 func TestDevTeardown(t *testing.T) {
 	t.Run("warns on every run, then relocates through bin and execs the copy with the flag in argv", func(t *testing.T) {
 		f := newGateFixture(t)
-		f.env.Args = []string{"trig", "worktree", "remove", "--dev-teardown", "--yes"}
+		f.env.Args = []string{"trig", "remove", "--dev-teardown", "--yes"}
 		f.execErr = nil
 		err := f.remove(commands.RemoveOptions{Yes: true, DevTeardown: true, Version: "9.9.9"})
 		if err != nil && strings.Contains(err.Error(), "Refusing") {
@@ -729,7 +729,7 @@ func TestDevTeardown(t *testing.T) {
 		if lines[0] != warning {
 			t.Fatalf("first stderr line = %q\nwant %q", lines[0], warning)
 		}
-		if len(f.calls) != 1 || f.calls[0].path != filepath.Join(f.control.BinDir, hash) || strings.Join(f.calls[0].argv, " ") != "trig worktree remove --dev-teardown --yes" {
+		if len(f.calls) != 1 || f.calls[0].path != filepath.Join(f.control.BinDir, hash) || strings.Join(f.calls[0].argv, " ") != "trig remove --dev-teardown --yes" {
 			t.Fatalf("exec calls = %+v, want the bin copy with the caller's argv", f.calls)
 		}
 	})
@@ -740,7 +740,7 @@ func TestDevTeardown(t *testing.T) {
 			if pinned {
 				f.pinnedFile(t)
 			}
-			f.env.Args = []string{"trig", "worktree", "remove", "--dev-teardown", "--yes"}
+			f.env.Args = []string{"trig", "remove", "--dev-teardown", "--yes"}
 			f.execErr = nil
 			// The fake exec returns nil, so the relocation "succeeds" and the removal goes on.
 			if err := f.remove(commands.RemoveOptions{Yes: true, DevTeardown: true, Version: "0.1.0-rc.3"}); err == nil || !strings.Contains(err.Error(), "There is no worktree to remove here") {
@@ -822,7 +822,7 @@ func TestRepinCommandIsRunnableWhateverThePathAndLabel(t *testing.T) {
 func TestTeardownWarnsWhenRemovalWouldRefuse(t *testing.T) {
 	noexec := func(path string) (bool, error) { return true, nil }
 	advice := func(f *teardownFixture) string {
-		return "warn: The filesystem holding the control home (" + f.control.ControlHome + ") is mounted noexec, so the pinned teardown binary cannot run and `treerig worktree remove` will refuse. " +
+		return "warn: The filesystem holding the control home (" + f.control.ControlHome + ") is mounted noexec, so the pinned teardown binary cannot run and `treerig remove` will refuse. " +
 			"Remount it with exec, or move the control home with TREERIG_CONTROL_HOME."
 	}
 
@@ -851,8 +851,8 @@ func TestTeardownWarnsWhenRemovalWouldRefuse(t *testing.T) {
 		}
 		f.log.Lines, f.log.Printed = nil, nil
 		f.env.NoExec = noexec
-		wantRefusal(t, f.status(false, "0.0.0-dev"), "The pin is intact, but `treerig worktree remove` would refuse; see the warning above.")
-		if f.logged() != advice(f) || !strings.HasSuffix(f.printed(), "\nworktree remove: would refuse (see the warning below)") {
+		wantRefusal(t, f.status(false, "0.0.0-dev"), "The pin is intact, but `treerig remove` would refuse; see the warning above.")
+		if f.logged() != advice(f) || !strings.HasSuffix(f.printed(), "\nremove: would refuse (see the warning below)") {
 			t.Fatalf("stdout = %q, stderr = %q", f.printed(), f.logged())
 		}
 	})
@@ -864,7 +864,7 @@ func TestTeardownWarnsWhenRemovalWouldRefuse(t *testing.T) {
 		}
 		f.log.Lines, f.log.Printed = nil, nil
 		f.env.NoExec = noexec
-		wantRefusal(t, f.status(true, "0.0.0-dev"), "The pin is intact, but `treerig worktree remove` would refuse; see the warning above.")
+		wantRefusal(t, f.status(true, "0.0.0-dev"), "The pin is intact, but `treerig remove` would refuse; see the warning above.")
 		var document struct {
 			Pinned  bool   `json:"pinned"`
 			OK      bool   `json:"ok"`
@@ -887,9 +887,9 @@ func TestTeardownWarnsWhenRemovalWouldRefuse(t *testing.T) {
 		if err := os.Chmod(f.control.PinPath, 0o666); err != nil {
 			t.Fatal(err)
 		}
-		wantRefusal(t, f.status(false, "0.0.0-dev"), "The pin is intact, but `treerig worktree remove` would refuse; see the warning above.")
+		wantRefusal(t, f.status(false, "0.0.0-dev"), "The pin is intact, but `treerig remove` would refuse; see the warning above.")
 		want := "warn: " + f.control.PinPath + " can be written by its group or others (mode 0666), so the teardown pin is not private to you. Do one of these: fix its owner and mode; delete " + f.control.TeardownDir + "/ and pin again with " + pinCommand + "; or move the control home to a local filesystem with TREERIG_CONTROL_HOME."
-		if f.logged() != want || !strings.HasSuffix(f.printed(), "\nworktree remove: would refuse (see the warning below)") {
+		if f.logged() != want || !strings.HasSuffix(f.printed(), "\nremove: would refuse (see the warning below)") {
 			t.Fatalf("stdout = %q, stderr = %q", f.printed(), f.logged())
 		}
 	})

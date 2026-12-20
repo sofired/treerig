@@ -395,7 +395,7 @@ func registryChecks(scan registry.RegistryScan, commandName string) []Check {
 			ids[i] = record.WorktreeID
 		}
 		checks = append(checks, Check{Status: StatusFail, ID: "registry.host-conflict", Instance: host, Subject: host, Detail: fmt.Sprintf(
-			"registered to %d worktrees (%s); requests for it may reach any of them that is running. Remove all but one with '%s worktree remove <uuid>'.",
+			"registered to %d worktrees (%s); requests for it may reach any of them that is running. Remove all but one with '%s remove <uuid>'.",
 			len(claimants), text.OneLine(strings.Join(ids, ", "), 200), commandName)})
 	}
 
@@ -1409,7 +1409,7 @@ func lostWorktreeChecks(ctx context.Context, opts doctorOptions, reg checkoutReg
 		switch result := report.States[worktreestate.Key(record.RepositoryID, record.WorktreeID)]; result.State {
 		case worktree.StateDirectoryMissing:
 			checks = append(checks, Check{ID: "checkout.missing", Instance: record.WorktreeID, Status: StatusWarn, Subject: subject, Detail: fmt.Sprintf(
-				"registered, but its directory is gone: Git no longer has it. Remove what it left with '%s worktree remove %s'.",
+				"registered, but its directory is gone: Git no longer has it. Remove what it left with '%s remove %s'.",
 				opts.CommandName, record.WorktreeID)})
 		case worktree.StateUnknown:
 			checks = append(checks, Check{ID: "checkout.missing", Instance: record.WorktreeID, Status: StatusWarn, Subject: subject, Detail: fmt.Sprintf(
@@ -1418,7 +1418,7 @@ func lostWorktreeChecks(ctx context.Context, opts doctorOptions, reg checkoutReg
 			// An interrupted removal leaves the marker, and a worktree whose
 			// directory was already gone can be one.
 			checks = append(checks, Check{ID: "checkout.missing", Instance: record.WorktreeID, Status: StatusWarn, Subject: subject, Detail: fmt.Sprintf(
-				"registered, but Git no longer lists it, and a removal of it was interrupted. Finish it with '%s worktree remove %s'.",
+				"registered, but Git no longer lists it, and a removal of it was interrupted. Finish it with '%s remove %s'.",
 				opts.CommandName, record.WorktreeID)})
 		default:
 			// A directory Git lists at the recorded place, with no identity of
@@ -1427,7 +1427,7 @@ func lostWorktreeChecks(ctx context.Context, opts doctorOptions, reg checkoutReg
 			// is not said: this check asks Docker nothing, so what it reads
 			// (stopped, say) would not tell whether anything runs.
 			checks = append(checks, Check{ID: "checkout.missing", Instance: record.WorktreeID, Status: StatusWarn, Subject: subject, Detail: fmt.Sprintf(
-				"registered, but no worktree Git lists carries its identity, though a directory is at the place it was recorded. If it is gone, remove what it left with '%s worktree remove %s'.",
+				"registered, but no worktree Git lists carries its identity, though a directory is at the place it was recorded. If it is gone, remove what it left with '%s remove %s'.",
 				opts.CommandName, record.WorktreeID)})
 		}
 	}

@@ -492,7 +492,7 @@ func TestTeardownPinConfirmation(t *testing.T) {
 			"  source    file:" + f.file + "\n" +
 			"  signer    none (digest supplied by you); no signature was checked\n" +
 			"  platform  linux_amd64  sha256 " + f.digest + "\n" +
-			"  `worktree remove` will run this binary instead of the build you invoke.\n\n" +
+			"  `treerig remove` will run this binary instead of the build you invoke.\n\n" +
 			"Type this exact phrase to continue:\n\n  pin teardown binary\n\n> "
 		if f.stderr.String() != want {
 			t.Fatalf("stderr =\n%s\nwant\n%s", f.stderr.String(), want)
@@ -605,7 +605,7 @@ func TestTeardownStatus(t *testing.T) {
 	t.Run("with no pin, a development build prints only the closing line and refuses", func(t *testing.T) {
 		f := newTeardownFixture(t)
 		wantRefusal(t, f.status(false, "0.0.0-dev"), "No teardown binary is pinned. Pin one with "+pinCommand+".")
-		if f.printed() != "worktree remove: would refuse" {
+		if f.printed() != "remove: would refuse" {
 			t.Fatalf("stdout = %q", f.printed())
 		}
 	})
@@ -615,7 +615,7 @@ func TestTeardownStatus(t *testing.T) {
 		if err := f.status(false, "0.1.0-rc.3"); err != nil {
 			t.Fatalf("status = %v, want success: a release needs no pin", err)
 		}
-		if f.printed() != "worktree remove: will run this build (a release; no pin needed)" ||
+		if f.printed() != "remove: will run this build (a release; no pin needed)" ||
 			f.logged() != "info: No teardown binary is pinned, and a release build needs none. Pin one with `treerig teardown pin --release 0.1.0-rc.3` to make removal run a verified, pinned build." {
 			t.Fatalf("stdout = %q, stderr = %q", f.printed(), f.logged())
 		}
@@ -647,7 +647,7 @@ func TestTeardownStatus(t *testing.T) {
 			"  signer  none (digest supplied by you)\n" +
 			"  binary  " + f.stored(f.digest) + " sha256 " + f.digest + " ok\n" +
 			"  pinned  2026-10-14T12:00:00Z\n" +
-			"worktree remove: will run this binary"
+			"remove: will run this binary"
 		if f.printed() != want {
 			t.Fatalf("stdout =\n%s\nwant\n%s", f.printed(), want)
 		}
@@ -669,7 +669,7 @@ func TestTeardownStatus(t *testing.T) {
 			"  binary       " + f.stored(digest) + " sha256 " + digest + " ok\n" +
 			"  pinned       2026-10-14T12:00:00Z\n" +
 			"  attestation  not checked\n" +
-			"worktree remove: will run this binary"
+			"remove: will run this binary"
 		if f.printed() != want {
 			t.Fatalf("stdout =\n%s\nwant\n%s", f.printed(), want)
 		}

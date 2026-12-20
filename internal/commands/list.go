@@ -360,9 +360,9 @@ func listFooters(cctx *CommandContext, entries []ListEntry, all, serves bool, ov
 	switch len(gone) {
 	case 0:
 	case 1:
-		cctx.Logger.Info(text.Printable(fmt.Sprintf("1 directory is gone: '%s worktree remove %s' removes its worktree.", cctx.CommandName, gone[0])))
+		cctx.Logger.Info(text.Printable(fmt.Sprintf("1 directory is gone: '%s remove %s' removes its worktree.", cctx.CommandName, gone[0])))
 	default:
-		cctx.Logger.Info(fmt.Sprintf("%d directories are gone: '%s worktree remove <slug>' removes one worktree.", len(gone), cctx.CommandName))
+		cctx.Logger.Info(fmt.Sprintf("%d directories are gone: '%s remove <slug>' removes one worktree.", len(gone), cctx.CommandName))
 	}
 	if !all && serves {
 		cctx.Logger.Info(fmt.Sprintf("Every repository: '%s list --all', or %s", cctx.CommandName, overviewURL))

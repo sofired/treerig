@@ -41,7 +41,7 @@ func Run(ctx context.Context, env *Env, opts RunOptions) error {
 //
 // A command with lock = true (the default) runs under the worktree's
 // operation lock, taken as every mutation takes it: a second `run`, `up`,
-// `down` or `worktree remove` waits, naming the command holding it; a
+// `down` or `remove` waits, naming the command holding it; a
 // `run` inside the same worktree's own environment (a hook, or another
 // locked command, which would deadlock on it) refuses at once. The
 // development lock is not taken, so an `apply` can run during a `dev`
@@ -95,7 +95,7 @@ func RunWithContext(ctx context.Context, cctx *CommandContext, opts RunOptions) 
 	locking.Invocation = strings.Join([]string{cctx.CommandName, "run", opts.Name}, " ")
 	return locking.mutate(ctx, ref, host, false, func(ctx context.Context) error {
 		// The lock may have been held by someone else for minutes while this
-		// waited: a `worktree remove` can have finished in between, and the
+		// waited: a `remove` can have finished in between, and the
 		// command would then act on a worktree that no longer exists.
 		found, err := store.Find(ref.WorktreeID)
 		if err != nil {

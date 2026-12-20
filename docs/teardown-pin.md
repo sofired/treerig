@@ -145,14 +145,14 @@ whether the stored binary for this platform exists and has the sha256 the pin
 records. It prints the pin on stdout and exits 0 when all is well. The report
 ends with a line that says what removal would do:
 
-- `worktree remove: will run this binary`, for an intact pin whose store is
+- `remove: will run this binary`, for an intact pin whose store is
   acceptable;
-- `worktree remove: would refuse`, for a broken pin and for a development build
+- `remove: would refuse`, for a broken pin and for a development build
   with no pin; it adds `(see the warning below)` for an intact pin whose store is
   refused, for one of the reasons the command prints as warnings on stderr (a
   control home inside a git work tree, a pin store others can write, a `noexec`
   mount; they appear with `--json` too);
-- `worktree remove: will run this build (a release; no pin needed)`, for a
+- `remove: will run this build (a release; no pin needed)`, for a
   release build with no pin.
 
 **Exit 0 means removal would run**: the pin is intact and its store acceptable,

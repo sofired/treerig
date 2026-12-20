@@ -301,7 +301,7 @@ func TestInterruptedMutation(t *testing.T) {
 				// `compose down` nothing was, so it doesn't.
 				prefix := "Interrupted (" + clierr.SignalName(sig) + ") while removing feature-login.acme.localhost. " +
 					"Removed so far: nothing confirmed yet. It is still registered and now reads 'removing': " +
-					"'treerig worktree remove' finishes the removal, 'treerig up' calls it off"
+					"'treerig remove' finishes the removal, 'treerig up' calls it off"
 				notice := prefix + " and runs the seed hook again."
 				if at == hangInReap {
 					if !strings.Contains(stderr.String(), notice+"\n") {

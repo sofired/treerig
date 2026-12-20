@@ -65,7 +65,7 @@ func TestNewOverviewRefusesASymlinkedRouterStateDirectory(t *testing.T) {
 }
 
 // TestRefreshOverviewBestEffortWarnsInsteadOfFailingOnASymlinkedRouterState is
-// the best-effort side of item 2: down and worktree remove must not fail
+// the best-effort side of item 2: down and remove must not fail
 // their own command over this — they warn, in RefreshBestEffort's own
 // wording, and move on.
 func TestRefreshOverviewBestEffortWarnsInsteadOfFailingOnASymlinkedRouterState(t *testing.T) {

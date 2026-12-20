@@ -1,7 +1,7 @@
 package commands
 
 // The removal gate (#146, docs/design/teardown.md, "How `worktree remove` uses
-// it"). It is the first act of `worktree remove`, before Context is built and
+// it"). It is the first act of `remove`, before Context is built and
 // before any lock is taken: a lock's descriptor is close-on-exec and would not
 // survive the exec, and nothing has been mutated yet. It runs the pinned,
 // verified teardown binary in place of whichever build was invoked, and refuses
@@ -227,7 +227,7 @@ func ownershipProblem(commandName, version string, control layout.Control, binar
 	return fmt.Sprintf("could not check who owns the teardown pin (%s).", text.OneLine(err.Error(), 200)), err
 }
 
-// teardownGate decides what `worktree remove` runs. It returns nil when the
+// teardownGate decides what `remove` runs. It returns nil when the
 // removal should go on in this process, an error to refuse, and does not
 // return at all when it has exec-ed the pinned binary. With either seam nil
 // (cli.Main, and every hand-built test Env) it does nothing: only

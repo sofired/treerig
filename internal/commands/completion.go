@@ -20,7 +20,7 @@ type RegisteredWorktreeCandidate struct {
 
 // RegisteredWorktreeCandidates is every worktree registered anywhere on
 // this machine, each under the name registry.Registry.Resolve reads back as
-// that worktree alone, for `worktree remove` and `worktree unlock` shell
+// that worktree alone, for `remove` and `worktree unlock` shell
 // completion. domain ("" for all) leaves out the worktrees of other domains,
 // as `--domain` narrows a slug.
 //

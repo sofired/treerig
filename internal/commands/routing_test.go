@@ -1,6 +1,6 @@
 package commands_test
 
-// Pinning tests for the routing cleanup: `down` and `worktree remove` must
+// Pinning tests for the routing cleanup: `down` and `remove` must
 // leave a worktree unrouted, whatever else about its Docker footprint they
 // do or do not find. A worktree's routes are the route files under the
 // router's dynamic directory; removing them is all the cleanup there is.
@@ -58,7 +58,7 @@ func TestWorktreeRoutingCleanup(t *testing.T) {
 		}
 	})
 
-	t.Run("worktree remove removes this worktree's own route fragments", func(t *testing.T) {
+	t.Run("remove removes this worktree's own route fragments", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		doc := router.NewFragmentDocument("x", "Host(`x.localhost`)", 20080)
@@ -75,11 +75,11 @@ func TestWorktreeRoutingCleanup(t *testing.T) {
 		if exists, err := files.PathExists(path); err != nil {
 			t.Fatal(err)
 		} else if exists {
-			t.Errorf("expected the fragment gone after worktree remove, still there: %s", path)
+			t.Errorf("expected the fragment gone after remove, still there: %s", path)
 		}
 	})
 
-	t.Run("down and worktree remove tolerate a worktree that was never routed at all", func(t *testing.T) {
+	t.Run("down and remove tolerate a worktree that was never routed at all", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		tc := w.Context("", acme, nil)
@@ -102,7 +102,7 @@ func isRouterCall(call string) bool {
 }
 
 // TestRoutingNeverTouchesTheRouterContainer pins that unrouting is file
-// removal alone: neither `down` nor `worktree remove` asks Docker about the
+// removal alone: neither `down` nor `remove` asks Docker about the
 // router, connects or disconnects anything.
 func TestRoutingNeverTouchesTheRouterContainer(t *testing.T) {
 	ctx := context.Background()
@@ -161,7 +161,7 @@ func TestRoutingNeverTouchesTheRouterContainer(t *testing.T) {
 		}
 	})
 
-	t.Run("worktree remove removes the route files without a call about the router", func(t *testing.T) {
+	t.Run("remove removes the route files without a call about the router", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		tc := w.Context("", acme, nil)
@@ -179,7 +179,7 @@ func TestRoutingNeverTouchesTheRouterContainer(t *testing.T) {
 // tolerance (internal/backend/compose.go) never reads as success: when
 // Compose refuses to remove a network something is attached to, the
 // worktree stays registered with its home and identity marker, so a second
-// `worktree remove` finishes the job once the network clears.
+// `remove` finishes the job once the network clears.
 func TestRemoveWithContextNetworkKept(t *testing.T) {
 	ctx := context.Background()
 
@@ -232,7 +232,7 @@ func TestRemoveWithContextNetworkKept(t *testing.T) {
 		wantWarn := false
 		for _, line := range lines {
 			if strings.HasPrefix(line, "warn:") && strings.Contains(line, "still in use") &&
-				strings.Contains(line, "Run 'treerig worktree remove' again") {
+				strings.Contains(line, "Run 'treerig remove' again") {
 				wantWarn = true
 			}
 		}

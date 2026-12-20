@@ -28,7 +28,7 @@ type Env struct {
 	// Environ is the process environment, for children that inherit it; os.Environ() in production.
 	Environ []string
 	// Args is argv exactly as this process was invoked, args[0] the program
-	// path — os.Args in production. `worktree remove` re-execs with this
+	// path — os.Args in production. `remove` re-execs with this
 	// unchanged (Remove, internal/binstore) so the process it hands the
 	// destructive verb to presents itself exactly as this one was invoked.
 	Args []string
@@ -101,7 +101,7 @@ type Env struct {
 	StderrIsTTY bool
 	// Executable is this process's own running binary; os.Executable, but
 	// only from cli.MainProcess — cmd/treerig's own entry point, the one
-	// caller allowed to let `worktree remove` run its teardown gate (#146)
+	// caller allowed to let `remove` run its teardown gate (#146)
 	// and relocate (#7). cli.Main, which every in-process test calls,
 	// always leaves this nil, and so does every Env built by hand for a
 	// test; nil skips the gate entirely rather than reading anything.
@@ -157,7 +157,7 @@ type OutputOptions struct {
 	Version string
 }
 
-// RemoveOptions are `worktree remove`'s argument and flags.
+// RemoveOptions are `remove`'s argument and flags.
 type RemoveOptions struct {
 	// Identifier is a slug or worktree UUID; empty means this checkout.
 	Identifier     string

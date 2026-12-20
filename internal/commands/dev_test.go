@@ -499,7 +499,7 @@ func TestDevSession(t *testing.T) {
 	t.Run("says once that no container is left while it follows, and again each time the project empties anew", func(t *testing.T) {
 		restore := commands.SetContainerPollForTest(time.Millisecond)
 		defer restore()
-		const notice = `No container of feature-login.acme.localhost is left, and "treerig worktree remove" refuses until the session ends; ` +
+		const notice = `No container of feature-login.acme.localhost is left, and "treerig remove" refuses until the session ends; ` +
 			`Ctrl-C ends the session, or run "treerig up" in another terminal to start them again.`
 		for name, tc := range map[string]struct {
 			outputs []string
@@ -586,7 +586,7 @@ func TestDevSession(t *testing.T) {
 		}
 	})
 
-	t.Run("worktree remove refuses while a session holds the development lock, and removes nothing", func(t *testing.T) {
+	t.Run("remove refuses while a session holds the development lock, and removes nothing", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		tc := w.Context("", acme, nil)
 		givePorts(tc)

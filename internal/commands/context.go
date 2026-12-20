@@ -191,7 +191,7 @@ func Context(env *Env) (*CommandContext, error) {
 // records alone and must still run where there is no usable treerig.toml — in
 // a worktree of an old branch, beside a file with a mistake in it, or outside
 // every repository: `shared down` has to be able to clean up from anywhere, as
-// can `list`, `worktree unlock` and `worktree remove <worktree>`. It
+// can `list`, `worktree unlock` and `remove <worktree>`. It
 // loads the config when there is a usable one, and warns and goes on without
 // it when the file is there but invalid. No treerig.toml anywhere above the
 // working directory is no error either, but a file named with --config that is

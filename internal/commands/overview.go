@@ -2,7 +2,7 @@ package commands
 
 // The overview page's service: newOverview and overviewReader build the real
 // overview.Service that every mutating verb which must refresh the page
-// afterward (`down`, `worktree remove`; `up` takes an Index the same way it
+// afterward (`down`, `remove`; `up` takes an Index the same way it
 // takes a Router) and `list` read from.
 
 import (
@@ -28,7 +28,7 @@ import (
 // it) goes through this one function: a caller that already has the
 // router's own, resolved ProjectName (RouterUp, via
 // newRouterService/router.New) and one that has no router.Router to ask
-// (newOverview, below, called from `down` and `worktree remove`;
+// (newOverview, below, called from `down` and `remove`;
 // commands.UnlockGlobal, #21) never hand-build two independently-shaped
 // copies of it. projectName "" resolves through router.ResolveProjectName(),
 // the exact function router.New's own default calls too, rather than naming
@@ -117,7 +117,7 @@ func overviewReader(cctx *CommandContext, use overviewUse) *overview.Service {
 	})
 }
 
-// refreshOverviewBestEffort is what down and worktree remove call instead of
+// refreshOverviewBestEffort is what down and remove call instead of
 // newOverview directly: a refresh is best-effort everywhere else in
 // this build (RefreshBestEffort's own doc comment), and newOverview
 // failing — a symlinked router state directory, most pointedly — is no

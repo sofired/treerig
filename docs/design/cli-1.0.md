@@ -920,8 +920,8 @@ As built (#204):
   since that decides what there is to list.
 - **Stderr.** The footers are printed only when stderr is a terminal and the
   output is not `--json`. Until `remove --gone` lands (#211) the first reads `1
-  directory is gone: 'treerig worktree remove old-spike' removes its worktree.`
-  or `2 directories are gone: 'treerig worktree remove <slug>' removes one
+  directory is gone: 'treerig remove old-spike' removes its worktree.`
+  or `2 directories are gone: 'treerig remove <slug>' removes one
   worktree.`; the second is `Every repository: 'treerig list --all', or
   http://treerig.localhost[:port]`, left out when the listing is already every
   repository and when the router does not serve this root's URLs. `--refresh`

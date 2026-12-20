@@ -270,7 +270,7 @@ func TestTeardownGate(t *testing.T) {
 			t.Fatalf("remove = %+v\nwant stderr\n%s", result, want)
 		}
 		status := runTreerig(t, invoked, checkout, []string{"teardown", "status"}, opts)
-		if !strings.Contains(status.Stdout, "worktree remove: would refuse") || !strings.Contains(status.Stderr, "/ is inside the git work tree "+checkout+"/") {
+		if !strings.Contains(status.Stdout, "remove: would refuse") || !strings.Contains(status.Stderr, "/ is inside the git work tree "+checkout+"/") {
 			t.Fatalf("status = %+v", status)
 		}
 	})
