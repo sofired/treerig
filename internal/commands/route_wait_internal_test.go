@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -37,6 +38,12 @@ func (c *stepClock) Wait(ctx context.Context, d time.Duration) bool {
 	return true
 }
 
+// countingClient adapts a function to routeClient.
+type countingClient func(*http.Request) (*http.Response, error)
+
+// Do calls f.
+func (f countingClient) Do(request *http.Request) (*http.Response, error) { return f(request) }
+
 // portOf is the TCP port a test server listens on.
 func portOf(server *httptest.Server) int { return server.Listener.Addr().(*net.TCPAddr).Port }
 
@@ -58,14 +65,14 @@ func TestAwaitRoutes(t *testing.T) {
 		// server listens.
 		router, target int
 		verdict        routeVerdict
-		// spends says whether the whole budget is spent waiting.
-		spends bool
+		// waits is how long the wait spends, on the test's clock.
+		waits time.Duration
 	}{
-		{"router 404, target 404: the service's own", 404, 404, routeAnswering, false},
-		{"router 404, target 200: not loaded, the budget is spent", 404, 200, routeUnloaded, true},
-		{"router 200: loaded", 200, 200, routeAnswering, false},
-		{"router 502: loaded, the target is down", 502, 0, routeLoadedDown, false},
-		{"router not answering", 0, 200, routeNoRouter, false},
+		{"router 404, target 404: the service's own", 404, 404, routeAnswering, 0},
+		{"router 404, target 200: not loaded, the budget is spent", 404, 200, routeUnloaded, routeWaitBudget},
+		{"router 200: loaded", 200, 200, routeAnswering, 0},
+		{"router 502: loaded, the target is down", 502, 0, routeLoadedDown, 0},
+		{"router not answering: asked again twice first", 0, 200, routeNoRouter, routeWaitDownRetries * routeWaitInterval},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var routerRequests, targetRequests atomic.Int32
@@ -84,7 +91,9 @@ func TestAwaitRoutes(t *testing.T) {
 			routerPort := start(c.router, &routerRequests)
 			targetPort := start(c.target, &targetRequests)
 			clock := &stepClock{now: time.Unix(1_000_000, 0)}
-			cctx := &CommandContext{RouteClient: &http.Client{}, RouteClock: clock}
+			// A request timeout no real delay comes near, so the table never
+			// depends on one.
+			cctx := &CommandContext{RouteClient: &http.Client{}, RouteClock: clock, RouteRequestTimeout: time.Minute}
 			results, err := cctx.awaitRoutes(context.Background(), routerPort, []routeTarget{
 				{claim: host, host: host, path: "/", targetPort: targetPort, service: "web"},
 			})
@@ -94,10 +103,10 @@ func TestAwaitRoutes(t *testing.T) {
 			if len(results) != 1 || results[0].verdict != c.verdict {
 				t.Fatalf("results = %+v, want verdict %v", results, c.verdict)
 			}
-			if c.spends != (clock.waited == routeWaitBudget) || (!c.spends && clock.waited != 0) {
-				t.Fatalf("waited %v", clock.waited)
+			if clock.waited != c.waits {
+				t.Fatalf("waited %v, want %v", clock.waited, c.waits)
 			}
-			if !c.spends && c.router != 0 && routerRequests.Load() != 1 {
+			if c.waits == 0 && c.router != 0 && routerRequests.Load() != 1 {
 				t.Fatalf("the router saw %d requests, want 1", routerRequests.Load())
 			}
 		})
@@ -121,6 +130,46 @@ func TestAwaitRoutes(t *testing.T) {
 		})
 		if err != nil || len(results) != 2 || results[0].verdict != routeAnswering || results[1].verdict != routeLoadedDown {
 			t.Fatalf("results = %+v, %v", results, err)
+		}
+	})
+
+	t.Run("an attempt that times out is not a router that is absent", func(t *testing.T) {
+		release := make(chan struct{})
+		var asked atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked.Add(1)
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}))
+		defer server.Close()
+		defer close(release)
+		clock := &stepClock{now: time.Unix(1, 0)}
+		cctx := &CommandContext{RouteClient: &http.Client{}, RouteClock: clock, RouteRequestTimeout: 20 * time.Millisecond}
+		results, err := cctx.awaitRoutes(context.Background(), portOf(server), []routeTarget{
+			{claim: "a.localhost", host: "a.localhost", path: "/", targetPort: 1},
+		})
+		if err != nil || len(results) != 1 || results[0].verdict != routeUnloaded {
+			t.Fatalf("results = %+v, %v", results, err)
+		}
+		if asked.Load() < 3 || clock.waited != routeWaitBudget {
+			t.Fatalf("asked %d times, waited %v: the wait should go on to the end of the budget", asked.Load(), clock.waited)
+		}
+	})
+
+	t.Run("a router that does not answer is asked again before it is called absent", func(t *testing.T) {
+		var asked atomic.Int32
+		client := countingClient(func(*http.Request) (*http.Response, error) {
+			if asked.Add(1) <= routeWaitDownRetries {
+				return nil, errors.New("connection refused")
+			}
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		})
+		cctx := &CommandContext{RouteClient: client, RouteClock: &stepClock{now: time.Unix(1, 0)}}
+		results, err := cctx.awaitRoutes(context.Background(), 80, []routeTarget{{claim: "a.localhost", host: "a.localhost", path: "/", targetPort: 1}})
+		if err != nil || results[0].verdict != routeAnswering || asked.Load() != routeWaitDownRetries+1 {
+			t.Fatalf("results = %+v, %v after %d requests", results, err, asked.Load())
 		}
 	})
 

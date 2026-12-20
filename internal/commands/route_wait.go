@@ -30,8 +30,12 @@ const routeWaitInterval = 250 * time.Millisecond
 const routeWaitRequestTimeout = 2 * time.Second
 
 // routeWaitMinRequest is the least an attempt is given near the end of the
-// budget.
-const routeWaitMinRequest = 100 * time.Millisecond
+// budget, enough for a loaded router to answer on loopback.
+const routeWaitMinRequest = time.Second
+
+// routeWaitDownRetries is how many times a router that does not answer is
+// asked again before it is called absent, as doctor's maxDownRetries does.
+const routeWaitDownRetries = 2
 
 // routeVerdict is what a wait learned about one route.
 type routeVerdict int
@@ -74,17 +78,17 @@ func verdictOf(answer routeAnswer, status int) routeVerdict {
 	return routeUnloaded
 }
 
-// routeClock is the clock the wait reads: the context's own, or the wall clock.
-func (c *CommandContext) routeClock() routeClock {
+// clock is the clock the wait reads: the context's own, or the wall clock.
+func (c *CommandContext) clock() routeClock {
 	if c.RouteClock == nil {
 		return systemClock{}
 	}
 	return c.RouteClock
 }
 
-// routeWaitBudget is how long the wait may take: the context's own, or ten
+// waitBudget is how long the wait may take: the context's own, or ten
 // seconds.
-func (c *CommandContext) routeWaitBudget() time.Duration {
+func (c *CommandContext) waitBudget() time.Duration {
 	if c.RouteWait <= 0 {
 		return routeWaitBudget
 	}
@@ -94,18 +98,19 @@ func (c *CommandContext) routeWaitBudget() time.Duration {
 // awaitRoutes asks the router on loopback port, from 127.0.0.1 with each
 // target's Host header and never by name, until every route is loaded, or the
 // budget ends. Routes are probed in parallel under one deadline. It is for
-// after the locks are released: it takes none. Without a RouteClient it asks
+// after the operation and registry locks are released: it takes none. Without a RouteClient it asks
 // nothing and returns nil. A cancelled ctx ends it with the cancellation's
 // cause.
 func (c *CommandContext) awaitRoutes(ctx context.Context, port int, targets []routeTarget) ([]routeWaitResult, error) {
 	if c.RouteClient == nil || len(targets) == 0 {
 		return nil, nil
 	}
-	clock := c.routeClock()
-	deadline := clock.Now().Add(c.routeWaitBudget())
+	clock := c.clock()
+	deadline := clock.Now().Add(c.waitBudget())
 	results := make([]routeWaitResult, len(targets))
+	// One goroutine per route: a worktree has a handful, and each is bounded
+	// by the one deadline.
 	var group errgroup.Group
-	group.SetLimit(routeProbeParallelism)
 	for i, target := range targets {
 		group.Go(func() error {
 			results[i] = routeWaitResult{target: target, verdict: c.awaitRoute(ctx, clock, deadline, port, target)}
@@ -124,20 +129,36 @@ func (c *CommandContext) awaitRoutes(ctx context.Context, port int, targets []ro
 // asking only while the router answers 404 and the target does not give the
 // same answer; any other answer settles it, because it cannot change within
 // the wait: a loaded route whose target is down stays that until the service
-// starts, which is not the router's doing.
+// starts, which is not the router's doing. An attempt that ran out of time
+// says nothing about the router, so it leaves the verdict as it was (not
+// loaded, at first) and the wait goes on; a router that does not answer is
+// asked again routeWaitDownRetries times before it is called absent.
 func (c *CommandContext) awaitRoute(ctx context.Context, clock routeClock, deadline time.Time, port int, target routeTarget) routeVerdict {
+	requestTimeout := c.requestTimeout()
+	verdict, absent := routeUnloaded, 0
 	for {
-		timeout := routeWaitRequestTimeout
+		timeout := requestTimeout
 		remaining := deadline.Sub(clock.Now())
 		if remaining < timeout {
-			timeout = max(remaining, routeWaitMinRequest)
+			timeout = max(remaining, min(routeWaitMinRequest, requestTimeout))
 		}
 		attempt, cancel := context.WithTimeout(ctx, timeout)
 		answer, status, _ := probeOnce(attempt, c.RouteClient, port, target)
+		// Ran out of time, as opposed to the command being cancelled.
+		inconclusive := attempt.Err() != nil && ctx.Err() == nil
 		cancel()
-		verdict := verdictOf(answer, status)
+		if !inconclusive {
+			verdict = verdictOf(answer, status)
+			if verdict == routeNoRouter {
+				absent++
+				if absent > routeWaitDownRetries {
+					return verdict
+				}
+				verdict = routeUnloaded
+			}
+		}
 		remaining = deadline.Sub(clock.Now())
-		if verdict != routeUnloaded || remaining <= 0 {
+		if (!inconclusive && verdict != routeUnloaded) || remaining <= 0 {
 			return verdict
 		}
 		if !clock.Wait(ctx, min(routeWaitInterval, remaining)) {
@@ -146,12 +167,21 @@ func (c *CommandContext) awaitRoute(ctx context.Context, clock routeClock, deadl
 	}
 }
 
+// requestTimeout is how long one attempt may take: the context's own, or
+// routeWaitRequestTimeout.
+func (c *CommandContext) requestTimeout() time.Duration {
+	if c.RouteRequestTimeout <= 0 {
+		return routeWaitRequestTimeout
+	}
+	return c.RouteRequestTimeout
+}
+
 // loadAdvice is what to do about a route the router has not loaded: on
 // Docker Desktop for macOS the router can miss the file change, and only a
 // restart of it picks the route up.
 func (c *CommandContext) loadAdvice() string {
 	if c.OS == "darwin" {
-		return fmt.Sprintf("On Docker Desktop for macOS the router can miss a route file; restart it with '%s router down', then '%s up'.", c.CommandName, c.CommandName)
+		return fmt.Sprintf("On Docker Desktop for macOS the router can miss a route file; restart the router with '%s router down', then '%s up'.", c.CommandName, c.CommandName)
 	}
 	return fmt.Sprintf("'%s doctor' says whether it loads.", c.CommandName)
 }

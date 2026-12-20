@@ -123,6 +123,9 @@ type CommandContext struct {
 	RouteClock routeClock
 	// RouteWait is how long that wait may take; zero means ten seconds.
 	RouteWait time.Duration
+	// RouteRequestTimeout is how long one request of that wait may take; zero
+	// means two seconds. Only a test sets it.
+	RouteRequestTimeout time.Duration
 	// StderrIsTTY says stderr is a terminal, which is when a command may add
 	// the footers that only a person at a terminal reads (Env.StderrIsTTY).
 	StderrIsTTY bool

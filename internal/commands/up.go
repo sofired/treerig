@@ -290,14 +290,16 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 	return nil, err
 }
 
-// announceUp is what `up` says once the worktree's locks are released: it
-// waits, up to ten seconds, for the router on routerPort to load the routes
-// just written, so a URL is not printed before it answers; then the host and
-// its URLs, then a note for each route that is not answering, then the
-// best-effort overview refresh, which may wait on the router's lock for up to
-// a minute, so the user does not wait for it to see the URLs. A route that is
-// loaded but whose service does not answer is still printed: stdout stays the
-// same table for a script. A signal during the wait ends it with the
+// announceUp is what `up` says once the worktree's operation and registry
+// locks are released: it waits, up to ten seconds, for the router on
+// routerPort to load the routes just written, so a URL is not printed before
+// it answers; then the host and its URLs, then a note for each route that is
+// not answering, then the best-effort overview refresh, which may wait on the
+// router's lock for up to a minute, so the user does not wait for it to see
+// the URLs. `dev` still holds its development-session lock, which lasts the
+// whole session, so it holds it during the wait; `up` takes none. A route that
+// is loaded but whose service does not answer is still printed: stdout stays
+// the same table for a script. A signal during the wait ends it with the
 // cancellation, before anything is printed. `up` and `dev` both call it.
 func announceUp(ctx context.Context, cctx *CommandContext, index Index, host string, routerPort int, outcome *upOutcome) error {
 	results, err := cctx.awaitRoutes(ctx, routerPort, outcome.Routes)

@@ -180,7 +180,7 @@ func TestUpWaitsForRoutes(t *testing.T) {
 
 	t.Run("a route the router never loads is printed after ten seconds, with the advice for the platform", func(t *testing.T) {
 		for _, c := range []struct{ os, want string }{
-			{"darwin", "On Docker Desktop for macOS the router can miss a route file; restart it with 'treerig router down', then 'treerig up'."},
+			{"darwin", "On Docker Desktop for macOS the router can miss a route file; restart the router with 'treerig router down', then 'treerig up'."},
 			{"linux", "'treerig doctor' says whether it loads."},
 		} {
 			pw := newPortsWorld(t)
@@ -200,15 +200,50 @@ func TestUpWaitsForRoutes(t *testing.T) {
 		}
 	})
 
-	t.Run("a router that does not answer costs no wait and no note", func(t *testing.T) {
+	t.Run("a router that does not answer is asked again a couple of times, with no note", func(t *testing.T) {
 		pw := newPortsWorld(t)
 		clock := waitWith(pw.tc, &waitClient{})
 		if _, err := pw.up(t, commands.UpOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		_, warnings := printedAndWarned(pw.tc)
-		if len(warnings) != 0 || clock.Waited() != 0 {
+		if len(warnings) != 0 || clock.Waited() > time.Second {
 			t.Fatalf("warned %q, waited %v", warnings, clock.Waited())
+		}
+	})
+
+	t.Run("no operation or registry lock is held while it waits, and up takes no development lock", func(t *testing.T) {
+		pw := newPortsWorld(t)
+		var once sync.Once
+		var tried bool
+		var lockErr error
+		var mu sync.Mutex
+		client := &waitClient{target: status(200)}
+		client.router = func(request *http.Request) (*http.Response, error) {
+			once.Do(func() {
+				held, release := context.WithTimeout(context.Background(), 10*time.Second)
+				defer release()
+				ref := pw.ref(t)
+				// The exclusive hold takes the operation lock and the development
+				// lock; Ensure takes the worktree and registry locks.
+				err := commands.MutateForTest(held, pw.tc.CommandContext, ref, layout.WorktreeHost(ref.Slug, acme), true, func(context.Context) error { return nil })
+				if err == nil {
+					_, err = pw.tc.Registry.Ensure(held, "")
+				}
+				mu.Lock()
+				tried, lockErr = true, err
+				mu.Unlock()
+			})
+			return status(200)(request)
+		}
+		waitWith(pw.tc, client)
+		if _, err := pw.up(t, commands.UpOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !tried || lockErr != nil {
+			t.Fatalf("tried = %v, taking the locks during the wait: %v", tried, lockErr)
 		}
 	})
 

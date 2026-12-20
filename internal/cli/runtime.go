@@ -2,9 +2,11 @@ package cli
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"runtime"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -27,10 +29,23 @@ var newRunner func(environ []string) run.Runner
 // wait is skipped there. A redirect is an answer, so none is followed.
 var routeClient *http.Client
 
-// newRouteClient builds the client MainProcess puts in routeClient.
+// newRouteClient builds the client MainProcess puts in routeClient: a
+// transport of its own, so no proxy from the environment is used for a
+// loopback request and no connection outlives its request, and a dial that
+// gives up quickly.
 func newRouteClient() *http.Client {
-	return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{
+		Transport: &http.Transport{
+			Proxy:             nil,
+			DisableKeepAlives: true,
+			DialContext:       (&net.Dialer{Timeout: routeDialTimeout}).DialContext,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
+
+// routeDialTimeout is how long a connection to the router may take to open.
+const routeDialTimeout = 2 * time.Second
 
 // envBuilder returns a program.buildEnv closure: everything it closes
 // over is fixed for the whole invocation except configPath, which is only
