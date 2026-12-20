@@ -214,7 +214,7 @@ type model struct {
 func (c *Compose) readModel(ctx context.Context, ref worktree.Ref) (model, error) {
 	file := c.options.ComposeFile
 	// --no-interpolate is the one `config` flag the documented floor (Compose
-	// 2.21) is sure to have; --no-path-resolution and --no-env-resolution came
+	// 2.24.6) is sure to have; --no-path-resolution and --no-env-resolution came
 	// later, so a file's env_file entries are still read.
 	stdout, err := c.composeConfigJSON(ctx, ref, "--no-interpolate")
 	if errors.Is(err, errComposeRefused) && ctx.Err() == nil {
@@ -519,8 +519,8 @@ type psRecord struct {
 }
 
 // parsePsOutput reads `docker compose ps --format json`: one document per
-// line since Compose 2.21, the documented floor, and a single document — an
-// array, or null for none — before that. Output nobody can parse is refused
+// line on every Compose the documented floor (2.24.6) allows, and a single
+// document — an array, or null for none — on older ones. Output nobody can parse is refused
 // rather than read as "no service has a container": an empty list is a complete
 // answer, garbage is not.
 func parsePsOutput(stdout string) ([]psRecord, error) {

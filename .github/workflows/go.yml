@@ -13,7 +13,7 @@ name: Go
 #   schedule       everything, nightly, as a net for what a trimmed run missed
 #
 # The one check a ruleset requires is the `ci` job at the end. It passes only
-# when every job the change calls for succeeded: go, docker, the Compose 2.21
+# when every job the change calls for succeeded: go, docker, the Compose 2.24
 # leg and release snapshot for a code change, docs for a Markdown-only one. The other set is
 # skipped.
 on:
@@ -262,11 +262,18 @@ jobs:
         # matrix.race is a constant from the matrix above, empty on the no-cgo leg.
         run: .github/scripts/commands-shards.sh run ${{ matrix.shard }} ${{ matrix.race }} -p 1 -timeout 20m -count=1 -tags integration
 
-  # The oldest Compose treerig documents (2.21), against the runner's own
-  # Engine: whatever it ships, since no Engine version is required. The docker
-  # job above runs whatever Compose the runner has; this leg is the one that
-  # proves the floor. It is a job of its own, not an addition to a shard, and
-  # runs on every code change (there is no path filter beyond `changes`).
+  # The oldest Compose treerig supports (2.24.6), against the runner's own
+  # Engine: whatever it ships, since no Engine version is required (the runner
+  # seen so far is Engine 29.9.3, minimum API 1.40). The docker job above runs
+  # whatever Compose the runner has; this leg is the one that proves the floor.
+  # It is a job of its own, not an addition to a shard, and runs on every code
+  # change (there is no path filter beyond `changes`).
+  #
+  # Why 2.24.6: earlier Compose versions keep only one of the router's two
+  # `treerig-loopback` extra_hosts entries (127.0.0.1 and ::1), so the router
+  # resolves it to ::1 and every routed service answers 502. 2.24.6 is the first
+  # release that keeps both; it also speaks an API version that Engine 29.0 to
+  # 29.2 (minimum 1.44) accepts.
   #
   # What runs: every test in internal/backend (its real-daemon suites) and every
   # test named ...OnARealDaemon in the other packages, without -race. The
@@ -275,17 +282,7 @@ jobs:
   # each under -race for the whole of internal/commands (about 500 s), this leg
   # runs a part of it without the race detector, plus internal/router and
   # internal/backend (about 1 minute), plus 2 to 3 minutes of setup and image
-  # pulls. 45 minutes leaves room for one hung package (-timeout 20m) and the
-  # daemon restart.
-  #
-  # Compose 2.21 sends Docker API 1.43, and Engine 29.0 to 29.2 refuses any
-  # client older than 1.44 ("client version 1.43 is too old"). On such an
-  # Engine the step below restarts dockerd once, with the DOCKER_MIN_API_VERSION=1.24
-  # that Engine 29 documents for old clients, through a systemd drop-in, and
-  # prints the evidence. An Engine whose minimum is at most 1.43 is left alone.
-  # The runner is discarded after the job, so the drop-in outlives nothing. On a
-  # runner without systemd or passwordless sudo the step fails, naming what is
-  # missing; the fallback is then to raise the documented floor (#262).
+  # pulls. 45 minutes leaves room for one hung package (-timeout 20m).
   #
   # The plugin is the release binary, checked against the SHA-256 below (the
   # one in the release's checksums.txt, kept here so a changed asset fails the
@@ -298,25 +295,25 @@ jobs:
   # to COMPOSE_VERSION and COMPOSE_SHA256 together.
   #
   # A skip fails the leg unless the test is on the list in the test step: a
-  # skip that means Docker or Compose is absent proves nothing about 2.21, and a
-  # new skip should be looked at before it is allowed.
-  docker-compose-2-21:
-    name: docker ubuntu-latest (Compose 2.21)
+  # skip that means Docker or Compose is absent proves nothing about 2.24.6, and
+  # a new skip should be looked at before it is allowed.
+  docker-compose-2-24:
+    name: docker ubuntu-latest (Compose 2.24)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 45
     env:
-      COMPOSE_VERSION: v2.21.0
-      COMPOSE_SHA256: 08e549924823e97a3ea303c2309b812dfd5223b8be5ff96fe41bf75181ce0977
+      COMPOSE_VERSION: v2.24.6
+      COMPOSE_SHA256: eca30ae32dc451f9e6d6c8ddce078a76f23b355c3ca0ab391d58f59e87c0d310
     steps:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-go
         with:
-          cache-suffix: -compose-2-21
+          cache-suffix: -compose-2-24
 
-      - name: Install Compose 2.21 as a docker CLI plugin
+      - name: Install Compose 2.24.6 as a docker CLI plugin
         run: |
           if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
             echo "::error::the pinned Compose binary is linux-x86_64; this runner is $(uname -s)-$(uname -m)"
@@ -338,56 +335,18 @@ jobs:
           docker info --format 'Storage driver: {{.Driver}} {{json .DriverStatus}}'
           echo "Engine API: $(docker version --format '{{.Server.APIVersion}}'), minimum $(docker version --format '{{.Server.MinAPIVersion}}')"
 
-      # The leg's reason to exist: a Compose that is not 2.21 is a failure, not
+      # The leg's reason to exist: a Compose that is not 2.24.6 is a failure, not
       # a different run.
-      - name: This is Compose 2.21
+      - name: This is Compose 2.24.6
         run: |
           version=$(docker compose version --short)
           case $version in
-            2.21.*) echo "Compose $version" ;;
+            2.24.6) echo "Compose $version" ;;
             *)
-              echo "::error::docker compose version --short is '$version', not 2.21.x: the plugin installed above is not the one the docker CLI runs"
+              echo "::error::docker compose version --short is '$version', not 2.24.6: the plugin installed above is not the one the docker CLI runs"
               exit 1
               ;;
           esac
-
-      - name: Let the Engine accept Compose 2.21's API version
-        run: |
-          min=$(docker version --format '{{.Server.MinAPIVersion}}')
-          if [ -z "$min" ]; then
-            echo "::error::docker version gave no minimum API version for the Engine; is the daemon answering?"
-            exit 1
-          fi
-          if [ "$(printf '%s\n1.43\n' "$min" | sort -V | head -n1)" = "$min" ]; then
-            echo "The Engine's minimum API version is $min, which accepts API 1.43; nothing to change."
-            exit 0
-          fi
-          echo "The Engine's minimum API version is $min, above 1.43: restarting it with DOCKER_MIN_API_VERSION=1.24."
-          command -v systemctl >/dev/null || { echo "::error::systemctl is not on this runner, so the Engine cannot be restarted with DOCKER_MIN_API_VERSION=1.24; Compose 2.21 cannot talk to it"; exit 1; }
-          sudo -n true || { echo "::error::passwordless sudo is not available, so the Engine cannot be restarted with DOCKER_MIN_API_VERSION=1.24; Compose 2.21 cannot talk to it"; exit 1; }
-          sudo mkdir -p /etc/systemd/system/docker.service.d
-          printf '[Service]\nEnvironment=DOCKER_MIN_API_VERSION=1.24\n' |
-            sudo tee /etc/systemd/system/docker.service.d/treerig-min-api.conf >/dev/null
-          sudo systemctl daemon-reload
-          sudo systemctl restart docker
-          answered=false
-          for _ in $(seq 1 30); do
-            if docker info >/dev/null 2>&1; then answered=true; break; fi
-            sleep 1
-          done
-          if [ "$answered" != true ]; then
-            echo "::error::the Engine did not answer 'docker info' within 30 s of the restart"
-            sudo systemctl status docker --no-pager || true
-            exit 1
-          fi
-          systemctl show docker -p Environment
-          after=$(docker version --format '{{.Server.MinAPIVersion}}')
-          echo "Engine API: minimum now $after"
-          if [ "$(printf '%s\n1.43\n' "$after" | sort -V | head -n1)" != "$after" ]; then
-            echo "::error::the Engine's minimum API version is still $after, above 1.43"
-            exit 1
-          fi
-          docker compose ls
 
       # internal/backend whole, then the ...OnARealDaemon tests of every other
       # package. -p 1: one package at a time, as in the docker job (the router
@@ -410,15 +369,15 @@ jobs:
       # internal/commands and internal/router must report a PASS from an
       # OnARealDaemon test, so a -run that selects nothing there fails, and so
       # does a run that passed nothing.
-      - name: Real-daemon tests with Compose 2.21
+      - name: Real-daemon tests with Compose 2.24.6
         shell: bash
         env:
           TREERIG_TEST_REQUIRE_DOCKER: '1'
         run: |
           version=$(docker compose version --short)
           case $version in
-            2.21.*) echo "Compose $version, from DOCKER_CONFIG=$DOCKER_CONFIG" ;;
-            *) echo "::error::docker compose version --short is '$version' just before the tests, not 2.21.x"; exit 1 ;;
+            2.24.6) echo "Compose $version, from DOCKER_CONFIG=$DOCKER_CONFIG" ;;
+            *) echo "::error::docker compose version --short is '$version' just before the tests, not 2.24.6"; exit 1 ;;
           esac
           pkgs=$(go list -tags integration ./...) || exit 1
           others=$(printf '%s\n' "$pkgs" | grep -v '/internal/backend$') || exit 1
@@ -678,7 +637,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, docs, go, docker, docker-compose-2-21, release-snapshot]
+    needs: [changes, docs, go, docker, docker-compose-2-24, release-snapshot]
     runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 5
     steps:
@@ -688,13 +647,13 @@ jobs:
           DOCS: ${{ needs.docs.result }}
           GO: ${{ needs.go.result }}
           DOCKER: ${{ needs.docker.result }}
-          COMPOSE221: ${{ needs.docker-compose-2-21.result }}
+          COMPOSE224: ${{ needs.docker-compose-2-24.result }}
           SNAPSHOT: ${{ needs.release-snapshot.result }}
         run: |
-          echo "changes=$CHANGES code=$CODE docs=$DOCS go=$GO docker=$DOCKER docker-compose-2-21=$COMPOSE221 release-snapshot=$SNAPSHOT"
+          echo "changes=$CHANGES code=$CODE docs=$DOCS go=$GO docker=$DOCKER docker-compose-2-24=$COMPOSE224 release-snapshot=$SNAPSHOT"
           [ "$CHANGES" = success ] || { echo "::error::the changes job ended $CHANGES"; exit 1; }
           case $CODE in
-            true) want="$GO $DOCKER $COMPOSE221 $SNAPSHOT" ;;
+            true) want="$GO $DOCKER $COMPOSE224 $SNAPSHOT" ;;
             false) want=$DOCS ;;
             *) echo "::error::the changes job answered code='$CODE', neither true nor false"; exit 1 ;;
           esac

@@ -25,11 +25,11 @@ hands them back to you; run it, then run the removal again and it finishes.
 No Docker Engine version is required. CI runs the Docker tests against the
 Engine and Compose that its runner ships, and prints their versions and the
 image-store driver at the top of each Docker job's log. One more job runs the
-real-daemon tests with Compose 2.21, the oldest version treerig documents.
+real-daemon tests with Compose 2.24.6, the oldest version treerig supports.
 
-Compose 2.21 speaks Docker API 1.43, which Engine 29.0 to 29.2 no longer
-accepts: `docker compose` fails there with `client version 1.43 is too old`.
-Update Compose, or start the Engine with `DOCKER_MIN_API_VERSION=1.24` set.
+Older Compose versions keep only one of the router's two `treerig-loopback`
+entries (IPv4 and IPv6), so a route reaches `::1` only and your service
+answers 502. `treerig doctor` reports such a Compose as too old.
 
 ## Docker Desktop on macOS
 

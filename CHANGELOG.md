@@ -97,6 +97,10 @@ release may change commands, output and exit codes. [Upgrading to
 
 ### Changed
 
+- `doctor` requires Docker Compose 2.24.6 or newer, up from 2.21: older
+  versions drop one of the router's two loopback entries and routes answer 502
+  ([#344](https://github.com/sofired/treerig/pull/344);
+  [upgrading](docs/upgrading-to-1.0.md#docker-compose)).
 - The overview page, the hint in `list` and `doctor` for a worktree Git no
   longer lists and that has no recorded directory, and the errors for an
   invalid worktree identity marker or an unusable removal marker say `treerig

@@ -153,7 +153,7 @@ func TestDoctor(t *testing.T) {
 	// reporting on something that does not exist.
 	t.Run("never checks a Node.js version", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		env := doctorEnv(t, w, w.Root)
 
 		_, report, _ := runDoctor(t, env)
@@ -164,7 +164,7 @@ func TestDoctor(t *testing.T) {
 
 	t.Run("reports the section titles in order", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		env := doctorEnv(t, w, w.Root)
 
 		_, report, _ := runDoctor(t, env)
@@ -184,7 +184,7 @@ func TestDoctor(t *testing.T) {
 
 	t.Run("passes a tool at the minimum, fails one below it, and fails output it cannot read", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "19.03.0", "2.24.0") // below the Docker Compose floor is covered separately; this exercises Engine parsing
+		withDoctorDocker(w, "19.03.0", "2.24.6") // below the Docker Compose floor is covered separately; this exercises Engine parsing
 		env := doctorEnv(t, w, w.Root)
 
 		_, report, _ := runDoctor(t, env)
@@ -206,7 +206,7 @@ func TestDoctor(t *testing.T) {
 
 	t.Run("reports the control home not created yet outside any checkout", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		env := doctorEnv(t, w, w.Root)
 
 		_, report, _ := runDoctor(t, env)
@@ -217,7 +217,7 @@ func TestDoctor(t *testing.T) {
 
 	t.Run("skips the checkout section outside any checkout, and names where it looked", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		outside := registrytest.TempDir(t)
 		registrytest.SkipInsideRepository(t, outside)
 		env := doctorEnv(t, w, outside)
@@ -231,7 +231,7 @@ func TestDoctor(t *testing.T) {
 
 	t.Run("says the repository has none, and where to run doctor, inside a repository without a treerig.toml", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		repository := registrytest.TempDir(t)
 		if err := os.Mkdir(filepath.Join(repository, ".git"), 0o755); err != nil {
 			t.Fatal(err)
@@ -247,7 +247,7 @@ func TestDoctor(t *testing.T) {
 
 	t.Run("exits 0 without failures, and reports its summary on the failure/info stream", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		env := doctorEnv(t, w, w.Root)
 
 		code, _, rec := runDoctor(t, env)
@@ -288,7 +288,7 @@ func TestDoctor(t *testing.T) {
 func TestDoctorInACheckout(t *testing.T) {
 	t.Run("skips the worktree and its verify hook until the worktree is registered", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "echo verify")
 		env := doctorEnv(t, w, w.Root)
 
@@ -299,7 +299,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("says so when no verify hook is configured", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		env := doctorEnv(t, w, w.Root)
@@ -311,7 +311,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("warns about a registration whose directory is gone and that Git no longer lists", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		other := w.Worktree("gone", "feature/gone")
@@ -332,7 +332,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("warns, with the cause, about a registration Git no longer lists when it cannot tell whether the directory is gone", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "")
 		other := w.Worktree("gone", "feature/gone")
 		w.Register(other, acme, "feature-gone", brand.LabelNamespace, "api")
@@ -346,7 +346,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("an identity marker it cannot read costs one unknown line, not the missing-worktree scan, and Git is asked once", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		other := w.Worktree("broken", "feature/broken")
@@ -371,7 +371,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("runs the verify hook with its output on stderr, and passes when it exits 0", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "echo verify")
 		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		env := doctorEnv(t, w, w.Root)
@@ -393,7 +393,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("fails a verify hook that exits non-zero, and keeps its code", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "verify-hook-fail")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		env := doctorEnv(t, w, w.Root)
@@ -418,7 +418,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("fails a hung verify hook as a timeout after its configured limit, with exit 124", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "verify-hook-hang")
 		configFile := filepath.Join(w.Root, brand.ConfigFile)
 		contents, err := os.ReadFile(configFile)
@@ -445,7 +445,7 @@ func TestDoctorInACheckout(t *testing.T) {
 
 	t.Run("gives the verify hook no TREERIG_URL or TREERIG_SERVICE_URL_ variable when the router port cannot be resolved (#28)", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "echo verify")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		env := doctorEnv(t, w, w.Root)
@@ -485,7 +485,7 @@ func TestDoctorInACheckout(t *testing.T) {
 func TestDoctorLocks(t *testing.T) {
 	t.Run("reports none held when no lock is taken", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		env := doctorEnv(t, w, w.Root)
 
@@ -495,7 +495,7 @@ func TestDoctorLocks(t *testing.T) {
 
 	t.Run("reports a live holder as an answer, not a problem", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		operation, _ := lock.WorktreeScopes(w.ControlHome, ref.RepositoryID, ref.WorktreeID, "feature-login", procid.Markers{})
 		holder := lock.New(operation, lock.Options{Logger: logger.Silent{}, Watchdog: -1})
@@ -513,7 +513,7 @@ func TestDoctorLocks(t *testing.T) {
 
 	t.Run("reports an unreleased-but-gone lock as recovered automatically", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		killDeadHolder(t, w.ControlHome, ref)
 		env := doctorEnv(t, w, w.Root)
@@ -530,7 +530,7 @@ func TestDoctorLocks(t *testing.T) {
 	// instead of a hand `rm`.
 	t.Run("points the registry lock's unverifiable fallback at worktree unlock --registry", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		registryScope := lock.RegistryScope(w.ControlHome)
 		lk := lock.New(registryScope, lock.Options{Logger: logger.Silent{}, Watchdog: -1})
 		if _, err := lk.Acquire(context.Background(), "treerig up"); err != nil {
@@ -557,7 +557,7 @@ func TestDoctorLocks(t *testing.T) {
 
 	t.Run("names a worktree nothing is registered under by its UUID", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		ref := worktree.Ref{RepositoryID: "a08b4892-5111-49f1-a47a-5ab988c7f676", WorktreeID: "2b41d9d4-ed88-49c1-be9c-5439bdf6a431"}
 		killDeadHolder(t, w.ControlHome, ref)
 		env := doctorEnv(t, w, w.Root)
@@ -615,7 +615,7 @@ func TestDoctorJSON(t *testing.T) {
 
 	t.Run("reports ok with exit code 0 when nothing failed", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		code, report, rec := runJSON(t, doctorEnv(t, w, w.Root))
 		if code != 0 || !report.OK || report.ExitCode != 0 || report.Counts.Fail != 0 {
 			t.Fatalf("code = %d, report = %+v", code, report)
@@ -654,7 +654,7 @@ func TestDoctorJSON(t *testing.T) {
 
 	t.Run("gives every check an id under its section, and (id, instance) is a key", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "echo verify")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		_, report, _ := runJSON(t, doctorEnv(t, w, w.Root))
@@ -668,7 +668,7 @@ func TestDoctorJSON(t *testing.T) {
 
 	t.Run("keeps an id's meaning whatever the state", func(t *testing.T) {
 		healthy := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(healthy, "24.0.0", "2.24.0")
+		withDoctorDocker(healthy, "24.0.0", "2.24.6")
 		_, up, _ := runJSON(t, doctorEnv(t, healthy, healthy.Root))
 		broken := commandstest.New(t, "feature/login", acme)
 		_, down, _ := runJSON(t, doctorEnv(t, broken, broken.Root)) // Docker off PATH
@@ -682,7 +682,7 @@ func TestDoctorJSON(t *testing.T) {
 
 	t.Run("reports the verify hook's own exit code as hookExitCode", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		withDoctorDocker(w, "24.0.0", "2.24.0")
+		withDoctorDocker(w, "24.0.0", "2.24.6")
 		writeCheckoutConfig(t, w.Root, acme, "verify-hook-fail")
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		env := doctorEnv(t, w, w.Root)

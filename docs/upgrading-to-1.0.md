@@ -218,6 +218,11 @@ far up Git looks for a repository (`GIT_CEILING_DIRECTORIES`,
 `GIT_DISCOVERY_ACROSS_FILESYSTEM`). Run treerig from inside the worktree, or
 name the worktree, rather than pointing Git at it with `GIT_DIR`.
 
+## Docker Compose
+
+`doctor` now requires Docker Compose 2.24.6 or newer. If `doctor` says Compose
+is too old, update it; `docker compose version` shows what you have.
+
 ## Stored state
 
 Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal

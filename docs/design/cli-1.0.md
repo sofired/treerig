@@ -517,7 +517,7 @@ uses an in-repo renderer.
   branch names) goes through `text.Printable` before either writer.
 - **The data source** for per-service progress is a poll of `docker compose ps
   --all --format json` while `up` runs, which works on every Compose treerig
-  supports (2.21 and newer). The poll runs at most every 2 seconds, each call
+  supports (2.24.6 and newer). The poll runs at most every 2 seconds, each call
   is bounded, a failed poll keeps the last state, and the poll stops when the
   `up` child exits and sets no deadline of its own (`up` has none, #14).
   Compose's `--progress json` is faster but its schema is unverified across
@@ -792,7 +792,7 @@ As built (#203):
   Compose reopens the file and also reads `include`, `extends`, `env_file` and
   override files that are not checked. Compose is asked for the
   services with `config --no-interpolate` (every `status`, not only a named
-  worktree's), the one flag the minimum Compose (2.21) is certain to have;
+  worktree's), the one flag the minimum Compose (2.24.6) is certain to have;
   when Compose refuses that, it is asked once more without the flag. Without a name `status` needs a treerig.toml above
   the working directory, as before; with one it needs none. Every case that
   stops before the services (a worktree with no recorded directory, a missing
@@ -1439,7 +1439,7 @@ independent, unless a dependency is named.
   for the previous card version); #214's first step (the `[y/N]` prompt and
   the prompts that exist, before #211 writes `remove`'s); #207's first step
   (`logs`); #209 (the route wait, which shares `doctor`'s route probe); #262
-  (CI records Docker and Compose versions and covers Compose 2.21).
+  (CI records Docker and Compose versions and covers Compose 2.24.6).
 - **Wave 2:** #206 (the `up` failure summary, needing `logs`); #266 (`up
   -f`, with `dev` a stub and locks.md); #208 (live progress); #210's first three
   steps (teardown.md, `teardown run` and `--contract`, the 0.1.x fallback);

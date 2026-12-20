@@ -1160,7 +1160,7 @@ func TestDoctorSections(t *testing.T) {
 		}
 		found20, found30 := false, false
 		for _, c := range section(sections, "Prerequisites") {
-			if c.Detail == "2.20.3; 2.21 or newer is needed" {
+			if c.Detail == "2.20.3; 2.24.6 or newer is needed" {
 				found20 = true
 			}
 			if c.Detail == "2.30.1; 2.36 or newer is needed" {
