@@ -137,12 +137,13 @@ advice.
 ## Waiting for the router
 
 Traefik's file provider picks a route file up after a throttle of about two
-seconds, so a URL printed the moment its file is written can answer `404`.
-`up`, `dev` and `route add` therefore pause before they print, usually about
-two seconds, about ten when a route never loads, until the router answers for each new route. The
-operation and registry locks are released by then. `dev` keeps its
-development-session lock, which lasts the whole session, so it holds it during
-the pause; `up` takes none.
+seconds, so a URL printed the moment its file is written can answer `404`. `up`,
+`dev` and `route add` therefore pause before they print, usually about two
+seconds, about ten when a route never loads, until the router answers for each
+new route. The operation and registry locks are released by then. `dev` keeps
+its development-session lock, which lasts the whole session, so it holds it
+during the pause; `up` takes none. A Ctrl-C during the pause still refreshes the
+overview, for at most five seconds, before the command exits.
 
 The wait sends the request `doctor`'s route probe sends (to `127.0.0.1` on the
 router's port with the route's `Host` header, never to `localhost`), all routes

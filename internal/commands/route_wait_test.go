@@ -247,7 +247,7 @@ func TestUpWaitsForRoutes(t *testing.T) {
 		}
 	})
 
-	t.Run("a signal during the wait ends the command with the cancellation, nothing printed, the locks released", func(t *testing.T) {
+	t.Run("a signal during the wait ends the command with the cancellation, nothing printed, the overview refreshed, the locks released", func(t *testing.T) {
 		pw := newPortsWorld(t)
 		ctx, cancel := context.WithCancelCause(context.Background())
 		defer cancel(nil)
@@ -258,8 +258,8 @@ func TestUpWaitsForRoutes(t *testing.T) {
 			t.Fatalf("err = %v, want the interruption", err)
 		}
 		printed, _ := printedAndWarned(pw.tc)
-		if len(printed) != 0 || len(pw.index.Reasons()) != 0 {
-			t.Fatalf("printed %q and refreshed %v after the interruption", printed, pw.index.Reasons())
+		if reasons := pw.index.Reasons(); len(printed) != 0 || len(reasons) != 1 || reasons[0] != "up" {
+			t.Fatalf("printed %q and refreshed %v after the interruption, want nothing printed and one refresh", printed, reasons)
 		}
 		ref := pw.ref(t)
 		held, release := context.WithTimeout(context.Background(), lockedTimeout)
@@ -317,8 +317,11 @@ func TestRouteAddWaitsForTheRoute(t *testing.T) {
 		}
 	})
 
-	t.Run("a signal during the wait ends the command with the cancellation, the route kept, the locks released", func(t *testing.T) {
+	t.Run("a signal during the wait ends the command with the cancellation, the route kept, the overview refreshed, the locks released", func(t *testing.T) {
 		rw := newRouteWorld(t)
+		if hasFile(rw.RouterState.IndexFile) {
+			t.Fatal("the overview page exists before route add")
+		}
 		ctx, cancel := context.WithCancelCause(context.Background())
 		defer cancel(nil)
 		waitWith(rw.tc, &waitClient{router: interrupting(cancel), target: status(200)})
@@ -329,6 +332,9 @@ func TestRouteAddWaitsForTheRoute(t *testing.T) {
 		}
 		if got := rw.routes(t); len(got) != 1 || !hasFile(rw.file("web")) {
 			t.Fatalf("recorded %+v", got)
+		}
+		if !hasFile(rw.RouterState.IndexFile) {
+			t.Fatal("the overview page was not refreshed after the interruption")
 		}
 		ref := worktree.Ref{RepositoryID: rw.ref.RepositoryID, WorktreeID: rw.ref.WorktreeID, Slug: rw.ref.Slug}
 		held, release := context.WithTimeout(context.Background(), lockedTimeout)

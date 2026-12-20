@@ -139,6 +139,9 @@ func RouteAddWithContext(ctx context.Context, cctx *CommandContext, modes RouteM
 		worktree.ServiceRoute{Service: route.Name, Subdomain: route.Subdomain, Path: route.Path, URL: url, Port: route.Port},
 		layout.WorktreeHost(locked.Slug, locked.Domain), true)})
 	if err != nil {
+		// The route is recorded and written: the overview lists it even
+		// though the command is interrupted.
+		refreshAfterInterrupt(ctx, func(ctx context.Context) { refreshOverviewBestEffort(ctx, cctx, "route add") })
 		return err
 	}
 	if healed {

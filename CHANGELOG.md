@@ -118,9 +118,9 @@ release may change commands, output and exit codes. [Upgrading to
 - The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
   of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
 - `up`, `dev` and `route add` wait for the router to load a route before
-  printing it, usually about two seconds, about ten when a route never loads; a service that isn't
-  answering yet, or a route that never loads, is still printed with a note on
-  stderr, and `route add` keeps the route and exits 0
+  printing it, usually about two seconds, about ten when a route never loads; a
+  service that isn't answering yet, or a route that never loads, is still
+  printed with a note on stderr, and `route add` keeps the route and exits 0
   ([#346](https://github.com/sofired/treerig/pull/346);
   [upgrading](docs/upgrading-to-1.0.md#output)).
 

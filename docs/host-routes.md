@@ -30,10 +30,11 @@ service's; `treerig doctor` only reports it. A recorded route whose file is
 missing is reported by `doctor` and not recreated by the repair: run `treerig
 route add` again with the same name, port, subdomain and path (`treerig route ls`
 shows the URL) and it writes the file and changes nothing else. `route add`
-waits for the router to load the route (about ten seconds when it never does) before it says where it
-routes; a route that doesn't load in that time is kept, with a warning, and the
-command exits 0 ([Routing](routing.md#waiting-for-the-router)). `up` and `down`
-leave host routes alone, so a route survives `down` (the process on the host is
+waits for the router to load the route (about ten seconds when it never does)
+before it says where it routes; a route that doesn't load in that time is kept,
+with a warning, and the command exits 0
+([Routing](routing.md#waiting-for-the-router)). `up` and `down` leave host
+routes alone, so a route survives `down` (the process on the host is
 not treerig's to stop) and the hostname answers `502 Bad Gateway` until something
 listens on the port. `remove` removes them before the registration.
 `treerig status` (a row named `<name> (host route)`; `status --json` marks it

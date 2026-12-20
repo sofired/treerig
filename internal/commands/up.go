@@ -300,10 +300,15 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 // whole session, so it holds it during the wait; `up` takes none. A route that
 // is loaded but whose service does not answer is still printed: stdout stays
 // the same table for a script. A signal during the wait ends it with the
-// cancellation, before anything is printed. `up` and `dev` both call it.
+// cancellation, before anything is printed; the services are started by then,
+// so the overview is still refreshed, for at most interruptedRefreshBound.
+// `up` and `dev` both call it.
 func announceUp(ctx context.Context, cctx *CommandContext, index Index, host string, routerPort int, outcome *upOutcome) error {
 	results, err := cctx.awaitRoutes(ctx, routerPort, outcome.Routes)
 	if err != nil {
+		// The services are started and the card written: the overview shows
+		// them even though the command is interrupted.
+		refreshAfterInterrupt(ctx, func(ctx context.Context) { index.RefreshBestEffort(ctx, "up") })
 		return err
 	}
 	cctx.Logger.Info(host + " is up.")
