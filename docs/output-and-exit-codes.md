@@ -21,9 +21,10 @@ inside a repository, `treerig list` ends with the page's address when the router
 serves this root's URLs (`Every repository: 'treerig list --all', or
 http://treerig.localhost`, with the router's port when it is not 80); with
 `--all` it does not, since it already lists everything. `--json` prints neither.
-`treerig worktree list` and `treerig index` are hidden stubs for one release:
-each prints a pointer to `list` (`[treerig] ERROR: 'treerig index' is now
-'treerig list --all'.`) on stderr, nothing on stdout, and exits 1.
+`treerig worktree list`, `treerig worktree remove` and `treerig index` are hidden
+stubs for one release: each prints a pointer to `list` or `remove`
+(`[treerig] ERROR: 'treerig index' is now 'treerig list --all'.`) on stderr,
+nothing on stdout, and exits 1.
 
 `worktree rename` writes only its notice, to stderr, and nothing to stdout.
 

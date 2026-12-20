@@ -318,7 +318,7 @@ func testProgramFind(name string) *cobra.Command {
 }
 
 func TestDevTeardownIsHiddenButAccepted(t *testing.T) {
-	remove, _, _ := testProgramFind("worktree").Find([]string{"remove"})
+	remove := testProgramFind("remove")
 	flag := remove.Flags().Lookup("dev-teardown")
 	if flag == nil || !flag.Hidden {
 		t.Fatalf("--dev-teardown = %+v, want a hidden flag", flag)
@@ -341,6 +341,7 @@ func TestRemovedCommandStubs(t *testing.T) {
 		{[]string{"urls"}, "status"},
 		{[]string{"index"}, "list --all"},
 		{[]string{"worktree", "list"}, "list"},
+		{[]string{"worktree", "remove"}, "remove"},
 	}
 	for _, stub := range stubs {
 		path := strings.Join(stub.path, " ")

@@ -121,10 +121,11 @@ func TestJSONOutputThroughTheProgram(t *testing.T) {
 		}
 	})
 
-	t.Run("index --json and worktree list --json get the pointer to list, exit 1, and print no document", func(t *testing.T) {
+	t.Run("index --json, worktree list --json and worktree remove --json get their pointer, exit 1, and print no document", func(t *testing.T) {
 		for args, pointer := range map[string]string{
-			"index --json":         "'treerig index' is now 'treerig list --all'.",
-			"worktree list --json": "'treerig worktree list' is now 'treerig list'.",
+			"index --json":           "'treerig index' is now 'treerig list --all'.",
+			"worktree list --json":   "'treerig worktree list' is now 'treerig list'.",
+			"worktree remove --json": "'treerig worktree remove' is now 'treerig remove'.",
 		} {
 			code, stdout, stderr := run(strings.Fields(args)...)
 			if code != 1 || stdout != "" || stderr != "[treerig] ERROR: "+pointer+"\n" {

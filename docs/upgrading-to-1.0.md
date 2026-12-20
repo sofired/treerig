@@ -23,6 +23,7 @@ line for each pull request that changed what you see.
 | `treerig worktree list` | `treerig list` |
 | `treerig worktree list --all` | `treerig list --all` |
 | `treerig worktree list --json` | `treerig list --json` |
+| `treerig worktree remove` | `treerig remove` (alias `rm`), with the same flags, prompt and exit codes; it keeps the worktree's directory |
 | `treerig index` | `treerig list --all`; add `--refresh` to rebuild the overview page (0.1.0's index page) |
 | `treerig index --json` | `treerig list --all --json`; add `--refresh` to rebuild the overview page, as `index --json` did |
 | `treerig urls` | `treerig status` |
@@ -33,10 +34,6 @@ example, `[treerig] ERROR: 'treerig urls' is now 'treerig status'.` on stderr,
 nothing on stdout, and exits 1, with or without `--json`. A pipeline such as
 `treerig urls --json | jq …` still exits 0 unless the shell has `set -o
 pipefail`.
-
-New command: `treerig remove` (alias `rm`) is the same command as `treerig
-worktree remove`, with the same flags, prompt and exit codes, and it keeps
-the worktree's directory. Use either name.
 
 ## Output
 
