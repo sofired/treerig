@@ -16,7 +16,7 @@ leaves it alone. It joins each using worktree's *own* network under its name,
 so `mailpit:1025` reaches the same Mailpit from every worktree, and a service
 of one worktree still cannot resolve a service of another. Its resources carry
 the repository's ownership labels and a `shared` label, and never a worktree's:
-`worktree remove` and `down` cannot list one, and only `treerig shared down`
+`remove` and `down` cannot list one, and only `treerig shared down`
 removes it. It is the one thing that outlives the worktrees that use it.
 
 ## Declaring shared services
@@ -62,7 +62,7 @@ A shared definition must not depend on the checkout that started it. `build:`
 is refused, and so is a bind mount (or a config or secret `file:`) whose
 source is inside any worktree of the repository: the project directory and
 every relative path resolve to whichever worktree starts the service first,
-which `worktree remove` can delete. Images, named volumes and absolute paths
+which `remove` can delete. Images, named volumes and absolute paths
 outside every worktree are fine. Whatever the service `depends_on` in the
 shared file starts with it, and is labelled and handled the same way. The
 file is read with only variables that mean the same in every worktree:
@@ -129,7 +129,7 @@ hooks (which may send mail), `up` connects the shared container, under the
 shared name as an alias, to each of the worktree's own networks that a running
 `used-by` container is on, proven by the worktree's ownership labels. It does
 not connect it to anything else. `down` disconnects first and then stops the
-worktree; `worktree remove` disconnects before it reaps anything. Compose
+worktree; `remove` disconnects before it reaps anything. Compose
 leaves a network that something is still attached to, so this order is what
 lets a worktree's network be removed while the shared service keeps running.
 The worktrees never see one another's services: `web` calling `api` resolves
@@ -223,7 +223,7 @@ sets its own), re-verifies each resource before it removes it, and never goes
 through any worktree's Compose file. It does not ask whether worktrees are
 using the service: it is the explicit stop, and says how many were left
 without one. It is the only way a shared service's data is deleted; `--volumes`
-asks for a typed confirmation (the phrase it prints, as `worktree remove` does)
+asks for a typed confirmation (the phrase it prints, as `remove` does)
 that lists the volumes by name, and `--yes` skips it. Without names it removes
 every volume of the shared stack, mounted or not. With names it removes only
 the volumes a selected container mounts, so a stopped sibling's data is kept;

@@ -45,7 +45,7 @@ the worktree's directory. Use either name.
   adds keep it (`[treerig] ERROR: …`, or `[trig] ERROR: …` when run as `trig`). A
   script that matched `[treerig]` on stderr matches `[treerig] ERROR:` or
   `[treerig] WARNING:` instead.
-- `up`, `dev`, `down`, `router down`, `shared up`, `worktree remove` and
+- `up`, `dev`, `down`, `router down`, `shared up`, `remove` and
   `worktree rename` no longer print Docker Compose's own progress: pass `-v` to
   see it, on stderr ([Verbose output](output-and-exit-codes.md#verbose-output)).
   A failure still quotes the last 50 lines of it.
@@ -122,7 +122,7 @@ script:
   `shared down` and `worktree unlock --shared` used to warn and carry on.
 - A `treerig.toml`, found or named with `--config`, must be a regular file of
   at most 1 MiB, so `--config <(…)` is refused. `list`, `status <worktree>`,
-  `shared down`, `worktree remove <worktree>` and `worktree unlock` warn about
+  `shared down`, `remove <worktree>` and `worktree unlock` warn about
   such a file and go on without it (`status <worktree>` still reads the named
   worktree's own `treerig.toml`).
 - The `treerig.toml` a command finds is the one of the repository you run it
@@ -151,7 +151,7 @@ and the file must be a regular file.
   <path>.`
 - Outside any repository nothing is found, so `config validate` and `config
   show` need `--config` there. Commands that already work without a
-  `treerig.toml` (`list`, `worktree unlock`, `worktree remove <worktree>`)
+  `treerig.toml` (`list`, `worktree unlock`, `remove <worktree>`)
   are unaffected.
 - A source tree with no `.git` (a tarball, a `git archive`, a container mount)
   now finds nothing, even with a `treerig.toml`: run `git init` in it, or pass
@@ -176,19 +176,19 @@ own confirmation. treerig resolves the worktree you name for it, and for a
 registered worktree passes it the `treerig.toml` it reads first. Pin a newer
 release once there is one.
 
-`worktree remove` now asks the pinned binary which removal contract it speaks
+`remove` now asks the pinned binary which removal contract it speaks
 before it runs it, and refuses, removing nothing, a pin that answers a newer
 contract than this treerig knows (update treerig, or pin an older release), one
 that does not answer within 30 seconds and one whose answer treerig does not
 recognise (pin it again). A pin that speaks the contract takes neither
-`--domain` nor `--label-namespace`: with one of them `worktree remove` refuses
+`--domain` nor `--label-namespace`: with one of them `remove` refuses
 before running it. Name the worktree by its UUID or host instead of using
 `--domain`, and leave `--label-namespace` out, since the pin reads the label
 namespace from the registration. For a pin newer than treerig, update treerig or
 pin a release this build knows: `treerig teardown pin --release <version>`.
 
 A 0.1.x pin, which cannot answer, is no longer given your arguments as they
-stand. `worktree remove` finds the worktree itself (the one you named by slug,
+stand. `remove` finds the worktree itself (the one you named by slug,
 UUID, host or path, or the one you are in), changes into its repository's main
 worktree, and runs the pin there as `worktree remove <uuid>` with
 `--config <that worktree's treerig.toml>` (or the `--config` you gave), `--yes`
@@ -216,5 +216,5 @@ name the worktree, rather than pointing Git at it with `GIT_DIR`.
 ## Stored state
 
 Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal
-marker while `worktree remove` runs; a 0.1.x pin writes none, which is harmless
+marker while `remove` runs; a 0.1.x pin writes none, which is harmless
 ([Older builds](state-words.md#older-builds)).

@@ -35,11 +35,11 @@ var startLifecycle = func(log logger.Logger) *lifecycle.Lifecycle {
 // with args[0] the program path — the way os.Args is shaped.
 //
 // It never lets a verb replace this process's image: commands.Env.Executable
-// and .Exec are left nil, so `worktree remove`'s teardown gate (#146) and its
+// and .Exec are left nil, so `remove`'s teardown gate (#146) and its
 // relocate-and-reexec (#7) always skip here. This is deliberate, not an oversight —
 // Main is what every in-process test calls (golden_test.go among
 // them), and any of those may be the process running
-// `worktree remove` in-process. A go test binary handed a real Exec would
+// `remove` in-process. A go test binary handed a real Exec would
 // replace itself with a copy of itself and re-run with argv `worktree
 // remove --yes` — no -test.run filter — which restarts the whole suite in
 // place rather than the real treerig CLI; #7's own fix shipped this bug once
@@ -48,7 +48,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layou
 	return runMain(args, stdin, stdout, stderr, getenv, nil, nil, nil, "")
 }
 
-// MainProcess is Main for the one caller allowed to hand `worktree remove`
+// MainProcess is Main for the one caller allowed to hand `remove`
 // the primitives that replace this process's image, and with them the teardown
 // gate that fails closed: cmd/treerig's own main().
 // Only there is "this process" guaranteed to be a real treerig build rather

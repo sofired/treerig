@@ -52,7 +52,7 @@ Past reviews whose findings were fixed, roughly in order of how often:
 
 These were raised before and rejected for good reasons.
 
-- **Deliberate tolerance in recovery paths.** `worktree remove`, `down` and `doctor` must keep working on broken
+- **Deliberate tolerance in recovery paths.** `remove`, `down` and `doctor` must keep working on broken
   state, so they treat unreadable optional data as absent on purpose. Report it only if it can remove something the
   worktree doesn't own, or follows a symlink or path outside the state it owns.
 - **Route files treerig didn't write.** Not validating or removing one is the design. Code that reads, parses or
