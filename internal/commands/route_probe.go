@@ -1,7 +1,6 @@
 package commands
 
-// The route probe `doctor` and the wait of `up` and `route add` share
-// (docs/design/routing.md, decision 13). There is no Traefik API, so the
+// `doctor`'s route probe (docs/design/routing.md, decision 13). There is no Traefik API, so the
 // response itself is the evidence: the proxy's own 404 means the route is not
 // loaded, and a 502, 503 or 504 means the route is loaded but its target is
 // down or unreachable. Nothing here takes a lock or writes.
@@ -39,7 +38,9 @@ const routeProbeParallelism = 8
 type routeClock interface {
 	// Now is the current time.
 	Now() time.Time
-	// Wait blocks for d, or until ctx ends, and reports whether d passed.
+	// Wait blocks for d, or until ctx ends, and reports whether d passed: it
+	// returns false only when ctx ended. An implementation stops any timer it
+	// starts.
 	Wait(ctx context.Context, d time.Duration) bool
 }
 
