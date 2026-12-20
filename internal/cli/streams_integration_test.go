@@ -533,7 +533,7 @@ backup  = "./backup.sh"
 		}
 
 		missing := filepath.Join(cwd, "nowhere", "treerig.toml")
-		for _, args := range [][]string{{"list"}, {"worktree", "unlock", "nobody"}, {"worktree", "remove", "--yes", "--dev-teardown", "nobody"}} {
+		for _, args := range [][]string{{"list"}, {"worktree", "unlock", "nobody"}, {"remove", "--yes", "--dev-teardown", "nobody"}} {
 			result := runTreerig(t, binary, cwd, append(args, "--config", missing), treerigOptions{})
 			if result.Code != 1 || result.Stdout != "" || !strings.HasSuffix(result.Stderr, "ERROR: No treerig.toml at "+missing+".\n") {
 				t.Errorf("%v --config <missing> = %+v", args, result)
@@ -555,9 +555,9 @@ backup  = "./backup.sh"
 
 		// Names complete too: an empty registry offers none, and says so with
 		// the directive alone.
-		complete := runTreerig(t, binary, cwd, []string{"__complete", "worktree", "remove", ""}, treerigOptions{})
+		complete := runTreerig(t, binary, cwd, []string{"__complete", "remove", ""}, treerigOptions{})
 		if complete.Code != 0 || complete.Stdout != ":36\n" {
-			t.Errorf("__complete worktree remove = %+v", complete)
+			t.Errorf("__complete remove = %+v", complete)
 		}
 	})
 

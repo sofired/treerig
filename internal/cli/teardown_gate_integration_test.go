@@ -2,7 +2,7 @@
 
 package cli_test
 
-// The teardown gate of `remove`, `worktree remove` and `rm` through real
+// The teardown gate of `remove` and `rm` through real
 // processes (#146, docs/design/teardown.md): it refuses without a pin, runs the pinned build
 // and not the one that was invoked, keeps the caller's argv[0], maps a stored
 // binary that cannot be executed, and treats --dev-teardown as a flag and
@@ -63,7 +63,7 @@ func TestTeardownGate(t *testing.T) {
 			// The escape hatch is a flag and nothing else: no variable turns it on.
 			"with variables that might name the escape hatch": {env: map[string]string{"TREERIG_DEV_TEARDOWN": "1", "TREERIG_DEVTEARDOWN": "1", "DEV_TEARDOWN": "1"}},
 		} {
-			result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, opts)
+			result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, opts)
 			if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
 				t.Fatalf("%s: remove = %+v", name, result)
 			}
@@ -73,7 +73,7 @@ func TestTeardownGate(t *testing.T) {
 				t.Errorf("%s: %v; a refusal must write nothing", name, err)
 			}
 		}
-		named := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes", "feature-login"}, treerigOptions{})
+		named := runTreerig(t, invoked, dir, []string{"remove", "--yes", "feature-login"}, treerigOptions{})
 		if named.Code != 1 || !strings.HasPrefix(named.Stderr, "[treerig] ERROR: Refusing to remove the worktree feature-login: this is a development build") {
 			t.Fatalf("named remove = %+v", named)
 		}
@@ -81,7 +81,7 @@ func TestTeardownGate(t *testing.T) {
 
 	t.Run("with no pin, a release build removes with itself, relocated through bin/, and says nothing about a pin", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
-		result := runTreerig(t, released, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{timeout: 60 * time.Second})
+		result := runTreerig(t, released, dir, []string{"remove", "--yes"}, treerigOptions{timeout: 60 * time.Second})
 		// Past the gate, the removal needs no treerig.toml, and stops because
 		// the scratch directory is no Git worktree and no worktree was named.
 		if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, "[treerig] ERROR: There is no worktree to remove here: ") ||
@@ -99,13 +99,13 @@ func TestTeardownGate(t *testing.T) {
 
 	t.Run("a pin wins for a release build, and --dev-teardown bypasses it with the warning", func(t *testing.T) {
 		dir, stored := pinnedRoot(t)
-		result := runTreerig(t, released, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		result := runTreerig(t, released, dir, []string{"remove", "--yes"}, treerigOptions{})
 		want := "Running the pinned teardown binary " + stored + " (release pinned-label) to remove this worktree.\n" +
 			"Running as the pinned teardown binary (version pinned-test).\n"
 		if result.Code != 1 || !strings.HasPrefix(result.Stderr, want) {
 			t.Fatalf("remove = %+v\nwant stderr to start with\n%s", result, want)
 		}
-		bypass := runTreerig(t, released, dir, []string{"worktree", "remove", "--yes", "--dev-teardown"}, treerigOptions{})
+		bypass := runTreerig(t, released, dir, []string{"remove", "--yes", "--dev-teardown"}, treerigOptions{})
 		warning := "[treerig] WARNING: Removing with this build's own code (version 0.1.0-rc.3, sha256 " + fileSHA256(t, released) + ")"
 		if bypass.Code != 1 || !strings.HasPrefix(bypass.Stderr, warning) || strings.Contains(bypass.Stderr, "pinned teardown binary (version") {
 			t.Fatalf("--dev-teardown on a release build = %+v", bypass)
@@ -114,7 +114,7 @@ func TestTeardownGate(t *testing.T) {
 		if err := os.WriteFile(stored, []byte("tampered"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		broken := runTreerig(t, released, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		broken := runTreerig(t, released, dir, []string{"remove", "--yes"}, treerigOptions{})
 		if broken.Code != 1 || !strings.HasPrefix(broken.Stderr, "[treerig] ERROR: Refusing to remove this worktree: the pinned teardown binary "+stored+" has sha256 ") {
 			t.Fatalf("broken pin = %+v", broken)
 		}
@@ -122,7 +122,7 @@ func TestTeardownGate(t *testing.T) {
 
 	t.Run("runs the pinned build, not the one that was invoked, under the caller's name", func(t *testing.T) {
 		dir, stored := pinnedRoot(t)
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{argv0: "trig"})
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{argv0: "trig"})
 		want := "Running the pinned teardown binary " + stored + " (release pinned-label) to remove this worktree.\n" +
 			"Running as the pinned teardown binary (version pinned-test).\n"
 		if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, want) {
@@ -140,7 +140,7 @@ func TestTeardownGate(t *testing.T) {
 		}
 	})
 
-	t.Run("the top-level remove and rm go through the same gate as worktree remove", func(t *testing.T) {
+	t.Run("remove and rm go through the same gate", func(t *testing.T) {
 		for _, name := range []string{"remove", "rm"} {
 			dir, stored := pinnedRoot(t)
 			result := runTreerig(t, invoked, dir, []string{name, "--yes"}, treerigOptions{})
@@ -165,7 +165,7 @@ func TestTeardownGate(t *testing.T) {
 
 	t.Run("the pinned build's line proves its code ran: only it knows its version", func(t *testing.T) {
 		dir, _ := pinnedRoot(t)
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
 		if !strings.Contains(result.Stderr, "(version pinned-test).") || strings.Contains(result.Stderr, "invoked-9.9.9") {
 			t.Fatalf("stderr = %q", result.Stderr)
 		}
@@ -176,7 +176,7 @@ func TestTeardownGate(t *testing.T) {
 		if err := os.WriteFile(stored, []byte("tampered"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
 		wantStart := "[treerig] ERROR: Refusing to remove this worktree: the pinned teardown binary " + stored + " has sha256 "
 		if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, wantStart) || !strings.HasSuffix(result.Stderr, ", not the pinned "+pinnedDigest+". Pin it again with `treerig teardown pin --file "+pinned+" --sha256 "+pinnedDigest+" --release pinned-label`. Nothing was removed.\n") {
 			t.Fatalf("remove = %+v", result)
@@ -189,7 +189,7 @@ func TestTeardownGate(t *testing.T) {
 		if err := os.Chmod(stored, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
 		// The probe is the first thing run, so the refusal comes before any notice.
 		wantStart := "[treerig] ERROR: Refusing to remove this worktree: could not run the pinned teardown binary " + stored + " (permission denied). " +
 			"If the filesystem holding the control home (" + filepath.Join(dir, "control-home", "control-home") + ") cannot run programs, remount it with exec, or move the control home with TREERIG_CONTROL_HOME. Nothing was removed.\n"
@@ -200,11 +200,11 @@ func TestTeardownGate(t *testing.T) {
 
 	t.Run("a pinned binary run directly proceeds only when the pin names it, and refuses --dev-teardown", func(t *testing.T) {
 		dir, stored := pinnedRoot(t)
-		direct := runTreerig(t, stored, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{argv0: "treerig"})
+		direct := runTreerig(t, stored, dir, []string{"remove", "--yes"}, treerigOptions{argv0: "treerig"})
 		if direct.Code != 1 || !strings.HasPrefix(direct.Stderr, "Running as the pinned teardown binary (version pinned-test).\n") {
 			t.Fatalf("direct = %+v", direct)
 		}
-		dev := runTreerig(t, stored, dir, []string{"worktree", "remove", "--yes", "--dev-teardown"}, treerigOptions{argv0: "treerig"})
+		dev := runTreerig(t, stored, dir, []string{"remove", "--yes", "--dev-teardown"}, treerigOptions{argv0: "treerig"})
 		if dev.Code != 1 || dev.Stdout != "" || dev.Stderr != "[treerig] ERROR: Refusing --dev-teardown: this is a pinned teardown binary. Nothing was removed.\n" {
 			t.Fatalf("--dev-teardown = %+v", dev)
 		}
@@ -212,7 +212,7 @@ func TestTeardownGate(t *testing.T) {
 		if err := os.Remove(filepath.Join(dir, "control-home", "control-home", "teardown", "pin.json")); err != nil {
 			t.Fatal(err)
 		}
-		orphan := runTreerig(t, stored, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{argv0: "treerig"})
+		orphan := runTreerig(t, stored, dir, []string{"remove", "--yes"}, treerigOptions{argv0: "treerig"})
 		if orphan.Code != 1 || !strings.Contains(orphan.Stderr, "this teardown binary "+stored+" is not the one the pin names") {
 			t.Fatalf("orphan = %+v", orphan)
 		}
@@ -221,7 +221,7 @@ func TestTeardownGate(t *testing.T) {
 	t.Run("--dev-teardown warns once, relocates this build through bin/, and needs no pin", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		digest := fileSHA256(t, invoked)
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes", "--dev-teardown"}, treerigOptions{argv0: "trig"})
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes", "--dev-teardown"}, treerigOptions{argv0: "trig"})
 		warning := "[trig] WARNING: Removing with this build's own code (version invoked-9.9.9, sha256 " + digest + "), not a pinned teardown binary: code from this build runs during the removal.\n"
 		if result.Code != 1 || result.Stdout != "" || !strings.HasPrefix(result.Stderr, warning) {
 			t.Fatalf("remove = %+v\nwant stderr to start with\n%s", result, warning)
@@ -236,11 +236,11 @@ func TestTeardownGate(t *testing.T) {
 			t.Fatalf("teardown/: %v; --dev-teardown must not touch the pin", err)
 		}
 		// Every run warns; the flag is not remembered.
-		again := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes", "--dev-teardown"}, treerigOptions{})
+		again := runTreerig(t, invoked, dir, []string{"remove", "--yes", "--dev-teardown"}, treerigOptions{})
 		if !strings.Contains(again.Stderr, "WARNING: Removing with this build's own code") {
 			t.Fatalf("second run = %+v", again)
 		}
-		plain := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		plain := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
 		if !strings.Contains(plain.Stderr, "Refusing to remove this worktree: this is a development build") {
 			t.Fatalf("a plain run after --dev-teardown = %+v; the flag must not be remembered", plain)
 		}
@@ -263,7 +263,7 @@ func TestTeardownGate(t *testing.T) {
 		if result := runTreerig(t, pinned, checkout, []string{"teardown", "pin", "--file", pinned, "--sha256", pinnedDigest, "--release", "planted", "--yes"}, opts); result.Code != 0 {
 			t.Fatalf("pin = %+v", result)
 		}
-		result := runTreerig(t, invoked, checkout, []string{"worktree", "remove", "--yes"}, opts)
+		result := runTreerig(t, invoked, checkout, []string{"remove", "--yes"}, opts)
 		want := "[treerig] ERROR: Refusing to remove this worktree: " + planted + "/ is inside the git work tree " + checkout + "/" +
 			", where a branch could plant its own teardown pin. Keep the control home outside every checkout: move TREERIG_HOME (or TREERIG_CONTROL_HOME, if you set it) to a directory that is not inside a git work tree. Nothing was removed.\n"
 		if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
@@ -291,7 +291,7 @@ func TestTeardownGate(t *testing.T) {
 		if result := runTreerig(t, pinned, dir, []string{"teardown", "pin", "--file", pinned, "--sha256", pinnedDigest, "--release", "linked", "--yes"}, opts); result.Code != 0 {
 			t.Fatalf("pin = %+v", result)
 		}
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, opts)
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, opts)
 		parent := "Running the pinned teardown binary " + filepath.Join(link, "teardown", pinnedDigest) + " (release linked) to remove this worktree.\n"
 		child := "Running as the pinned teardown binary (version pinned-test).\n"
 		if result.Code != 1 || !strings.HasPrefix(result.Stderr, parent+child) {
@@ -318,7 +318,7 @@ func TestTeardownGate(t *testing.T) {
 			if result := runTreerig(t, pinned, checkout, []string{"teardown", "pin", "--file", pinned, "--sha256", pinnedDigest, "--release", "planted", "--yes"}, opts); result.Code != 0 {
 				t.Fatalf("%s: pin = %+v", name, result)
 			}
-			result := runTreerig(t, released, checkout, []string{"worktree", "remove", "--yes"}, opts) // a release build refuses a planted pin too
+			result := runTreerig(t, released, checkout, []string{"remove", "--yes"}, opts) // a release build refuses a planted pin too
 			want := "[treerig] ERROR: Refusing to remove this worktree: " + planted + "/ is inside the git work tree " + checkout + "/" +
 				", where a branch could plant its own teardown pin. Keep the control home outside every checkout: move TREERIG_HOME (or TREERIG_CONTROL_HOME, if you set it) to a directory that is not inside a git work tree. Nothing was removed.\n"
 			if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
@@ -351,10 +351,10 @@ func TestTeardownRunGate(t *testing.T) {
 
 	t.Run("a development build with no pin refuses with the text `remove` gives, and writes nothing", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
-		viaRemove := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		viaRemove := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
 		viaRun := runTreerig(t, invoked, dir, run, treerigOptions{})
 		if viaRun.Code != 1 || viaRun.Stdout != "" || viaRun.Stderr != viaRemove.Stderr || !strings.Contains(viaRun.Stderr, "Refusing to remove this worktree: this is a development build (invoked-9.9.9)") {
-			t.Fatalf("teardown run = %+v\nworktree remove = %+v", viaRun, viaRemove)
+			t.Fatalf("teardown run = %+v\nremove = %+v", viaRun, viaRemove)
 		}
 		named := runTreerig(t, invoked, dir, []string{"teardown", "run", "--yes", "--", "feature-login"}, treerigOptions{})
 		if named.Code != 1 || !strings.HasPrefix(named.Stderr, "[treerig] ERROR: Refusing to remove the worktree feature-login: this is a development build") {
