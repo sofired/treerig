@@ -74,6 +74,9 @@ type Identities interface {
 // Options configure a Service.
 type Options struct {
 	ControlHome string
+	// Home is the user's home directory, handed to the page so it can show
+	// paths under it as "~/…"; empty shows them whole.
+	Home string
 	// RouterPort is the port the router publishes; a card's service URL on
 	// any other port is not this worktree's (serviceBelongsToHost).
 	RouterPort int
@@ -632,7 +635,7 @@ func (s *Service) Refresh(ctx context.Context) (IndexSnapshot, error) {
 		}
 		return IndexSnapshot{}, context.Cause(held)
 	}
-	if err := files.AtomicWrite(s.opts.IndexFile, []byte(RenderIndexHTML(snapshot)), 0o644); err != nil {
+	if err := files.AtomicWrite(s.opts.IndexFile, []byte(RenderIndexHTML(withHome(snapshot, s.opts.Home))), 0o644); err != nil {
 		return IndexSnapshot{}, err
 	}
 	return snapshot, nil
@@ -678,4 +681,11 @@ func (s *Service) RefreshBestEffort(ctx context.Context, reason string) {
 	if _, err := s.Refresh(ctx); err != nil {
 		s.opts.Logger.Warn(fmt.Sprintf("Could not refresh the overview after %s: %s", reason, err))
 	}
+}
+
+// withHome is snapshot with Home set, the one render input a Service holds
+// rather than takes from the registry.
+func withHome(snapshot IndexSnapshot, home string) IndexSnapshot {
+	snapshot.Home = home
+	return snapshot
 }

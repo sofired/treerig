@@ -282,6 +282,7 @@ func RouterUp(ctx context.Context, env *Env) error {
 	})
 	index := overview.NewService(overview.Options{
 		ControlHome: controlHome,
+		Home:        userHome,
 		RouterPort:  svc.Port,
 		IndexFile:   state.IndexFile,
 		Lock:        routerLockScope(state, svc.ProjectName),

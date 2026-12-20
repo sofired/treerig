@@ -191,7 +191,7 @@ func (w *upWorld) context(t *testing.T, runner *fakeDockerRunner) (*commands.Com
 // runner is a fresh fakeDockerRunner over a real process runner and the
 // world's fake daemon.
 func (w *upWorld) runner() *fakeDockerRunner {
-	return &fakeDockerRunner{Runner: osrun.New(), docker: w.docker}
+	return &fakeDockerRunner{Runner: osrun.NewWithEnviron(os.Environ()), docker: w.docker}
 }
 
 // up runs `up` against a background context, with a fake router and index.

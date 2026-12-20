@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -269,7 +270,7 @@ func TestConfigFlagIsDeclaredPerCommand(t *testing.T) {
 // even "--help".
 func TestConfigEatsTheNextToken(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := Main([]string{"treerig", "status", "--config", "--help"}, strings.NewReader(""), &stdout, &stderr, func(string) (string, bool) { return "", false })
+	code := Main([]string{"treerig", "status", "--config", "--help"}, strings.NewReader(""), &stdout, &stderr, func(string) (string, bool) { return "", false }, os.Environ())
 	got := stderr.String()
 	if code != 1 || stdout.Len() != 0 || !strings.HasPrefix(got, "[treerig] ERROR: No treerig.toml at /") || !strings.HasSuffix(got, "/--help.\n") {
 		t.Errorf("exit %d, stdout %q, stderr %q; want the missing-file error for a file named --help", code, stdout.String(), got)
@@ -350,7 +351,7 @@ func TestRemovedCommandStubs(t *testing.T) {
 			for _, extra := range [][]string{nil, {"--json"}, {"--help"}, {"-v"}, {"--config", "x.toml"}, {"--all", "--refresh"}, {"somewhere", "--unknown"}} {
 				args := append(append([]string{"treerig"}, stub.path...), extra...)
 				var stdout, stderr bytes.Buffer
-				code := Main(args, strings.NewReader(""), &stdout, &stderr, func(string) (string, bool) { return "", false })
+				code := Main(args, strings.NewReader(""), &stdout, &stderr, func(string) (string, bool) { return "", false }, os.Environ())
 				if code != 1 || stdout.Len() != 0 || stderr.String() != "[treerig] ERROR: "+pointer("treerig")+"\n" {
 					t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, stdout.String(), stderr.String())
 				}
@@ -358,7 +359,7 @@ func TestRemovedCommandStubs(t *testing.T) {
 
 			t.Run("it names the command it was invoked as", func(t *testing.T) {
 				var stderr bytes.Buffer
-				code := Main(append([]string{"trig"}, stub.path...), strings.NewReader(""), io.Discard, &stderr, func(string) (string, bool) { return "", false })
+				code := Main(append([]string{"trig"}, stub.path...), strings.NewReader(""), io.Discard, &stderr, func(string) (string, bool) { return "", false }, os.Environ())
 				if code != 1 || stderr.String() != "[trig] ERROR: "+pointer("trig")+"\n" {
 					t.Errorf("exit %d, stderr %q", code, stderr.String())
 				}
@@ -366,7 +367,7 @@ func TestRemovedCommandStubs(t *testing.T) {
 
 			t.Run("help about it gives the pointer too", func(t *testing.T) {
 				var stdout bytes.Buffer
-				code := Main(append([]string{"treerig", "help"}, stub.path...), strings.NewReader(""), &stdout, io.Discard, func(string) (string, bool) { return "", false })
+				code := Main(append([]string{"treerig", "help"}, stub.path...), strings.NewReader(""), &stdout, io.Discard, func(string) (string, bool) { return "", false }, os.Environ())
 				if code != 0 || !strings.HasPrefix(stdout.String(), pointer("treerig")+"\n") {
 					t.Errorf("exit %d, stdout %q", code, stdout.String())
 				}
@@ -499,7 +500,7 @@ func TestVerboseReachesTheLoggerAndTheRunner(t *testing.T) {
 // TestTracedRunnerStillQuiesces is -v not costing a mutation its proof that
 // every child was reaped: lifecycle asks the runner for Quiesce.
 func TestTracedRunnerStillQuiesces(t *testing.T) {
-	traced := docker.Traced(osrun.New(), func(string) {})
+	traced := docker.Traced(osrun.NewWithEnviron(os.Environ()), func(string) {})
 	q, ok := traced.(lifecycle.Quiescer)
 	if !ok {
 		t.Fatal("the traced runner is not a lifecycle.Quiescer")

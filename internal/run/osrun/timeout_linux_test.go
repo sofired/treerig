@@ -45,7 +45,7 @@ func TestRunnerTimeoutWhenTheDrainFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runner := New()
+	runner := NewWithEnviron(os.Environ())
 	runner.drainBudget = func(time.Duration, bool) time.Duration { return 500 * time.Millisecond }
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -91,7 +91,7 @@ func TestRunnerOutputOverflowDrainsTheGroup(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	result, err := New().Run(context.Background(), run.Spec{
+	result, err := NewWithEnviron(os.Environ()).Run(context.Background(), run.Spec{
 		Command: script, Output: run.Capture, AllowFailure: true,
 		OutputLimit: 1024, KillAfter: 300 * time.Millisecond, Timeout: 30 * time.Second, Label: "probe",
 	})
