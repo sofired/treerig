@@ -306,6 +306,33 @@ type upOutcome struct {
 	Hooks []config.HookStage
 }
 
+// writeIndexCard builds the worktree's index card from what `up` holds and
+// writes it under the control home. It records the services that have a route
+// URL (allRoutes.ServiceURLs()), each with its index label and purpose: Label
+// and Purpose are "" for a service that has no [service.<name>.index] block,
+// which keeps it off the page as a link. The card lists services only: a host
+// process is no container for the index to count (the index shows host routes
+// from the record).
+func writeIndexCard(cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, host, labelNamespace string, allRoutes worktreeRoutes) error {
+	cardURLs := allRoutes.ServiceURLs()
+	services := make([]card.IndexService, len(cardURLs))
+	for i, entry := range cardURLs {
+		var label, purpose string
+		if entry.Label != nil {
+			label = *entry.Label
+		}
+		if entry.Purpose != nil {
+			purpose = *entry.Purpose
+		}
+		services[i] = card.IndexService{Name: entry.Service, URL: entry.URL, Label: label, Purpose: purpose}
+	}
+	return card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
+		Project: cctx.Loaded.Config.Project.Name, Domain: registration.Domain,
+		Slug: ref.Slug, Host: host, Root: registration.Root, Branch: registration.Branch,
+		LabelNamespace: labelNamespace, Services: services, UpdatedAt: card.Timestamp(time.Now()),
+	})
+}
+
 // upLocked is `up`'s mutation, for a caller that already holds the worktree's
 // operation lock (mutate, or a hold that spans more than `up`, such as a
 // rename's). registration and ref are the ones to bring up, as they read now:
@@ -412,32 +439,7 @@ func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.
 	hookRoutes := allRoutes.All()
 	urls := allRoutes.URLs()
 
-	// Every declared service is recorded, not only the ones with a
-	// [service.<name>.index] block (#16): Label (and Purpose alongside it) is
-	// "" for one that never opted in, which keeps it off the page as a
-	// link but still lets the index count it — a stopped, unindexed
-	// service must still turn a running row into partly running, since it is a
-	// real declared service that is not answering, not one the page
-	// simply never knew about. See card.IndexService's own comment.
-	// The card lists the services only: a host process is no container for
-	// the index to count (the index shows host routes from the record).
-	cardURLs := allRoutes.ServiceURLs()
-	services := make([]card.IndexService, len(cardURLs))
-	for i, entry := range cardURLs {
-		var label, purpose string
-		if entry.Label != nil {
-			label = *entry.Label
-		}
-		if entry.Purpose != nil {
-			purpose = *entry.Purpose
-		}
-		services[i] = card.IndexService{Name: entry.Service, URL: entry.URL, Label: label, Purpose: purpose}
-	}
-	if err := card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
-		Project: cctx.Loaded.Config.Project.Name, Domain: registration.Domain,
-		Slug: ref.Slug, Host: host, Root: registration.Root, Branch: registration.Branch,
-		LabelNamespace: ownNamespace, Services: services, UpdatedAt: card.Timestamp(time.Now()),
-	}); err != nil {
+	if err := writeIndexCard(cctx, registration, ref, host, ownNamespace, allRoutes); err != nil {
 		return nil, err
 	}
 
