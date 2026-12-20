@@ -66,6 +66,12 @@ the worktree's directory. Use either name.
   `remove: would refuse` or `remove: will run this build (a release; no pin
   needed)`, not `worktree remove: …`. A script that matched the old text matches
   `remove:` instead.
+- `up` and `route add` take up to 10 seconds longer, and wait before they
+  print, while the router loads the new route: a script that reads the URLs
+  from `up` and requests one at once now finds it answering, and one that timed
+  `up` sees the wait. A route whose service isn't up yet is still printed on
+  stdout, with a note on stderr, so the output stays the same table
+  ([Routing](routing.md#waiting-for-the-router)).
 - `down` in a worktree with nothing running says `<host> is not running.
   Nothing to stop.`; it says `<host> is down.` only when it stopped something.
 - A closed stdout or stderr (`treerig up 2>&1 | head -5`) no longer ends a

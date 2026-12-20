@@ -649,12 +649,24 @@ feature-x.myapp.localhost is running.
 
 The lines before the blank one are stderr; the rest is stdout, and its URLs are
 plain. Before printing them, after the locks are released, `up` waits up to 10
-seconds for the router to have loaded each route, by the rule `doctor`'s route
-probe uses (a 404 counts as the router's own only when the target answers
-differently when asked directly). A route that is loaded but whose service
-doesn't answer yet is still printed, so stdout stays a stable table for
-scripts; this is the one case principle 6 allows, and stderr adds `web isn't
-answering yet: http://feature-x.myapp.localhost`. A worktree with no routed
+seconds for the router to have loaded the route of each service it started. It
+probes them in parallel under one deadline, each request cut short after a
+couple of seconds, at `127.0.0.1` with the route's `Host` header (never
+`localhost`), by the rule `doctor`'s route probe uses: a 404 counts as the
+router's own only when the target answers differently when asked directly. The
+10 seconds are spent only while the router answers 404 and the target answers
+differently; any other answer ends the wait, and `doctor` keeps its own retry
+rule. A route that is loaded but whose service
+doesn't answer yet (the router answers 502, 503 or 504) is still printed, so
+stdout stays a stable table for scripts; this is the one case principle 6
+allows, and stderr adds `web isn't answering yet:
+http://feature-x.myapp.localhost`. A route still not loaded when the 10 seconds
+end is printed too, with a warning on stderr; on Docker Desktop for macOS it
+says to restart the router (`router down`, then `router up`), elsewhere to run
+`doctor`. Ctrl-C during the wait exits 130 with the locks already released.
+`route add` waits the same way for its own route, keeps it when the wait ends,
+warns and exits 0.
+A worktree with no routed
 service prints `No
 service is routed: add a [service.<name>] table to treerig.toml.` on stderr and
 no table.

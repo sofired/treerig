@@ -114,6 +114,12 @@ release may change commands, output and exit codes. [Upgrading to
   ([#336](https://github.com/sofired/treerig/pull/336)).
 - The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
   of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
+- `up` and `route add` wait up to 10 seconds, after releasing their locks, for
+  the router to load a route before they print it, so a URL printed is one that
+  answers (a service that isn't up yet is still printed, with a note on stderr);
+  `route add` keeps a route the router never loads, warns and exits 0
+  ([#345](https://github.com/sofired/treerig/pull/345);
+  [upgrading](docs/upgrading-to-1.0.md#output)).
 
 ### Fixed
 

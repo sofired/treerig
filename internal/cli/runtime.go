@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"net/http"
 	"os"
 	"runtime"
 
@@ -19,6 +20,17 @@ import (
 // MainProcess sets it once, at process start, to the real osrun runner; Main
 // leaves it alone, so a test that wants real subprocesses sets it in TestMain.
 var newRunner func(environ []string) run.Runner
+
+// routeClient is the HTTP client `up` and `route add` wait on a router with
+// (commands.Env.RouteClient). MainProcess sets it once, at process start; Main
+// leaves it nil, so no in-process test sends a request to a router and the
+// wait is skipped there. A redirect is an answer, so none is followed.
+var routeClient *http.Client
+
+// newRouteClient builds the client MainProcess puts in routeClient.
+func newRouteClient() *http.Client {
+	return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
 
 // envBuilder returns a program.buildEnv closure: everything it closes
 // over is fixed for the whole invocation except configPath, which is only
@@ -46,7 +58,7 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 		if execFn != nil {
 			chdir = os.Chdir
 		}
-		return &commands.Env{
+		env := &commands.Env{
 			CommandName: commandName,
 			Invocation:  invocation,
 			Logger:      console,
@@ -68,7 +80,12 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 			Chdir:       chdir,
 			Releases:    releases,
 			PasswdHome:  passwdHome,
-		}, nil
+		}
+		// Set apart: a nil *http.Client in the interface field is not nil.
+		if routeClient != nil {
+			env.RouteClient = routeClient
+		}
+		return env, nil
 	}
 }
 

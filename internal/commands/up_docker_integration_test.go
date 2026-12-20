@@ -70,6 +70,11 @@ seed = "./hooks/record"
 // so suites running at the same moment would otherwise race for the same ports.
 var walkRouterRange = layout.PortRange{Low: 30850, High: 30899}
 
+// walkRouteWait is how long `up` waits, in the walk fixtures, for the test
+// router to load a route: past Traefik's file throttle of about 2 s, and far
+// short of the ten seconds a user gets.
+const walkRouteWait = 5 * time.Second
+
 // walk is one checkout and one test router on a real daemon.
 type walk struct {
 	base, checkout, controlHome, namespace, log string
@@ -173,6 +178,10 @@ func newWalkFixture(t *testing.T, namePrefix, branch, tomlBody, compose string) 
 	w.env = &commands.Env{
 		CommandName: "treerig", Invocation: "treerig up", Logger: logger.Silent{}, Getenv: getenv,
 		Environ: os.Environ(), Cwd: w.checkout, Runner: osrun.NewWithEnviron(os.Environ()), OS: runtime.GOOS,
+		// `up` waits for the test router to load its routes, for a short while
+		// only: a service that never answers must not hold a test for ten seconds.
+		RouteClient: &http.Client{Timeout: walkRouteWait, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		RouteWait:   walkRouteWait,
 	}
 	// Home is the treerig root the getenv above resolves (HOME/.treerig), so the
 	// router this walk starts is labelled as this walk's own (#82) — what
@@ -384,6 +393,11 @@ func TestUpDownRemoveOnARealDaemon(t *testing.T) {
 
 	result := w.up(t)
 
+	// `up` returns only once the router has loaded the route, so the first
+	// request, with no retry, is answered: well within the wait it was given.
+	if status, body := w.get(host); status != http.StatusOK || body != "hello from api\n" {
+		t.Fatalf("the first request after up answered %d %q", status, body)
+	}
 	if !slices.Equal(stageNames(result), []string{"prepare", "seed"}) || !slices.Equal(w.stages(t), []string{"prepare", "seed"}) {
 		t.Fatalf("hooks = %v, log = %v", result.Hooks, w.stages(t))
 	}

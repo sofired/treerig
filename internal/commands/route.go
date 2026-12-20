@@ -132,11 +132,21 @@ func RouteAddWithContext(ctx context.Context, cctx *CommandContext, modes RouteM
 
 	refreshOverviewBestEffort(ctx, cctx, "route add")
 	url := hostRouteURL(cctx, locked, route)
+	// The route is recorded and written; what is left is to wait, with the
+	// locks released, for the router to load it. A route that never loads
+	// stays: the warning below says so and the command still succeeds.
+	results, err := cctx.awaitRoutes(ctx, cctx.RouterPort, []routeTarget{routeTargetOf(
+		worktree.ServiceRoute{Service: route.Name, Subdomain: route.Subdomain, Path: route.Path, URL: url, Port: route.Port},
+		layout.WorktreeHost(locked.Slug, locked.Domain), true)})
+	if err != nil {
+		return err
+	}
 	if healed {
 		cctx.Logger.Info(fmt.Sprintf("Host route %s was already recorded; wrote its route file again: %s to 127.0.0.1:%d.", route.Name, url, route.Port))
 	} else {
 		cctx.Logger.Info(fmt.Sprintf("Routed %s to 127.0.0.1:%d (host route %s).", url, route.Port, route.Name))
 	}
+	cctx.warnUnanswered(results)
 	note := noteListener(ctx, cctx.listeners(), route.Port, modes)
 	switch {
 	case note.Warning != "":

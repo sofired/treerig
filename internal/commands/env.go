@@ -5,6 +5,7 @@ package commands
 
 import (
 	"io"
+	"time"
 
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/lifecycle"
@@ -73,6 +74,13 @@ type Env struct {
 	// on; nil dials (ports.DialListener). Tests set a fake so they bind
 	// nothing.
 	Listeners ports.ListenerProbe
+	// RouteClient sends the requests `up` and `route add` wait on before they
+	// print a route (CommandContext.RouteClient); nil skips the wait, as from
+	// cli.Main and hand-built Envs. cli.MainProcess supplies the real one.
+	RouteClient routeClient
+	// RouteWait is how long that wait may take; zero means ten seconds. Only
+	// a test that runs against a real router sets it.
+	RouteWait time.Duration
 	// Table identifies and inspects processes for lock recovery's survivor
 	// scan (UnlockGlobal, UnlockWithContext); nil defaults to
 	// procid.Platform(), the same default lock.Options.Table documents.

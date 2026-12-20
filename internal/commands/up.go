@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -269,7 +270,9 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 		if err := cctx.mutate(ctx, ref, host, false, mutation); err != nil {
 			return nil, err
 		}
-		announceUp(ctx, cctx, index, host, outcome)
+		if err := announceUp(ctx, cctx, index, host, routerSvc.Port(), outcome); err != nil {
+			return nil, err
+		}
 		return &UpResult{Registration: *registration, Hooks: outcome.Hooks, URLs: outcome.URLs}, nil
 	}
 	// `dev`: the same mutation, but under the development-session lock too,
@@ -279,21 +282,60 @@ func UpWithContext(ctx context.Context, cctx *CommandContext, routerSvc Router, 
 	// The announcement comes first: the refresh may wait on the router lock
 	// for up to a minute, and the user should not wait to see the URLs.
 	err = cctx.mutateSession(ctx, ref, host, mutation, func(ctx context.Context) error {
-		announceUp(ctx, cctx, index, host, outcome)
+		if err := announceUp(ctx, cctx, index, host, routerSvc.Port(), outcome); err != nil {
+			return err
+		}
 		return options.follow(ctx, ref, host, cctx.RuntimeFor(ownNamespace, &registration.RegisteredWorktree, routerSvc.Port()))
 	})
 	return nil, err
 }
 
-// announceUp is what `up` says once the worktree's locks are released: the
-// host and its URLs first, then the best-effort overview refresh, which may
-// wait on the router's lock for up to a minute, so the user does not wait for
-// it to see the URLs. `up` and `dev` both call it; #209's wait for the routes
-// to answer goes here, once, so `up` and a rename's restart share it.
-func announceUp(ctx context.Context, cctx *CommandContext, index Index, host string, outcome *upOutcome) {
+// announceUp is what `up` says once the worktree's locks are released: it
+// waits, up to ten seconds, for the router on routerPort to load the routes
+// just written, so a URL is not printed before it answers; then the host and
+// its URLs, then a note for each route that is not answering, then the
+// best-effort overview refresh, which may wait on the router's lock for up to
+// a minute, so the user does not wait for it to see the URLs. A route that is
+// loaded but whose service does not answer is still printed: stdout stays the
+// same table for a script. A signal during the wait ends it with the
+// cancellation, before anything is printed. `up` and `dev` both call it.
+func announceUp(ctx context.Context, cctx *CommandContext, index Index, host string, routerPort int, outcome *upOutcome) error {
+	results, err := cctx.awaitRoutes(ctx, routerPort, outcome.Routes)
+	if err != nil {
+		return err
+	}
 	cctx.Logger.Info(host + " is up.")
 	printURLs(cctx, outcome.URLs)
+	cctx.warnUnanswered(results)
 	index.RefreshBestEffort(ctx, "up")
+	return nil
+}
+
+// serviceRouteTargets are the routes of the services named in started, as the
+// route probe asks for them. A service with no loopback port is left out: with
+// no target to ask directly, a 404 cannot be told from the router's own.
+func serviceRouteTargets(routes []worktree.ServiceRoute, started []string, host string) []routeTarget {
+	var targets []routeTarget
+	for _, route := range routes {
+		if route.Port == 0 || !slices.Contains(started, route.Service) {
+			continue
+		}
+		targets = append(targets, routeTargetOf(route, host, false))
+	}
+	return targets
+}
+
+// routeTargetOf is route, a route of the worktree whose host is host, as the
+// route probe asks for it.
+func routeTargetOf(route worktree.ServiceRoute, host string, hostRoute bool) routeTarget {
+	if route.Subdomain != "" {
+		host = route.Subdomain + "." + host
+	}
+	claim, path := host, "/"
+	if route.Path != nil {
+		claim, path = host+*route.Path, *route.Path
+	}
+	return routeTarget{claim: claim, host: host, path: path, targetPort: route.Port, hostRoute: hostRoute, service: route.Service, url: route.URL}
 }
 
 // upOutcome is what a successful upLocked leaves for its caller to announce
@@ -304,6 +346,9 @@ type upOutcome struct {
 	URLs []ServiceURL
 	// Hooks are the lifecycle stages that ran, in order.
 	Hooks []config.HookStage
+	// Routes are the routes of the services this `up` started, which the
+	// caller waits on before printing the URLs.
+	Routes []routeTarget
 }
 
 // upLocked is `up`'s mutation, for a caller that already holds the worktree's
@@ -530,7 +575,7 @@ func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.
 	if err := store.CompleteInitialization(ctx, ref.WorktreeID, ref.Slug, cctx.writer()); err != nil {
 		return nil, err
 	}
-	return &upOutcome{URLs: urls, Hooks: ran}, nil
+	return &upOutcome{URLs: urls, Hooks: ran, Routes: serviceRouteTargets(allRoutes.Services, routed, host)}, nil
 }
 
 // refuseHostRouteClashesOf is refuseHostRouteClashes for an `up` that has not

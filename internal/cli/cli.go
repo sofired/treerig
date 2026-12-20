@@ -65,6 +65,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layou
 // workflow first). Those are globals, so it must not be called concurrently.
 func MainProcess(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv layout.Getenv, environ []string) int {
 	newRunner = func(environ []string) run.Runner { return osrun.NewWithEnviron(environ) }
+	routeClient = newRouteClient()
 	cobra.EnableCommandSorting = false
 	return runMain(args, stdin, stdout, stderr, getenv, environ, os.Executable, osExec, releasefetch.NewHTTP(newReleaseClient()), passwdHome())
 }

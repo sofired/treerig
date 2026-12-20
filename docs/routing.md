@@ -134,6 +134,32 @@ running router with a layout this build does not share is refused until
 `treerig router down` stops it, and `router status` and `doctor` give the same
 advice.
 
+## Waiting for the router
+
+Traefik's file provider picks a route file up after a throttle of about two
+seconds, so a URL printed the moment its file is written can answer `404`.
+`up` and `route add` therefore wait, once their locks are released, for the
+router to load each route before they print it, for 10 seconds at most. They
+send the request `doctor`'s route probe sends (to `127.0.0.1` on the router's
+port with the route's `Host` header, never to `localhost`), all routes in
+parallel, each request cut short after a couple of seconds. The wait lasts only
+while the router answers `404` and the service, asked directly on its loopback
+port, does not give that `404` too; any other answer ends it. `up` waits for
+the services it started, and `route add` for the route it added.
+
+A route the router has loaded whose service does not answer yet (the router
+answers `502`, `503` or `504`) is not an error: `up` prints it on stdout all the
+same, so the table stays the same for a script, and says `web isn't answering
+yet: <url>` on stderr. A route the router still hasn't loaded after 10 seconds
+is printed too, with a warning saying so; on Docker Desktop for macOS the
+warning says to restart the router (`treerig router down`, then `treerig router
+up`), which picks the route files up again, and elsewhere to run `treerig
+doctor`. `route add` keeps the route in that case, warns and exits 0: the
+record and the route file are written, so the route may load a moment later.
+Ctrl-C during the wait ends the command with exit status 130, the locks already
+released. A router that does not answer at all is not waited on; `doctor` says
+why.
+
 ## Router ownership
 
 The treerig root also holds the shared router's own bookkeeping: `router/`,
