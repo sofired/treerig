@@ -662,7 +662,7 @@ stdout stays a stable table for scripts; this is the one case principle 6
 allows, and stderr adds `web isn't answering yet:
 http://feature-x.myapp.localhost`. A route still not loaded when the 10 seconds
 end is printed too, with a warning on stderr; on Docker Desktop for macOS it
-says to restart the router (`router down`, then `router up`), elsewhere to run
+says to restart the router (`router down`, then `up`), elsewhere to run
 `doctor`. Ctrl-C during the wait exits 130 with the locks already released.
 `route add` waits the same way for its own route, keeps it when the wait ends,
 warns and exits 0.

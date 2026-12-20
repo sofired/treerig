@@ -151,7 +151,7 @@ func (c *CommandContext) awaitRoute(ctx context.Context, clock routeClock, deadl
 // restart of it picks the route up.
 func (c *CommandContext) loadAdvice() string {
 	if c.OS == "darwin" {
-		return fmt.Sprintf("On Docker Desktop for macOS the router can miss a route file; restart it with '%s router down', then '%s router up'.", c.CommandName, c.CommandName)
+		return fmt.Sprintf("On Docker Desktop for macOS the router can miss a route file; restart it with '%s router down', then '%s up'.", c.CommandName, c.CommandName)
 	}
 	return fmt.Sprintf("'%s doctor' says whether it loads.", c.CommandName)
 }

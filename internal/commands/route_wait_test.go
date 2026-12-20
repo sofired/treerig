@@ -180,7 +180,7 @@ func TestUpWaitsForRoutes(t *testing.T) {
 
 	t.Run("a route the router never loads is printed after ten seconds, with the advice for the platform", func(t *testing.T) {
 		for _, c := range []struct{ os, want string }{
-			{"darwin", "On Docker Desktop for macOS the router can miss a route file; restart it with 'treerig router down', then 'treerig router up'."},
+			{"darwin", "On Docker Desktop for macOS the router can miss a route file; restart it with 'treerig router down', then 'treerig up'."},
 			{"linux", "'treerig doctor' says whether it loads."},
 		} {
 			pw := newPortsWorld(t)

@@ -152,7 +152,7 @@ answers `502`, `503` or `504`) is not an error: `up` prints it on stdout all the
 same, so the table stays the same for a script, and says `web isn't answering
 yet: <url>` on stderr. A route the router still hasn't loaded after 10 seconds
 is printed too, with a warning saying so; on Docker Desktop for macOS the
-warning says to restart the router (`treerig router down`, then `treerig router
+warning says to restart the router (`treerig router down`, then `treerig
 up`), which picks the route files up again, and elsewhere to run `treerig
 doctor`. `route add` keeps the route in that case, warns and exits 0: the
 record and the route file are written, so the route may load a moment later.
