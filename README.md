@@ -100,7 +100,9 @@ Release downloads come with checksums and a signature. How to check them is in
 
 ### After installing
 
-Run `treerig doctor` to check the machine.
+Run `treerig doctor` to check the machine. To update or remove treerig later,
+see [Updating](docs/install.md#updating) and
+[Uninstalling](docs/install.md#uninstalling).
 
 ## Quick start
 
@@ -225,7 +227,7 @@ vulnerability, see [SECURITY.md](SECURITY.md).
 
 | Page | What it covers |
 | --- | --- |
-| [Install](docs/install.md) | Homebrew, the install script, packages and archives, building from source, verifying a download, shell completion, the `trig` alias, renaming the binary |
+| [Install](docs/install.md) | Homebrew, the install script, packages and archives, building from source, verifying a download, updating and uninstalling, shell completion, the `trig` alias, renaming the binary |
 | [Getting started](docs/getting-started.md) | The config file, the first `up`, and what `up` creates |
 | [Command reference](docs/reference.md) | Every command: synopsis, flags, what goes to stdout and stderr, exit codes, an example |
 | [Troubleshooting](docs/troubleshooting.md) | Common failures, the message you see, and the fix |
