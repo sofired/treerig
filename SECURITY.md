@@ -46,7 +46,7 @@ release never includes a pre-release (see
 
 In scope:
 
-- Anything that lets branch code run during `worktree remove` despite the
+- Anything that lets branch code run during `remove` despite the
   teardown check ([Teardown pin](docs/teardown-pin.md)). The check protects
   development builds, which refuse to remove without a pinned, verified teardown
   binary, and anyone who pins, whose pin every build then uses. A way around it

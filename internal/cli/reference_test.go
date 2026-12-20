@@ -144,7 +144,7 @@ func TestReferenceCheckFailsOnADrift(t *testing.T) {
 	page := string(data)
 	root := referenceTree()
 	mutations := map[string]string{
-		"promoted":   strings.Replace(page, "### `worktree remove`", "## `worktree remove`", 1),
+		"promoted":   strings.Replace(page, "### `worktree rename`", "## `worktree rename`", 1),
 		"demoted":    strings.Replace(page, "## `doctor`", "### `doctor`", 1),
 		"missing":    strings.Replace(page, "## `init`", "## init", 1),
 		"extra":      page + "\n## `frobnicate`\n",

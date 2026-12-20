@@ -84,6 +84,9 @@ release may change commands, output and exit codes. [Upgrading to
   needed)`, not `worktree remove: …`
   ([#335](https://github.com/sofired/treerig/pull/335);
   [upgrading](docs/upgrading-to-1.0.md#output)).
+- `worktree remove` is a stub that names `remove` and exits 1
+  ([#338](https://github.com/sofired/treerig/pull/338);
+  [upgrading](docs/upgrading-to-1.0.md#if-you-ran-x-run-y)).
 
 ### Added
 
@@ -91,7 +94,7 @@ release may change commands, output and exit codes. [Upgrading to
   0.1.x teardown pin takes only a slug or UUID); completion offers the shortest
   unique name ([#224](https://github.com/sofired/treerig/pull/224)).
 - `remove` (alias `rm`) removes a worktree's environment and keeps its
-  directory, with the same flags and prompt as `worktree remove`
+  directory
   ([#332](https://github.com/sofired/treerig/pull/332);
   [upgrading](docs/upgrading-to-1.0.md#if-you-ran-x-run-y)).
 
@@ -100,17 +103,17 @@ release may change commands, output and exit codes. [Upgrading to
 - The overview page, the hint in `list` and `doctor` for a worktree Git no
   longer lists and that has no recorded directory, and the errors for an
   invalid worktree identity marker or an unusable removal marker say `treerig
-  remove`, not `treerig worktree remove`
+  remove`, not `worktree remove`
   ([#334](https://github.com/sofired/treerig/pull/334)).
 - An invalid repository identity marker says to put back the repository's
   UUID, which `treerig list --all --json` shows as `repositoryId`, not to move
   the file aside, which would orphan its worktrees' registrations
   ([#334](https://github.com/sofired/treerig/pull/334)).
 - The messages and hints of `list`, `doctor`, `status`, `backup`, `dev`, `up`,
-  `teardown` and an interrupted removal say `treerig remove`, not `treerig
-  worktree remove` ([#335](https://github.com/sofired/treerig/pull/335)).
+  `teardown` and an interrupted removal say `treerig remove`, not
+  `worktree remove` ([#335](https://github.com/sofired/treerig/pull/335)).
 - The help of `dev`, `backup`, `route`, `shared down` and `teardown` says
-  `treerig remove`, not `treerig worktree remove`
+  `treerig remove`, not `worktree remove`
   ([#336](https://github.com/sofired/treerig/pull/336)).
 - The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
   of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
