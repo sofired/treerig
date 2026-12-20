@@ -37,7 +37,7 @@ import (
 // around them), not for a refresh that only ever runs after something else
 // has already finished. 60s is long enough not to give up on a daemon that
 // is merely busy (`up` gives the same one 45s to bring a stack up) while
-// keeping RefreshBestEffort's callers — down, worktree remove, `up` itself —
+// keeping RefreshBestEffort's callers — down, remove, `up` itself —
 // from stalling behind it. Overridable per Service (Options.LockTimeout) for
 // a test that wants a shorter one.
 const defaultLockTimeout = 60 * time.Second
@@ -672,7 +672,7 @@ func pageGeneratedAt(path string) (generated string, ok bool) {
 
 // RefreshBestEffort satisfies commands.Index: it regenerates the page,
 // warning rather than failing the caller if it cannot. reason names what
-// just happened ("up", "down", "worktree remove", ...), for the warning
+// just happened ("up", "down", "remove", ...), for the warning
 // alone; nothing is printed when the refresh succeeds.
 func (s *Service) RefreshBestEffort(ctx context.Context, reason string) {
 	if _, err := s.Refresh(ctx); err != nil {

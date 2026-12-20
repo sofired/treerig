@@ -99,7 +99,7 @@ func TestBoundedCallUnderTheWorktreeLockTimesOutAndReleasesIt(t *testing.T) {
 	life := lifecycle.NewLifecycle(lifecycle.New(), logger.Silent{})
 
 	started := time.Now()
-	err := life.Hold(context.Background(), lifecycle.Env{Logger: logger.Silent{}, Runner: runner, Invocation: "test worktree remove"},
+	err := life.Hold(context.Background(), lifecycle.Env{Logger: logger.Silent{}, Runner: runner, Invocation: "test remove"},
 		lifecycle.Requests{Operation: &operation},
 		func(ctx context.Context) error {
 			_, err := rt.Inventory(ctx, ref)

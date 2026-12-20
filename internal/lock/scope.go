@@ -28,7 +28,7 @@ type Scope struct {
 	// holder is a long session that never finishes by itself, how to end
 	// that session. It applies only to a holder whose recorded command runs
 	// the verb EndHintWord (its second word, `treerig dev`); any other holder
-	// of the same lock, a `worktree remove` that is merely running, or a
+	// of the same lock, a `remove` that is merely running, or a
 	// verb behind a global flag, gets the generic advice. Left "" for every other scope.
 	EndHint     string
 	EndHintWord string
@@ -61,7 +61,7 @@ const (
 	// index (internal/overview.Service) shares the router's own lock
 	// target (internal/commands' routerLockScope) but times its own wait far
 	// shorter (60s), since it is best-effort and must never make `down`,
-	// `worktree remove`, or `up` itself stall behind a daemon that will not
+	// `remove`, or `up` itself stall behind a daemon that will not
 	// answer.
 	RouterTimeout = 20 * time.Minute
 	// SharedTimeout is how long a command waits for a repository's shared

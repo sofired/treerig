@@ -170,7 +170,7 @@ func TestDoctorReportsNewerFormats(t *testing.T) {
 	t.Run("reports a worktree's unreadable identity marker once, not again under missing worktrees", func(t *testing.T) {
 		f := newCheckoutFixture(t, "./verify")
 		opts := f.opts()
-		failure := errors.New("Invalid identity marker: x. A marker is the line \"format 1\" and then the checkout's UUID.")
+		failure := errors.New("Invalid identity marker: x. A marker is the line \"format 1\" and then the worktree's UUID.")
 		opts.RegistryFor = func(*config.Loaded) (checkoutRegistry, error) {
 			return fakeCheckoutRegistry{
 				current: func(context.Context) (*registry.WorktreeRegistration, error) { return nil, failure },

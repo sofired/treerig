@@ -278,7 +278,7 @@ func AssertSafeHome(home, userHome string) error {
 // userHome is the caller's own resolved home directory (in production,
 // layout.HomeDir(getenv) from internal/commands' checkedHome, #80).
 //
-// The control home is chmod'd, populated, and — under `worktree remove` —
+// The control home is chmod'd, populated, and — under `remove` —
 // recursively deleted within. So it is never a directory the user already
 // uses for something else: an existing directory is adopted only when the
 // tool created it (the marker) or it is empty. The filesystem root, the
@@ -778,7 +778,7 @@ func SecureControlDirectories(l layout.Control, userHome string) error {
 	return AssertSafeFilePath(l.ControlHome, l.RegistryLockPath)
 }
 
-// SecureBinDirectory is the content-addressed store `worktree remove`
+// SecureBinDirectory is the content-addressed store `remove`
 // installs a copy of itself into before running (#7), owner-only like every
 // other control-home directory. Callers create it lazily, only when they are
 // about to install into it, rather than on every command the way

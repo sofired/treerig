@@ -57,7 +57,7 @@ const (
 	// under the control home (docs/design/teardown.md).
 	TeardownPin = 1
 	// RemovalMarker is the version in a worktree's removal marker, written
-	// beside its registration when `worktree remove` starts
+	// beside its registration when `remove` starts
 	// (docs/design/state.md).
 	RemovalMarker = 1
 )

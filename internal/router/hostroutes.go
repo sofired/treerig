@@ -82,7 +82,7 @@ func RemoveHostFragment(state layout.RouterLayout, repositoryID, worktreeID, nam
 // RemoveWorktreeHostFragments removes every host route file one worktree
 // owns, found by its two IDs alone, never by what the record says: the
 // record is deleted after this, and a file it forgot must not outlive it.
-// `worktree remove` calls it; `down` and `up` never do.
+// `remove` calls it; `down` and `up` never do.
 func RemoveWorktreeHostFragments(state layout.RouterLayout, repositoryID, worktreeID string) error {
 	return removeHostFragments(state, repositoryID, worktreeID, func(string) bool { return true })
 }
