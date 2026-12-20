@@ -355,17 +355,21 @@ jobs:
       # shell: bash, keeps a failing go test failing through the pipe.
       #
       # `go test -json` goes through .github/scripts/skipcheck, which prints the
-      # run as the text -v gives and then checks it. It takes each skip's reason
-      # from that test's own events (pairing a `--- SKIP` line with the log
-      # line nearest to it takes another test's reason), prints every skip as
-      # `reason => --- SKIP: test`, and fails the leg unless the reason is one
-      # of these, which depend on the machine, not on Docker or Compose:
-      #   cannot listen on ...                  the IPv6-only listener tests, where
-      #                                         the runner has no ::1
-      #   not a native rootful Linux engine     router's requireNativeLinuxEngine
-      #   ss is not installed                   the router's port-owner test
-      # "docker is not available", TREERIG_TEST_SKIP_DOCKER and any reason not
-      # listed fail the job, as does a skip with no reason. Each of
+      # run as the text -v gives and then checks it. A skip is allowed only as a
+      # (test, reason) pair: the test is one of these, or a subtest of one, and
+      # one of its own log lines matches the reason. The reasons depend on the
+      # machine, not on Docker or Compose:
+      #   TestHostRouteToAnIPv6OnlyListenerOnARealDaemon
+      #     cannot listen on [::1]:...          the runner has no ::1
+      #   TestSharedRouterInHostModeOnARealDaemon
+      #     not a native rootful Linux engine   requireNativeLinuxEngine
+      #     cannot listen on tcp6 [::1]:...     its ::1-only host process
+      #     ss is not installed                 its port-owner check
+      # Every other skip fails the job, whatever it logged, and so does a listed
+      # test that skips for another reason (an IPv4 bind failure, say), or with
+      # no reason: "docker is not available", TREERIG_TEST_SKIP_DOCKER and a new
+      # skip all get looked at first. Accepted skips print as `test: reason
+      # (allowed)`, rejected ones with every line the test logged. Each of
       # internal/commands and internal/router must report a PASS from an
       # OnARealDaemon test, so a -run that selects nothing there fails, and so
       # does a run that passed nothing.
@@ -387,7 +391,10 @@ jobs:
               go test -json -p 1 -timeout 20m -count=1 -tags integration -run 'OnARealDaemon$' "$pkg"
             done
           } 2>&1 | go run .github/scripts/skipcheck/main.go \
-            -allow '^cannot listen on ,^not a native rootful Linux engine,^ss is not installed$' \
+            -allow 'TestHostRouteToAnIPv6OnlyListenerOnARealDaemon=^cannot listen on \[::1\]:' \
+            -allow 'TestSharedRouterInHostModeOnARealDaemon=^not a native rootful Linux engine' \
+            -allow 'TestSharedRouterInHostModeOnARealDaemon=^cannot listen on tcp6 \[::1\]:' \
+            -allow 'TestSharedRouterInHostModeOnARealDaemon=^ss is not installed$' \
             -require /internal/commands,/internal/router
           echo "on Compose $(docker compose version --short)"
 

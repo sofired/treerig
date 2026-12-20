@@ -12,10 +12,12 @@
 //
 // usage: go test -json ... | go run .github/scripts/skipcheck/main.go
 //
-//	-allow  comma-separated regular expressions; a skip whose reason matches
-//	        none of them fails
+//	-allow   TestName=regexp, repeatable. A skip is accepted only when its test
+//	         is TestName, or a subtest of it, and one of that test's own log
+//	         lines matches the regexp. A test not named fails whatever it
+//	         logged, and so does a named one whose lines match nothing.
 //	-require comma-separated package path suffixes, each of which must have a
-//	        passing top-level test whose name ends in OnARealDaemon
+//	         passing top-level test whose name ends in OnARealDaemon
 package main
 
 import (
@@ -45,12 +47,56 @@ var reasonLine = regexp.MustCompile(`^\s+\S+\.go:\d+: (.*)$`)
 
 // main runs the check and exits 1 when it finds a problem.
 func main() {
-	allow := flag.String("allow", "", "comma-separated regexps for skip reasons that are allowed")
+	var allow allowList
+	flag.Var(&allow, "allow", "TestName=regexp: a skip of that test (or a subtest) whose own log lines include a match is allowed; repeatable")
 	require := flag.String("require", "", "comma-separated package path suffixes that need a passing OnARealDaemon test")
 	flag.Parse()
-	if !run(os.Stdin, os.Stdout, os.Stderr, split(*allow), split(*require)) {
+	if !run(os.Stdin, os.Stdout, os.Stderr, allow, split(*require)) {
 		os.Exit(1)
 	}
+}
+
+// allowEntry is one allowed skip: the test it is for and the log line it
+// must have logged.
+type allowEntry struct {
+	test   string
+	reason *regexp.Regexp
+}
+
+// allowList is the repeated -allow flag.
+type allowList []allowEntry
+
+// String implements flag.Value.
+func (a *allowList) String() string { return fmt.Sprint(len(*a)) }
+
+// Set implements flag.Value: it reads one TestName=regexp entry.
+func (a *allowList) Set(v string) error {
+	name, expr, ok := strings.Cut(v, "=")
+	if !ok || name == "" || expr == "" {
+		return fmt.Errorf("want TestName=regexp, got %q", v)
+	}
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		return err
+	}
+	*a = append(*a, allowEntry{name, re})
+	return nil
+}
+
+// accepts returns the log line that makes a skip of test allowed, and whether
+// there is one. An entry covers its test and that test's subtests.
+func (a allowList) accepts(test string, lines []string) (string, bool) {
+	for _, e := range a {
+		if test != e.test && !strings.HasPrefix(test, e.test+"/") {
+			continue
+		}
+		for _, l := range lines {
+			if e.reason.MatchString(l) {
+				return l, true
+			}
+		}
+	}
+	return "", false
 }
 
 // split returns the non-empty comma-separated fields of s.
@@ -66,11 +112,7 @@ func split(s string) []string {
 
 // run reads events from in, writes the text form to out and the verdict to
 // errw, and reports whether the run is acceptable.
-func run(in io.Reader, out, errw io.Writer, allow, require []string) bool {
-	var allowed []*regexp.Regexp
-	for _, a := range allow {
-		allowed = append(allowed, regexp.MustCompile(a))
-	}
+func run(in io.Reader, out, errw io.Writer, allow allowList, require []string) bool {
 	reasons := map[key][]string{}
 	var skipped []key
 	passed := 0
@@ -112,15 +154,15 @@ func run(in io.Reader, out, errw io.Writer, allow, require []string) bool {
 	}
 
 	if len(skipped) > 0 {
-		fmt.Fprintln(errw, "Skipped tests (reason => test):")
+		fmt.Fprintln(errw, "Skipped tests:")
 	}
 	for _, k := range skipped {
-		reason := strings.Join(reasons[k], " | ")
-		fmt.Fprintf(errw, "%s => --- SKIP: %s (%s)\n", reason, k.test, k.pkg)
-		if !matchesAny(allowed, reasons[k]) {
-			fmt.Fprintf(errw, "::error::%s skipped for a reason this leg does not allow (Docker or Compose absent, or a new skip to look at): %q\n", k.test, reason)
-			ok = false
+		if reason, ok := allow.accepts(k.test, reasons[k]); ok {
+			fmt.Fprintf(errw, "%s: %s (allowed)\n", k.test, reason)
+			continue
 		}
+		fmt.Fprintf(errw, "::error::%s (%s) skipped for a reason this leg does not allow (Docker or Compose absent, or a new skip to look at); it logged %q\n", k.test, k.pkg, reasons[k])
+		ok = false
 	}
 	if passed == 0 {
 		fmt.Fprintln(errw, "::error::no test reported PASS")
@@ -142,24 +184,4 @@ func run(in io.Reader, out, errw io.Writer, allow, require []string) bool {
 		fmt.Fprintf(errw, "%d top-level tests passed, every skip allowed\n", passed)
 	}
 	return ok
-}
-
-// matchesAny reports whether every reason line has an allowed match, and that
-// there is at least one reason: a skip with no reason is not allowed.
-func matchesAny(allowed []*regexp.Regexp, reasons []string) bool {
-	if len(reasons) == 0 {
-		return false
-	}
-	for _, r := range reasons {
-		hit := false
-		for _, a := range allowed {
-			if a.MatchString(r) {
-				hit = true
-			}
-		}
-		if !hit {
-			return false
-		}
-	}
-	return true
 }
