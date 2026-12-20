@@ -17,7 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The removal marker (docs/design/state.md). `worktree remove` writes it
+// The removal marker (docs/design/state.md). `remove` writes it
 // beside the registration when it starts tearing the worktree down, before it
 // deletes anything, and Store.Remove deletes it with the registration, so a
 // removal that was interrupted leaves it behind and the worktree reads as
@@ -165,20 +165,20 @@ func (s *Store) examineMarker(worktreeID string) (markerKind, error) {
 		}
 	}
 	return markerUnusable, clierr.Newf("Removal marker is not in a format %s wrote. It only records that a removal began: delete it, "+
-		"and run `worktree remove` again if the worktree is to go: %s", brand.Name, file)
+		"and run `%s remove` again if the worktree is to go: %s", brand.Name, brand.Name, file)
 }
 
 // Removing reports whether a removal of worktreeID was started and has not
 // finished. A marker of a newer format is refused (stateformat.Newer), and one
 // that is not a marker this build wrote is an error naming the file: neither
-// is read as "no removal", and neither is touched. (`worktree remove` itself
+// is read as "no removal", and neither is touched. (`remove` itself
 // clears an unusable one: Store.Remove.)
 func (s *Store) Removing(worktreeID string) (bool, error) {
 	kind, err := s.examineMarker(worktreeID)
 	return kind == markerCurrent, err
 }
 
-// CheckRemovable is the early look `worktree remove` takes at worktreeID's
+// CheckRemovable is the early look `remove` takes at worktreeID's
 // removal marker, before it plans or asks anything: a marker of a newer
 // format, or one that failed to be read for a reason that may pass (markerFailed),
 // is an error; every other state (none, current, one this build cannot use, or
@@ -202,7 +202,7 @@ func (s *Store) MarkRemoving(ctx context.Context, worktreeID, expectedSlug strin
 	return err
 }
 
-// BeginRemoval is MarkRemoving for an explicit `worktree remove`, the way out
+// BeginRemoval is MarkRemoving for an explicit `remove`, the way out
 // of a marker this build cannot use: a file there that is no marker it wrote
 // (garbage, a foreign format, oversized, a symbolic link or another kind of
 // file), or that can never be looked at (markerUnreadable), is replaced by a current marker,

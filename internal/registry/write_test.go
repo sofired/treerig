@@ -34,7 +34,7 @@ func claimedHome(t *testing.T) string {
 // exactly the ambiguity a real userHome always avoids).
 var testUserHome = filepath.Join(os.TempDir(), "treerig-test-user-home-does-not-exist")
 
-var testWriter = registry.Writer{Logger: logger.Silent{}, Invocation: "treerig worktree remove", UserHome: testUserHome}
+var testWriter = registry.Writer{Logger: logger.Silent{}, Invocation: "treerig remove", UserHome: testUserHome}
 
 // requireRegistryFree proves the registry lock was released: another holder takes it at once.
 func requireRegistryFree(t *testing.T, controlHome string) {

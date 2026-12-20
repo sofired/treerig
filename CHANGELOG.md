@@ -92,6 +92,15 @@ release may change commands, output and exit codes. [Upgrading to
 
 ### Changed
 
+- The overview page, the hint in `list` and `doctor` for a worktree Git no
+  longer lists and that has no recorded directory, and the errors for an
+  invalid worktree identity marker or an unusable removal marker say `treerig
+  remove`, not `treerig worktree remove`
+  ([#334](https://github.com/sofired/treerig/pull/334)).
+- An invalid repository identity marker says to put back the repository's
+  UUID, which `treerig list --all --json` shows as `repositoryId`, not to move
+  the file aside, which would orphan its worktrees' registrations
+  ([#334](https://github.com/sofired/treerig/pull/334)).
 - The help text of `-h`, `-v`, `--progress` and `-V` reads as the first screen
   of 1.0's help does ([#285](https://github.com/sofired/treerig/pull/285)).
 

@@ -11,7 +11,7 @@
 //	    repositories/<repo>/worktrees/    registry records, one JSON per worktree
 //	    repositories/<repo>/instances/<wt>/   the worktree's home
 //	    repositories/<repo>/instances/<wt>/backups/<timestamp>/   `backup`'s default bundles
-//	    bin/<sha256>                      BinDir: `worktree remove`'s own content-addressed copies (#7)
+//	    bin/<sha256>                      BinDir: `remove`'s own content-addressed copies (#7)
 //	    teardown/pin.json                 PinPath: the teardown pin (#85)
 //	    teardown/<sha256>                 TeardownDir: the pinned teardown binaries (#85)
 //	    teardown/cosign/{tuf,tmp}         CosignHome: the HOME, TUF_ROOT and TMPDIR cosign runs with (#85), a derived cache
@@ -44,7 +44,7 @@ type Control struct {
 	RepositoriesDir  string
 	LocksDir         string
 	RegistryLockPath string
-	// BinDir is the content-addressed store `worktree remove` installs a
+	// BinDir is the content-addressed store `remove` installs a
 	// copy of itself into before running, so deleting a checkout can never
 	// delete the program doing the removal (#7) — the copy is exactly the
 	// bytes that were invoked, nothing more. Entries are named by the
@@ -77,7 +77,7 @@ type Repository struct {
 type Worktree struct {
 	Repository
 	RecordPath string
-	// RemovalPath is the marker `worktree remove` writes beside the record
+	// RemovalPath is the marker `remove` writes beside the record
 	// when it starts tearing the worktree down, and deletes with the record
 	// (docs/design/state.md). It is a storage name, pinned by layout_test.go;
 	// its extension keeps a build that does not know it from reading it as a
@@ -283,7 +283,7 @@ func RepositoryLayout(controlHome, repositoryID string) Repository {
 
 // BackupsDirName is the directory under a worktree's home that holds the
 // bundles `backup` makes without an explicit directory. It is a name on disk
-// that `worktree remove` and the user both rely on finding; see layout_test.go.
+// that `remove` and the user both rely on finding; see layout_test.go.
 const BackupsDirName = "backups"
 
 // WorktreeLayout derives one worktree's paths.

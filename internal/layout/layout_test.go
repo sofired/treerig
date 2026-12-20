@@ -117,7 +117,7 @@ func collectPathFields(v reflect.Value, out map[string]string) {
 
 func TestWorktreeLayout(t *testing.T) {
 	// A bundle made without a directory is found here by the user and counted
-	// by `worktree remove`'s plan: renaming it strands both.
+	// by `remove`'s plan: renaming it strands both.
 	t.Run("keeps default backup bundles in the worktree's home under backups", func(t *testing.T) {
 		l := layout.WorktreeLayout("/control", repository, worktree)
 		if layout.BackupsDirName != "backups" {
