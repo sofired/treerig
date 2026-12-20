@@ -274,15 +274,14 @@ run it twice. When a slow Docker test
 makes a shard the longest, move its name into the shorter of the first two
 lists.
 
-A job of its own, `docker-compose-2-21`, runs on every code change. It installs
-the Compose 2.21.0 release binary as a CLI plugin (checked against a SHA-256
-kept in `go.yml`), fails unless `docker compose version --short` starts `2.21.`,
-and runs `internal/backend` and every test named `…OnARealDaemon` without
-`-race`, failing on any skipped test. Compose 2.21 sends Docker API 1.43, which
-Engine 29.0 to 29.2 refuses, so on such a runner the job restarts the daemon
-with `DOCKER_MIN_API_VERSION=1.24` first. No Engine version is required;
-`docs/platforms.md` says what CI covers. Updating the leg's Compose is an edit
-to `COMPOSE_VERSION` and `COMPOSE_SHA256` together.
+A job of its own, `docker-compose-2-21`, runs the real-daemon tests with the
+Compose 2.21.0 release binary on every code change: `internal/backend` and
+every test named `…OnARealDaemon`, without `-race`. It fails unless
+`docker compose version --short` starts `2.21.`, and on any skip that means
+Docker or Compose is missing. `go.yml` has the details: the pinned checksum
+(bump `COMPOSE_VERSION` and `COMPOSE_SHA256` together), the allowed skips and
+how the job lets an Engine 29 accept Compose 2.21's API version.
+`docs/platforms.md` says what CI covers; no Engine version is required.
 
 ## CI
 

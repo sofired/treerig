@@ -269,28 +269,43 @@ jobs:
   # runs on every code change (there is no path filter beyond `changes`).
   #
   # What runs: every test in internal/backend (its real-daemon suites) and every
-  # test named ...OnARealDaemon in the other packages, without -race. No file
-  # in this job's commands is needed to find them, so a new one is picked up.
+  # test named ...OnARealDaemon in the other packages, without -race. The
+  # packages come from `go list`, so a new one is picked up. Expected duration:
+  # about 15 to 20 minutes. The docker job's commands shards take 140 to 190 s
+  # each under -race for the whole of internal/commands (about 500 s), this leg
+  # runs a part of it without the race detector, plus internal/router and
+  # internal/backend (about 1 minute), plus 2 to 3 minutes of setup and image
+  # pulls. 45 minutes leaves room for one hung package (-timeout 20m) and the
+  # daemon restart.
   #
-  # Compose 2.21 predates Docker API 1.44, and Engine 29.0 to 29.2 refuses any
-  # client older than that ("client version 1.43 is too old"). On such an
-  # Engine the daemon is restarted once with DOCKER_MIN_API_VERSION=1.24, the
-  # setting Docker documents for old clients, and the log says so. An Engine
-  # that still accepts API 1.43 is left alone.
+  # Compose 2.21 sends Docker API 1.43, and Engine 29.0 to 29.2 refuses any
+  # client older than 1.44 ("client version 1.43 is too old"). On such an
+  # Engine the step below restarts dockerd once, with the DOCKER_MIN_API_VERSION=1.24
+  # that Engine 29 documents for old clients, through a systemd drop-in, and
+  # prints the evidence. An Engine whose minimum is at most 1.43 is left alone.
+  # The runner is discarded after the job, so the drop-in outlives nothing. On a
+  # runner without systemd or passwordless sudo the step fails, naming what is
+  # missing; the fallback is then to raise the documented floor (#262).
   #
   # The plugin is the release binary, checked against the SHA-256 below (the
   # one in the release's checksums.txt, kept here so a changed asset fails the
-  # job), and installed under ~/.docker/cli-plugins, which the docker CLI reads
-  # before the runner's own plugin directories. Updating Compose is an edit to
-  # COMPOSE_VERSION and COMPOSE_SHA256 together.
+  # job). It lives in its own DOCKER_CONFIG directory, exported to the test
+  # step, so a test that changes HOME cannot fall back to the runner's Compose;
+  # the runner's other plugins (buildx) are still found in the system
+  # directories. No selected test sets DOCKER_CONFIG; backend's
+  # timeout_integration_test.go puts a fake `docker` first on PATH for its own
+  # processes only, and that test needs no Compose. Updating Compose is an edit
+  # to COMPOSE_VERSION and COMPOSE_SHA256 together.
+  #
+  # A skip fails the leg unless the test is on the list in the test step: a
+  # skip that means Docker or Compose is absent proves nothing about 2.21, and a
+  # new skip should be looked at before it is allowed.
   docker-compose-2-21:
     name: docker ubuntu-latest (Compose 2.21)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: avrea-ubuntu-latest-2-vcpu
-    # -timeout 20m stops a hung package; the extra minutes are setup and the
-    # one daemon restart.
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       COMPOSE_VERSION: v2.21.0
       COMPOSE_SHA256: 08e549924823e97a3ea303c2309b812dfd5223b8be5ff96fe41bf75181ce0977
@@ -301,19 +316,20 @@ jobs:
         with:
           cache-suffix: -compose-2-21
 
-      - name: Install Compose 2.21 as the docker CLI plugin
+      - name: Install Compose 2.21 as a docker CLI plugin
         run: |
           if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
             echo "::error::the pinned Compose binary is linux-x86_64; this runner is $(uname -s)-$(uname -m)"
             exit 1
           fi
-          plugins="$HOME/.docker/cli-plugins"
-          mkdir -p "$plugins"
+          config="$RUNNER_TEMP/docker-config"
+          mkdir -p "$config/cli-plugins"
           curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 \
             -o "$RUNNER_TEMP/docker-compose" \
             "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64"
           echo "$COMPOSE_SHA256  $RUNNER_TEMP/docker-compose" | sha256sum -c -
-          install -m 0755 "$RUNNER_TEMP/docker-compose" "$plugins/docker-compose"
+          install -m 0755 "$RUNNER_TEMP/docker-compose" "$config/cli-plugins/docker-compose"
+          echo "DOCKER_CONFIG=$config" >> "$GITHUB_ENV"
 
       - name: Docker and Compose versions
         run: |
@@ -335,59 +351,106 @@ jobs:
               ;;
           esac
 
-      # Compose 2.21 sends API 1.43. An Engine whose minimum is above that
-      # (29.0 to 29.2 raised it to 1.44) answers every call with "client
-      # version 1.43 is too old", so the daemon is told to accept older clients
-      # (DOCKER_MIN_API_VERSION, which Engine 29 documents for this) and
-      # restarted. The runner is discarded after the job, so nothing outlives it.
       - name: Let the Engine accept Compose 2.21's API version
         run: |
           min=$(docker version --format '{{.Server.MinAPIVersion}}')
+          if [ -z "$min" ]; then
+            echo "::error::docker version gave no minimum API version for the Engine; is the daemon answering?"
+            exit 1
+          fi
           if [ "$(printf '%s\n1.43\n' "$min" | sort -V | head -n1)" = "$min" ]; then
             echo "The Engine's minimum API version is $min, which accepts API 1.43; nothing to change."
             exit 0
           fi
           echo "The Engine's minimum API version is $min, above 1.43: restarting it with DOCKER_MIN_API_VERSION=1.24."
+          command -v systemctl >/dev/null || { echo "::error::systemctl is not on this runner, so the Engine cannot be restarted with DOCKER_MIN_API_VERSION=1.24; Compose 2.21 cannot talk to it"; exit 1; }
+          sudo -n true || { echo "::error::passwordless sudo is not available, so the Engine cannot be restarted with DOCKER_MIN_API_VERSION=1.24; Compose 2.21 cannot talk to it"; exit 1; }
           sudo mkdir -p /etc/systemd/system/docker.service.d
           printf '[Service]\nEnvironment=DOCKER_MIN_API_VERSION=1.24\n' |
             sudo tee /etc/systemd/system/docker.service.d/treerig-min-api.conf >/dev/null
           sudo systemctl daemon-reload
           sudo systemctl restart docker
+          answered=false
           for _ in $(seq 1 30); do
-            docker info >/dev/null 2>&1 && break
+            if docker info >/dev/null 2>&1; then answered=true; break; fi
             sleep 1
           done
-          echo "Engine API: minimum now $(docker version --format '{{.Server.MinAPIVersion}}')"
+          if [ "$answered" != true ]; then
+            echo "::error::the Engine did not answer 'docker info' within 30 s of the restart"
+            sudo systemctl status docker --no-pager || true
+            exit 1
+          fi
+          systemctl show docker -p Environment
+          after=$(docker version --format '{{.Server.MinAPIVersion}}')
+          echo "Engine API: minimum now $after"
+          if [ "$(printf '%s\n1.43\n' "$after" | sort -V | head -n1)" != "$after" ]; then
+            echo "::error::the Engine's minimum API version is still $after, above 1.43"
+            exit 1
+          fi
           docker compose ls
 
       # internal/backend whole, then the ...OnARealDaemon tests of every other
       # package. -p 1: one package at a time, as in the docker job (the router
       # suites pick their ports from a deterministic start). No -race: this leg
-      # is about Compose, and the docker job races the same code. The log is
-      # then checked: a skip fails the leg (a skipped test proves nothing about
-      # 2.21), and so does a run that passed nothing. pipefail, from
+      # is about Compose, and the docker job races the same code. pipefail, from
       # shell: bash, keeps a failing go test failing through the tee.
+      #
+      # The log is then checked. Every skip line is printed. A skip fails the
+      # leg unless its reason is one of these, which depend on the machine, not
+      # on Docker or Compose:
+      #   cannot listen on ...                  the IPv6-only listener tests, where
+      #                                         the runner has no ::1
+      #   not a native rootful Linux engine     router's requireNativeLinuxEngine
+      #   ss is not installed                   the router's port-owner test
+      # "docker is not available", TREERIG_TEST_SKIP_DOCKER and any reason not
+      # listed fail the job. Each of internal/commands and internal/router must
+      # report a PASS from an OnARealDaemon test, so a -run that selects nothing
+      # there fails, and so does a run that passed nothing.
       - name: Real-daemon tests with Compose 2.21
         shell: bash
         env:
           TREERIG_TEST_REQUIRE_DOCKER: '1'
         run: |
+          version=$(docker compose version --short)
+          case $version in
+            2.21.*) echo "Compose $version, from DOCKER_CONFIG=$DOCKER_CONFIG" ;;
+            *) echo "::error::docker compose version --short is '$version' just before the tests, not 2.21.x"; exit 1 ;;
+          esac
+          pkgs=$(go list -tags integration ./...) || exit 1
+          others=$(printf '%s\n' "$pkgs" | grep -v '/internal/backend$') || exit 1
           log="$RUNNER_TEMP/compose-2-21-tests.log"
           go test -v -p 1 -timeout 20m -count=1 -tags integration ./internal/backend/ 2>&1 | tee "$log"
-          # shellcheck disable=SC2046
-          go test -v -p 1 -timeout 20m -count=1 -tags integration -run 'OnARealDaemon$' \
-            $(go list ./... | grep -v '/internal/backend$') 2>&1 | tee -a "$log"
-          if grep -q -- '--- SKIP' "$log"; then
-            echo "::error::a test skipped; the 2.21 leg fails on any skip"
-            grep -- '--- SKIP' "$log"
-            exit 1
+          # One package per run, with a log each, so the check below can ask
+          # internal/commands and internal/router separately.
+          for pkg in $others; do
+            pkglog="$RUNNER_TEMP/compose-2-21-$(basename "$pkg").log"
+            go test -v -p 1 -timeout 20m -count=1 -tags integration -run 'OnARealDaemon$' "$pkg" 2>&1 | tee "$pkglog" | tee -a "$log"
+          done
+          status=0
+          skips=$(awk '/^ +[A-Za-z0-9_]+\.go:[0-9]+: / { reason = $0 } /^ *--- SKIP/ { print reason " => " $0 }' "$log")
+          if [ -n "$skips" ]; then
+            echo "Skipped tests (reason => test):"
+            printf '%s\n' "$skips"
+            unknown=$(printf '%s\n' "$skips" | grep -v -e ': cannot listen on ' -e ': not a native rootful Linux engine' -e ': ss is not installed' || true)
+            if [ -n "$unknown" ]; then
+              echo "::error::a test skipped for a reason this leg does not allow (Docker or Compose absent, or a new skip to look at):"
+              printf '%s\n' "$unknown"
+              status=1
+            fi
           fi
           passed=$(grep -c -- '^--- PASS' "$log" || true)
           if [ "$passed" -eq 0 ]; then
             echo "::error::no test reported PASS"
-            exit 1
+            status=1
           fi
-          echo "$passed top-level tests passed, none skipped, on Compose $(docker compose version --short)"
+          for pkg in commands router; do
+            if ! grep -q -- '^--- PASS: Test.*OnARealDaemon ' "$RUNNER_TEMP/compose-2-21-$pkg.log"; then
+              echo "::error::internal/$pkg ran no passing ...OnARealDaemon test"
+              status=1
+            fi
+          done
+          [ "$status" -eq 0 ] || exit 1
+          echo "$passed top-level tests passed on Compose $(docker compose version --short)"
 
   # Everything the release builds, minus the publishing and the signing, which
   # need a tag and an OIDC token: GoReleaser's check, then a snapshot of the
