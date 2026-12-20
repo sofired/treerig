@@ -121,7 +121,7 @@ release may change commands, output and exit codes. [Upgrading to
   the router to load a route before they print it, so a URL printed is one that
   answers (a service that isn't up yet is still printed, with a note on stderr);
   `route add` keeps a route the router never loads, warns and exits 0
-  ([#345](https://github.com/sofired/treerig/pull/345);
+  ([#346](https://github.com/sofired/treerig/pull/346);
   [upgrading](docs/upgrading-to-1.0.md#output)).
 
 ### Fixed
