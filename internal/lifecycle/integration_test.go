@@ -30,7 +30,7 @@ func TestSignalDuringHeldAction(t *testing.T) {
 	op := lock.Scope{Target: filepath.Join(dir, "op"), Description: "worktree main"}
 	ready := filepath.Join(dir, "child.ready")
 
-	runner := osrun.New()
+	runner := osrun.NewWithEnviron(os.Environ())
 	fakeos := newFakeOS()
 	l := NewLifecycle(fakeos, logger.Silent{})
 	l.Start()

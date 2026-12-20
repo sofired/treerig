@@ -33,7 +33,14 @@ func teardownPinChecks(opts doctorOptions) []Check {
 	case errors.Is(err, stateformat.ErrNewer), errors.Is(err, teardown.ErrForeign):
 		return []Check{{Status: StatusFail, ID: "registry.teardown-pin", Subject: subject, Detail: text.OneLine(err.Error(), 300)}}
 	case err != nil:
-		return []Check{{Status: StatusFail, ID: "registry.teardown-pin", Subject: subject, Detail: fmt.Sprintf("could not be read: %s", text.OneLine(err.Error(), 300))}}
+		// A check has one line, so the cause the reporter would print on its
+		// own "caused by" line leads it, short and without the path the
+		// message already names, where no cut can reach it.
+		reason := "could not be read"
+		if cause := errors.Unwrap(err); cause != nil {
+			reason += " (" + text.OneLine(reasonWithoutPath(cause), 100) + ")"
+		}
+		return []Check{{Status: StatusFail, ID: "registry.teardown-pin", Subject: subject, Detail: reason + ": " + text.OneLine(err.Error(), 300)}}
 	case !found && semver.IsPublishedRelease(version):
 		return []Check{{Status: StatusOK, ID: "registry.teardown-pin", Subject: subject,
 			Detail: fmt.Sprintf("not needed: `%s remove` runs this release build; pin one with %s to keep removal on a verified build", name, pinCommandFor(name, version))}}

@@ -270,11 +270,12 @@ func TestReadPin(t *testing.T) {
 		if found || err == nil || errors.Is(err, teardown.ErrForeign) || errors.Is(err, stateformat.ErrNewer) {
 			t.Fatalf("found = %v, err = %v", found, err)
 		}
-		if strings.Count(err.Error(), l.PinPath) != 1 || strings.Contains(err.Error(), "open ") {
-			t.Errorf("the path is not named exactly once: %q", err)
+		want := "Could not read the teardown pin " + l.PinPath + ". Check its permissions, or delete " + l.TeardownDir + "/ and pin again."
+		if err.Error() != want {
+			t.Errorf("got  %q\nwant %q", err, want)
 		}
-		if want := ". Check its permissions, or delete " + l.TeardownDir + "/ and pin again."; !strings.HasPrefix(err.Error(), "Could not read the teardown pin "+l.PinPath+": ") || !strings.HasSuffix(err.Error(), want) {
-			t.Errorf("got %q", err)
+		if cause := errors.Unwrap(err); cause == nil || !strings.Contains(cause.Error(), "permission denied") {
+			t.Errorf("the reason is the cause's: %v", cause)
 		}
 	})
 

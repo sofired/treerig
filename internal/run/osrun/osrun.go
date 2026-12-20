@@ -56,15 +56,34 @@ type target struct {
 type Runner struct {
 	mu      sync.Mutex
 	targets map[target]struct{}
+	// environ is the environment a Spec with a nil Env runs in, and the one its
+	// command is resolved against; never nil.
+	environ []string
 	// drainBudget, when set, replaces drainBudget as how long a drain of a
 	// child's process group waits in all: for tests that need the drain to
 	// give up without waiting out quiesceBudget.
 	drainBudget func(killAfter time.Duration, killed bool) time.Duration
 }
 
-// New is a Runner ready to spawn real subprocesses.
-func New() *Runner {
-	return &Runner{targets: make(map[target]struct{})}
+// NewWithEnviron is a Runner ready to spawn real subprocesses. environ is the
+// process environment (only the entry point reads it): a Spec with a nil Env
+// gets it as the child's environment, and the command is resolved against its
+// PATH, so the Runner is the one source for both. A nil environ is an empty
+// one, never "ask the process".
+func NewWithEnviron(environ []string) *Runner {
+	if environ == nil {
+		environ = []string{}
+	}
+	return &Runner{targets: make(map[target]struct{}), environ: environ}
+}
+
+// envFor is the environment a Spec's child runs in: its own Env, or the
+// Runner's environ when that is nil.
+func (r *Runner) envFor(spec run.Spec) []string {
+	if spec.Env != nil {
+		return spec.Env
+	}
+	return r.environ
 }
 
 var _ run.Runner = (*Runner)(nil)
@@ -88,7 +107,7 @@ func (r *Runner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
 		return run.Result{}, startErr
 	}
 
-	resolved, startErr := run.ResolveExecutable(spec.Command, spec.Env)
+	resolved, startErr := run.ResolveExecutable(spec.Command, r.envFor(spec))
 	if startErr != nil {
 		return run.Result{}, startErr
 	}
@@ -98,9 +117,7 @@ func (r *Runner) Run(ctx context.Context, spec run.Spec) (run.Result, error) {
 		Args: append([]string{spec.Command}, spec.Args...),
 		Dir:  spec.Dir,
 	}
-	if spec.Env != nil {
-		cmd.Env = spec.Env
-	}
+	cmd.Env = r.envFor(spec)
 	interactive := spec.Output == run.Interactive
 	var foreground bool
 	switch {
@@ -379,7 +396,7 @@ func signalChild(pid int, sig syscall.Signal) {
 
 // Which reports whether an executable regular file by that name is on PATH.
 func (r *Runner) Which(name string) bool {
-	_, err := run.ResolveExecutable(name, nil)
+	_, err := run.ResolveExecutable(name, r.environ)
 	return err == nil
 }
 

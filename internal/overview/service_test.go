@@ -933,7 +933,7 @@ func TestServiceRefreshTimesOutOnAHungDocker(t *testing.T) {
 		Lock:        lock.Scope{Target: filepath.Join(t.TempDir(), "lock"), Description: "shared router"},
 		Registry:    &fakeRegistry{registrations: []registry.RegisteredWorktree{regs[0]}},
 		Identities:  &fakeIdentities{},
-		Runner:      osrun.New(),
+		Runner:      osrun.NewWithEnviron(os.Environ()),
 		Logger:      log,
 		// Well short of osrun's own default kill grace, so this test does
 		// not wait long, and well short of the 10s ceiling below it is

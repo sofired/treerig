@@ -174,7 +174,7 @@ func TestRunHookTimeoutOverARealSubprocess(t *testing.T) {
 		t.Fatal(err)
 	}
 	command := script
-	hctx := newContext(osrun.New(), config.Hooks{Seed: &command, Timeout: &config.HookTimeouts{Seed: str("2s")}})
+	hctx := newContext(osrun.NewWithEnviron(os.Environ()), config.Hooks{Seed: &command, Timeout: &config.HookTimeouts{Seed: str("2s")}})
 	hctx.Source.ProjectRoot = dir
 
 	start := time.Now()

@@ -3,6 +3,7 @@ package overview
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,29 +54,12 @@ func renderTestSnapshot() IndexSnapshot {
 const dockerNoticeHTML = "Docker could not be asked about containers, so no service below has been checked. " +
 	"Rows show unknown unless their directory is missing or their removal is under way. Run <code>treerig list --all --refresh</code> again once it answers."
 
-// pinHomeDir fixes what compactPath's production call site (renderRow)
-// resolves as the current user's home, for the rest of the
-// test. Without this, an assertion that wants to check what the row-
-// rendering code does with a path under home would have to call compactPath
-// itself to build the expected value — the same call the code under test
-// makes — which could never catch a regression in compactPath, since both
-// sides would be wrong together.
-func pinHomeDir(t *testing.T, home string) {
-	t.Helper()
-	original := userHomeDir
-	userHomeDir = func() (string, error) { return home, nil }
-	t.Cleanup(func() { userHomeDir = original })
-}
-
 // TestRendering covers the overview page's own rendering.
 func TestRendering(t *testing.T) {
-	// Fixed and deliberately unrelated to every fixture's root
-	// (/Users/dev/worktrees/feature-a), so compactPath leaves those roots
-	// untouched here regardless of the real machine's actual home
-	// directory; the dedicated "compacts paths under the home directory
-	// only" test below exercises the tilde branch itself.
-	pinHomeDir(t, "/home/treerig-test")
-
+	// These snapshots carry no Home, so the fixtures' roots
+	// (/Users/dev/worktrees/feature-a) are shown whole; the dedicated
+	// "compacts paths under the home directory only" test below exercises
+	// the tilde branch itself.
 	t.Run("renders a link for available services, a disabled span otherwise, and escapes everything", func(t *testing.T) {
 		html := RenderIndexHTML(renderTestSnapshot())
 		for _, want := range []string{
@@ -577,6 +561,19 @@ func TestRendering(t *testing.T) {
 		}
 		if want := []string{"alpha, beta · b.localhost", "zeta · a.localhost"}; !slices.Equal(headings, want) {
 			t.Errorf("headings = %v, want %v", headings, want)
+		}
+	})
+
+	t.Run("a snapshot's Home shortens a row's directory, and an empty one leaves it whole", func(t *testing.T) {
+		snapshot := renderTestSnapshot()
+		root := snapshot.Entries[0].Root
+		snapshot.Home = filepath.Dir(filepath.Dir(root))
+		if html := RenderIndexHTML(snapshot); !strings.Contains(html, ">~/"+filepath.Base(filepath.Dir(root))+"/"+filepath.Base(root)+"</span>") {
+			t.Fatalf("directory not shortened against %q: %s", snapshot.Home, html)
+		}
+		snapshot.Home = ""
+		if html := RenderIndexHTML(snapshot); !strings.Contains(html, ">"+root+"</span>") {
+			t.Fatalf("directory shortened without a Home: %s", html)
 		}
 	})
 

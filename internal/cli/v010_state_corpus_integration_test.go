@@ -235,7 +235,7 @@ type corpusRun struct {
 // asked.
 func (corpusRoot) run(args ...string) corpusRun {
 	var stdout, stderr bytes.Buffer
-	exit := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, os.LookupEnv)
+	exit := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, os.LookupEnv, os.Environ())
 	return corpusRun{stdout: stdout.String(), stderr: stderr.String(), exit: exit}
 }
 
