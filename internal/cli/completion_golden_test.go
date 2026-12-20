@@ -349,8 +349,16 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, "--domain", completionAcmeDomain, ""},
 		},
 		{
+			name: "complete-remove-identifier-domain",
+			args: []string{"__complete", "remove", "--config", fixture.configPath, "--domain", completionAcmeDomain, ""},
+		},
+		{
 			name: "complete-worktree-remove-identifier-extra-arg",
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, "feature-login", ""},
+		},
+		{
+			name: "complete-remove-identifier-extra-arg",
+			args: []string{"__complete", "remove", "--config", fixture.configPath, "feature-login", ""},
 		},
 		{
 			// Pins describeWorktreeCandidate's text.Printable calls: narrowed
@@ -363,14 +371,34 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, "--domain", completionOddDomain, ""},
 		},
 		{
+			// Pins describeWorktreeCandidate's text.Printable calls: narrowed
+			// to completionOddDomain (its own raw tab, matched exactly
+			// against the record's own unvalidated Domain) so the golden
+			// shows only the one candidate whose description would
+			// otherwise embed a second, protocol-breaking tab and a stray
+			// completion line.
+			name: "complete-remove-identifier-odd-characters",
+			args: []string{"__complete", "remove", "--config", fixture.configPath, "--domain", completionOddDomain, ""},
+		},
+		{
 			// A shared slug the --domain narrows is the slug again.
 			name: "complete-worktree-remove-identifier-domain-widgets",
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, "--domain", completionWidgetsDomain, ""},
 		},
 		{
+			// A shared slug the --domain narrows is the slug again.
+			name: "complete-remove-identifier-domain-widgets",
+			args: []string{"__complete", "remove", "--config", fixture.configPath, "--domain", completionWidgetsDomain, ""},
+		},
+		{
 			// A word written as a path is the shell's to complete, as directories.
 			name: "complete-worktree-remove-identifier-path-form",
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, "./"},
+		},
+		{
+			// A word written as a path is the shell's to complete, as directories.
+			name: "complete-remove-identifier-path-form",
+			args: []string{"__complete", "remove", "--config", fixture.configPath, "./"},
 		},
 		{
 			name: "complete-worktree-unlock-identifier-path-form",
@@ -381,8 +409,17 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			args: []string{"__complete", "worktree", "remove", "--config", fixture.configPath, "--domain", ""},
 		},
 		{
+			name: "complete-remove-domain-flag",
+			args: []string{"__complete", "remove", "--config", fixture.configPath, "--domain", ""},
+		},
+		{
 			name:        "complete-worktree-remove-registry-missing",
 			args:        []string{"__complete", "worktree", "remove", "--config", fixture.configPath, ""},
+			controlHome: func(f completionFixture) string { return f.missingControlHome },
+		},
+		{
+			name:        "complete-remove-registry-missing",
+			args:        []string{"__complete", "remove", "--config", fixture.configPath, ""},
 			controlHome: func(f completionFixture) string { return f.missingControlHome },
 		},
 		{
@@ -391,8 +428,18 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			controlHome: func(f completionFixture) string { return f.emptyControlHome },
 		},
 		{
+			name:        "complete-remove-registry-empty",
+			args:        []string{"__complete", "remove", "--config", fixture.configPath, ""},
+			controlHome: func(f completionFixture) string { return f.emptyControlHome },
+		},
+		{
 			name:        "complete-worktree-remove-registry-unreadable",
 			args:        []string{"__complete", "worktree", "remove", "--config", fixture.configPath, ""},
+			controlHome: func(f completionFixture) string { return f.unreadableControlHome },
+		},
+		{
+			name:        "complete-remove-registry-unreadable",
+			args:        []string{"__complete", "remove", "--config", fixture.configPath, ""},
 			controlHome: func(f completionFixture) string { return f.unreadableControlHome },
 		},
 		// With no treerig.toml in reach (this test runs from a directory with
@@ -406,6 +453,11 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			args:    []string{"__complete", "worktree", "remove", ""},
 		},
 		{
+			name:    "complete-remove-identifier-no-config",
+			outside: true,
+			args:    []string{"__complete", "remove", ""},
+		},
+		{
 			name:    "complete-worktree-unlock-identifier-no-config",
 			outside: true,
 			args:    []string{"__complete", "worktree", "unlock", ""},
@@ -416,15 +468,20 @@ func completionGoldenCases(fixture completionFixture) []completionGoldenCase {
 			args:    []string{"__complete", "worktree", "remove", "--domain", ""},
 		},
 		{
+			name:    "complete-remove-domain-flag-no-config",
+			outside: true,
+			args:    []string{"__complete", "remove", "--domain", ""},
+		},
+		{
 			name:        "complete-no-file-arguments",
 			outside:     true,
-			args:        []string{"__complete", "worktree", "remove", ""},
+			args:        []string{"__complete", "remove", ""},
 			controlHome: func(f completionFixture) string { return f.emptyControlHome },
 		},
 		{
 			name:        "complete-no-file-flag-value",
 			outside:     true,
-			args:        []string{"__complete", "worktree", "remove", "--domain", ""},
+			args:        []string{"__complete", "remove", "--domain", ""},
 			controlHome: func(f completionFixture) string { return f.emptyControlHome },
 		},
 		{

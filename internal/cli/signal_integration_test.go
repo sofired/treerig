@@ -155,10 +155,10 @@ func TestInterruptedMutation(t *testing.T) {
 		at   hangPoint
 	}
 	for _, sc := range []scenario{
-		{[]string{"worktree", "remove", "--yes"}, hangInDown},
+		{[]string{"remove", "--yes"}, hangInDown},
 		{[]string{"down"}, hangInDown},
 		// Past the point where the registration is marked pending (#149).
-		{[]string{"worktree", "remove", "--yes"}, hangInReap},
+		{[]string{"remove", "--yes"}, hangInReap},
 	} {
 		verb, at := sc.verb, sc.at
 		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
@@ -230,7 +230,7 @@ func TestInterruptedMutation(t *testing.T) {
 				// pin the build under test first. It is the same process id
 				// after the gate's exec, so the signal below reaches the pinned
 				// build exactly as it reached this one.
-				if verb[0] == "worktree" {
+				if verb[0] == "remove" {
 					pinWithEnv(t, binary, checkout, env, "signal-test")
 				}
 				cmd := exec.Command(binary, verb...)
@@ -314,7 +314,7 @@ func TestInterruptedMutation(t *testing.T) {
 					if err != nil || json.Unmarshal(data, &record) != nil || record.Initialization != "pending" {
 						t.Fatalf("record = %s, %v; want it pending", data, err)
 					}
-				} else if verb[0] == "worktree" {
+				} else if verb[0] == "remove" {
 					if !strings.Contains(stderr.String(), prefix+".\n") {
 						t.Fatalf("stderr lacks the notice for a removal that had destroyed nothing, %q:\n%s", prefix+".", stderr.String())
 					}

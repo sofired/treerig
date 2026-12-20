@@ -162,7 +162,7 @@ func TestTeardownProbe(t *testing.T) {
 		opts := treerigOptions{argv0: "trig", env: map[string]string{
 			"GIT_DIR": "/nowhere", "XDG_CONFIG_HOME": "/nowhere", "LD_PRELOAD": "/nowhere.so", "GODEBUG": "x=1", "SECRET_TOKEN": "s3cret", "LC_TIME": "de_DE.UTF-8",
 		}}
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes", "--progress", "plain", "-v", "feature-login"}, opts)
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes", "--progress", "plain", "-v", "feature-login"}, opts)
 		if result.Code != 0 || result.Stdout != "" {
 			t.Fatalf("remove = %+v", result)
 		}
@@ -193,7 +193,7 @@ func TestTeardownProbe(t *testing.T) {
 	t.Run("a pin answering treerig-teardown-run 2 is refused as newer, and nothing else is run", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		record := buildProbeStub(t, invoked, dir, "two")
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{})
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{})
 		want := "[treerig] ERROR: Refusing to remove this worktree: the pinned teardown binary is newer than this treerig (removal contract 2; this build knows 1). Update treerig and run it again, or pin a release this build knows: `treerig teardown pin --release <version>`. Nothing was removed.\n"
 		if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
 			t.Fatalf("remove = %+v\nwant stderr %q", result, want)
@@ -206,7 +206,7 @@ func TestTeardownProbe(t *testing.T) {
 	t.Run("a probe that floods its output is refused, and nothing it started is left running", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		record := buildProbeStub(t, invoked, dir, "flood")
-		result := runTreerig(t, invoked, dir, []string{"worktree", "remove", "--yes"}, treerigOptions{timeout: 60 * time.Second})
+		result := runTreerig(t, invoked, dir, []string{"remove", "--yes"}, treerigOptions{timeout: 60 * time.Second})
 		if result.Code != 1 || result.Stdout != "" || !strings.Contains(result.Stderr, "gave an answer to `teardown run --contract` that treerig does not recognise (it printed more than 4 KB and was stopped). Pin it again with ") ||
 			!strings.HasSuffix(result.Stderr, "Nothing was removed.\n") {
 			t.Fatalf("remove = %+v", result)
@@ -227,7 +227,7 @@ func TestTeardownProbe(t *testing.T) {
 			{"--domain", "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead."},
 			{"--label-namespace", "the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it."},
 		} {
-			result := runTreerig(t, invoked, dir, []string{"worktree", "remove", c.flag, "dev.example", "--yes", "feature-login"}, treerigOptions{})
+			result := runTreerig(t, invoked, dir, []string{"remove", c.flag, "dev.example", "--yes", "feature-login"}, treerigOptions{})
 			want := "[treerig] ERROR: Refusing to remove the worktree feature-login: " + c.reason + " Nothing was removed.\n"
 			if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
 				t.Errorf("%s = %+v\nwant stderr %q", c.flag, result, want)
