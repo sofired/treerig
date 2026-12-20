@@ -319,3 +319,40 @@ func TestRouteTargets(t *testing.T) {
 		}
 	})
 }
+
+func TestSystemClock(t *testing.T) {
+	t.Run("waits out a duration and says so", func(t *testing.T) {
+		clock := systemClock{}
+		started := clock.Now()
+		if !clock.Wait(context.Background(), time.Millisecond) {
+			t.Fatal("Wait reported false with a live context")
+		}
+		if clock.Now().Sub(started) < time.Millisecond {
+			t.Fatal("Wait returned before the duration passed")
+		}
+	})
+	t.Run("returns false at once for a context already ended", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		started := time.Now()
+		if (systemClock{}).Wait(ctx, time.Hour) {
+			t.Fatal("Wait reported true for an ended context")
+		}
+		if time.Since(started) > 5*time.Second {
+			t.Fatal("Wait did not return when its context had ended")
+		}
+	})
+	t.Run("returns false when the context ends during the wait", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(10*time.Millisecond, cancel)
+		if (systemClock{}).Wait(ctx, time.Hour) {
+			t.Fatal("Wait reported true after its context ended")
+		}
+	})
+}
+
+func TestDoctorRouteClockDefaultsToTheSystemClock(t *testing.T) {
+	if _, ok := (doctorOptions{}).routeClock().(systemClock); !ok {
+		t.Fatal("a nil RouteClock should fall back to systemClock")
+	}
+}
