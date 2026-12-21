@@ -1114,6 +1114,151 @@ func TestRestore(t *testing.T) {
 			t.Errorf("a waiter is told %v, want it to name `treerig restore`", heldErr)
 		}
 	})
+	// storeBundle makes a finished bundle in the backup store, named name,
+	// with a manifest beside it holding manifest (the file's own text when it
+	// is not nil).
+	storeBundle := func(t *testing.T, bw *bundleWorld, name, manifest string) string {
+		t.Helper()
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		if err := os.MkdirAll(store.Bundle(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(store.Bundle(name), "db.sql"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if manifest != "" {
+			if err := os.WriteFile(store.Manifest(name), []byte(manifest), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return store.Bundle(name)
+	}
+	record := func(bw *bundleWorld, worktreeID, bundle string, version int) string {
+		return fmt.Sprintf(`{"version": %d, "repositoryId": %q, "worktreeId": %q, "repository": "/src/acme", "slug": "feature-login", "bundle": %q, "takenAt": "2026-10-21T14:03:12Z"}`,
+			version, bw.ref.RepositoryID, worktreeID, bundle)
+	}
+
+	t.Run("says what a bundle in the backup store is a backup of, from its manifest", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		dir := storeBundle(t, bw, "20261021T140312Z", record(bw, bw.ref.WorktreeID, "20261021T140312Z", 1))
+		if err := commands.RestoreWithContext(ctx, bw.tc.CommandContext, commands.RestoreOptions{Dir: dir}); err != nil {
+			t.Fatal(err)
+		}
+		lines, _ := bw.tc.Logger.Snapshot()
+		if !containsLine(lines, "info: Restoring the backup of feature-login in /src/acme, taken 2026-10-21T14:03:12Z.") || len(bw.started()) != 1 {
+			t.Errorf("logged %q, hooks %d", lines, len(bw.started()))
+		}
+	})
+
+	t.Run("warns, and still restores, a bundle in the backup store that has no manifest or whose manifest is not its own", func(t *testing.T) {
+		for name, manifest := range map[string]string{
+			"missing":      "",
+			"malformed":    "{not json",
+			"no version":   `{"bundle": "20261021T140312Z"}`,
+			"other bundle": `{"version": 1, "worktreeId": "x", "bundle": "20261021T140312Z-02"}`,
+		} {
+			bw := newBundleWorld(t, "api")
+			dir := storeBundle(t, bw, "20261021T140312Z", manifest)
+			if err := commands.RestoreWithContext(ctx, bw.tc.CommandContext, commands.RestoreOptions{Dir: dir}); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			lines, _ := bw.tc.Logger.Snapshot()
+			want := "warn: This backup has no usable manifest: " + dir + ".json "
+			if !slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, want) }) || len(bw.started()) != 1 {
+				t.Errorf("%s: logged %q, hooks %d; want a warning starting %q", name, lines, len(bw.started()), want)
+			}
+		}
+	})
+
+	t.Run("warns that a bundle is another worktree's when its manifest says so", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		dir := storeBundle(t, bw, "20261021T140312Z", record(bw, bw.ref.WorktreeID, "20261021T140312Z", 1))
+		other := filepath.Join(filepath.Dir(filepath.Dir(dir)), "7f3b2c1e-0d4a-4b8e-9c55-1a2b3c4d5e6f")
+		if err := os.MkdirAll(other, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(dir, filepath.Join(other, "20261021T140312Z")); err != nil {
+			t.Fatal(err)
+		}
+		manifest := record(bw, "7f3b2c1e-0d4a-4b8e-9c55-1a2b3c4d5e6f", "20261021T140312Z", 1)
+		if err := os.WriteFile(filepath.Join(other, "20261021T140312Z.json"), []byte(manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := commands.RestoreWithContext(ctx, bw.tc.CommandContext, commands.RestoreOptions{Dir: filepath.Join(other, "20261021T140312Z")}); err != nil {
+			t.Fatal(err)
+		}
+		lines, _ := bw.tc.Logger.Snapshot()
+		if !containsLine(lines, "warn: This is a backup of a different worktree with the same slug (feature-login in /src/acme, taken 2026-10-21T14:03:12Z), not this one. Restoring it replaces this worktree's data.") {
+			t.Errorf("logged %q", lines)
+		}
+	})
+
+	t.Run("names a bundle of another worktree with another slug as a different worktree", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		store := layout.BackupStoreLayout(bw.tc.Home, "7f3b2c1e-0d4a-4b8e-9c55-1a2b3c4d5e6f")
+		if err := os.MkdirAll(store.Bundle("20261021T140312Z"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		manifest := strings.Replace(record(bw, "7f3b2c1e-0d4a-4b8e-9c55-1a2b3c4d5e6f", "20261021T140312Z", 1), `"slug": "feature-login"`, `"slug": "other"`, 1)
+		if err := os.WriteFile(store.Manifest("20261021T140312Z"), []byte(manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := commands.RestoreWithContext(ctx, bw.tc.CommandContext, commands.RestoreOptions{Dir: store.Bundle("20261021T140312Z")}); err != nil {
+			t.Fatal(err)
+		}
+		lines, _ := bw.tc.Logger.Snapshot()
+		if !containsLine(lines, "warn: This is a backup of a different worktree (other in /src/acme, taken 2026-10-21T14:03:12Z), not this one. Restoring it replaces this worktree's data.") {
+			t.Errorf("logged %q", lines)
+		}
+	})
+
+	t.Run("refuses a manifest from a newer treerig before the hook, naming the file", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		dir := storeBundle(t, bw, "20261021T140312Z", `{"version": 2, "somethingNew": true}`)
+		err := commands.RestoreWithContext(ctx, bw.tc.CommandContext, commands.RestoreOptions{Dir: dir})
+		if !errors.Is(err, stateformat.ErrNewer) || err == nil || !strings.HasPrefix(err.Error(), "Refusing to use the backup manifest "+dir+".json: it is format 2, written by a newer treerig") || clierr.Code(err) != 1 {
+			t.Fatalf("err = %v", err)
+		}
+		if n := len(bw.started()); n != 0 {
+			t.Fatalf("ran %d hooks", n)
+		}
+	})
+
+	t.Run("restores a bundle from before manifests, or anywhere else, without a word about records", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		dir := filepath.Join(bw.tc.Cwd, "bundle")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "dump.sql"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := commands.RestoreWithContext(ctx, bw.tc.CommandContext, commands.RestoreOptions{Dir: dir}); err != nil {
+			t.Fatal(err)
+		}
+		lines, _ := bw.tc.Logger.Snapshot()
+		for _, line := range lines {
+			if strings.HasPrefix(line, "warn:") || strings.HasPrefix(line, "info: Restoring the backup") {
+				t.Errorf("logged %q", line)
+			}
+		}
+		if len(bw.started()) != 1 {
+			t.Error("the hook did not run")
+		}
+	})
+
+	t.Run("still refuses a bundle in the backup store that holds .incomplete, whatever its manifest says", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		dir := storeBundle(t, bw, "20261021T140312Z", record(bw, bw.ref.WorktreeID, "20261021T140312Z", 1))
+		if err := os.WriteFile(filepath.Join(dir, ".incomplete"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := commands.RestoreWithContext(ctx, bw.tc.CommandContext, commands.RestoreOptions{Dir: dir})
+		if err == nil || !strings.Contains(err.Error(), "was left incomplete") || len(bw.started()) != 0 {
+			t.Fatalf("err = %v, hooks %d", err, len(bw.started()))
+		}
+	})
+
 }
 
 // containsLine reports whether lines holds want exactly.

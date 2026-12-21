@@ -235,15 +235,17 @@ temporary name in the same directory, then rename):
 ```
 
 - `repository` is the main worktree's absolute path and `slug` the worktree's
-  slug, both as they were at backup time, so a rename of the worktree or the
-  repository keeps the history. `repository` is empty for a repository with no main
+  slug, both as they were at backup time. `restore`'s notices print them
+  (through `text.Printable`), so a rename of the worktree or the repository
+  keeps the history. `repository` is empty for a repository with no main
   worktree (a bare one); when the main worktree cannot be found for any other
   reason, it is empty too and `backup` warns, naming the error and the file.
-  The path is personal data: the file is 0600 in 0700 directories, and nothing
-  prints it.
-- `worktreeId` and `repositoryId` say whose backup it is; the names alone do
-  not. `bundle` and `takenAt` let a reader tell a manifest that belongs to its
-  directory from one copied or renamed.
+  The path is personal data: the file is 0600 in 0700 directories and nothing
+  prints it but `restore`'s notices.
+- `worktreeId` decides "a backup of another worktree"; the names alone do not.
+  `repositoryId` is kept for the listing and the prompt of a later change, which
+  group and name backups by repository. `bundle` and `takenAt` let `restore`
+  tell a manifest that belongs to this directory from one copied or renamed.
 - Nothing about the hook or the bundle's contents is recorded.
 
 **Order.** `backup` creates the bundle directory and writes `.incomplete` into
@@ -256,15 +258,33 @@ bundle's contents are still exactly what the hook wrote.
 | Failure | Result |
 | --- | --- |
 | The hook fails or times out | No manifest. The bundle keeps `.incomplete` if it holds anything, as today; `restore` refuses it. |
-| Killed before the manifest is written | A finished bundle with no manifest: `restore` works, since it reads none. |
+| Killed before the manifest is written | A finished bundle with no manifest: `restore` works and warns that it has no usable manifest. |
 | The manifest write fails | A warning naming the file, exit 0 and the path on stdout: the bundle is whole, only the manifest is lost. |
 | Killed during the write | At most a stray temporary file, whose name no reader or later listing takes for a manifest. |
 
-**`restore`.** Nothing reads the manifest yet. `restore` checks `.incomplete`
-and emptiness on the bundle directory as always, and runs the hook on a bundle
-under the store, under a worktree's home or anywhere else alike. As no code
-reads the manifest, none refuses one of a newer version yet; the reader that
-does joins the inventory and refusal tables below.
+**`restore`.** There is no prompt yet; `restore` reports what the manifest
+says in one line and never refuses on it, except for a newer version. It reads
+the manifest only for a directory whose parent is
+`<treerig root>/backups/<UUID>` and whose name is a valid bundle name, after
+resolving the path. It checks `.incomplete` and emptiness on the bundle
+directory as today; the manifest takes no part, since it is not inside. The
+manifest is then found at `<bundle>.json` and must match: its `bundle` is the
+directory's name and its `worktreeId` the parent's.
+
+- A matching manifest of this worktree: one info line naming the slug, the
+  repository and the time.
+- A manifest that is missing, unreadable, malformed, has no version or does not
+  match: one warning, `This backup has no usable manifest: <file> <problem>.
+  Restoring it anyway.`, and the hook runs.
+- A matching manifest of another worktree (a different `worktreeId`): one
+  warning saying so and that the restore replaces this worktree's data. It is
+  warn-only for now; the later prompt is where it will ask.
+- A newer manifest refuses with the refusal above, before the hook, because
+  `restore` replaces data and this build cannot say what it is replacing;
+  copying the bundle elsewhere and restoring the copy is the way out.
+
+A v0.1.0 bundle, or any directory `restore` is given that sits elsewhere, has
+no manifest and the hook runs with no notice.
 
 **The corpus.** `stateformat.BackupManifest` is `1`. It joins `corpusUncovered`
 as "v0.1.0 writes no manifest; the first release that does adds it", and the
@@ -303,6 +323,7 @@ still needs.
 | Router state | `router.ReadState`, so `Ensure`, `CheckPorts` and port allocation | `the router state <path>` |
 | Lock holder records | taking, clearing and describing a lock | the lock's refusal, above |
 | Teardown pin | `teardown.ReadPin`, so `teardown pin` and `teardown status` | `the teardown pin <path>` |
+| Backup manifest | the code that reads it, so `restore` (before the hook) | `the backup manifest <path>` |
 | Docker containers, networks, images | `Inventory`, `Reap` and `ProveNetwork` (worktree), the shared stack's `verify` | `the container <id> (service <name>)`, `the network <id>`, … |
 
 A newer registration also stops port allocation and hostname allocation while
@@ -361,6 +382,7 @@ project. treerig's other proof points are teardown, reap, connect and disconnect
 | Removal marker | `Removal marker is not in a format treerig wrote. It only records that a removal began: delete it, …: <file>` (a symbolic link is refused as `Removal marker must be a regular file, not a symbolic link: <file>`, and a FIFO, directory or device as `Removal marker must be a regular file: <file>`): the worktree reads `unknown` with that as its hint, and `up` refuses. An explicit `treerig remove` is the way out: it deletes what is there when it is not a regular file (that one entry, never followed, so a symbolic link goes but not its target, and a FIFO, a device or an empty directory goes; a directory with something in it is refused: delete it by hand), replaces it with a current marker atomically, without opening the old one, warns naming the file, and deletes it with the registration. A marker that can never be read (EACCES, EPERM, ENXIO, EOPNOTSUPP) is replaced the same way, with a warning, though `up` and the state readers refuse it; any other read error (EIO, EMFILE, a short read) may pass or hide a newer marker, so it refuses the removal and touches nothing. A marker of a newer format is never touched by anything: `treerig remove` refuses it too, except one it cannot read at all: a newer marker behind EACCES or EPERM looks like any unreadable one, and is replaced (the accepted cost of a way out). A file that is not there is no removal. |
 | Router state | `The router state <file> is not readable. Remove it and run this again; the router picks its ports afresh.` That advice is safe only for unreadable state, not newer, and the router re-picks its ports. |
 | Teardown pin | `Refusing to use the teardown pin <path>: it is not a pin this build wrote. Delete <control home>/teardown/ and pin again.` Never rewritten. |
+| Backup manifest | No manifest: `restore` warns `This backup has no usable manifest: <file> …`, naming the file, and runs the hook. Never rewritten or deleted. |
 | Lock holder record | No record: nothing to recover. |
 | Index card | No card. |
 | Container, network, image | Not proven owned (above). |

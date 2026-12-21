@@ -79,7 +79,10 @@ func BackupWithContext(ctx context.Context, cctx *CommandContext, opts BackupOpt
 }
 
 // RestoreWithContext is `restore`, operating directly on a CommandContext.
-// The bundle directory must exist; what is in it is the hook's business.
+// The bundle directory must exist; what is in it is the hook's business. A
+// bundle in the backup store is looked up in its manifest first, which says
+// what it is a backup of; a manifest from a newer treerig refuses the restore
+// before the hook.
 func RestoreWithContext(ctx context.Context, cctx *CommandContext, opts RestoreOptions) error {
 	if opts.Dir == "" {
 		return clierr.Newf("Restore needs a bundle directory: %s restore <dir>.", cctx.CommandName)
@@ -368,6 +371,35 @@ func noteKeptBackups(cctx *CommandContext, worktreeID string) {
 	}
 }
 
+// checkManifest reads the manifest beside a bundle `restore` was given, when
+// the bundle is in the backup store, and says what the backup is of. A bundle
+// anywhere else, or from before manifests, has none and the hook runs with no
+// notice. A manifest that is missing or does not describe the directory, or
+// that belongs to another worktree, is a warning, since the bundle itself is
+// all the hook needs; one from a newer treerig is a refusal, because this
+// build cannot say what the restore would replace.
+func checkManifest(cctx *CommandContext, ref worktree.Ref, bundle string) error {
+	found, err := backupstore.Find(cctx.Home, bundle)
+	if err != nil {
+		return err
+	}
+	switch {
+	case found.Path == "":
+	case found.Problem != "":
+		cctx.Logger.Warn(text.Printable(fmt.Sprintf("This backup has no usable manifest: %s %s. Restoring it anyway.", found.Path, found.Problem)))
+	case found.Manifest.WorktreeID != ref.WorktreeID:
+		different := "a different worktree"
+		if found.Manifest.Slug == ref.Slug {
+			different = "a different worktree with the same slug"
+		}
+		cctx.Logger.Warn(text.Printable(fmt.Sprintf("This is a backup of %s (%s), not this one. Restoring it replaces this worktree's data.",
+			different, found.Manifest.Describe())))
+	default:
+		cctx.Logger.Info(text.Printable(fmt.Sprintf("Restoring the backup of %s.", found.Manifest.Describe())))
+	}
+	return nil
+}
+
 // prepareBundle resolves the bundle directory the hook is handed and makes it
 // ready for stage. A relative dir is taken from the working directory treerig
 // was run from, not the project root the hook runs in, so the hook receives
@@ -445,7 +477,7 @@ func prepareBundle(cctx *CommandContext, stage config.HookStage, ref worktree.Re
 	if empty {
 		cctx.Logger.Warn(fmt.Sprintf("%s is empty, so there is nothing to restore; running the restore hook anyway.", bundle.path))
 	}
-	return bundle, nil
+	return bundle, checkManifest(cctx, ref, bundle.path)
 }
 
 // isEmptyDir reports whether the directory at path holds nothing.

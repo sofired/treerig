@@ -4,7 +4,7 @@ What the terms in these docs mean, with a link to the page that explains each on
 
 ## Backup manifest
 
-The small JSON file `backup` writes beside a bundle in the default backup store (`backups/<worktree UUID>/<timestamp>.json` under the [treerig root](#treerig-root)): the worktree's slug, its repository and when the backup was taken. See [Backup and restore](hooks.md#the-bundle-directory).
+The small JSON file `backup` writes beside a bundle in the default backup store (`backups/<worktree UUID>/<timestamp>.json` under the [treerig root](#treerig-root)): the worktree's slug, its repository and when the backup was taken. `restore` reads it. See [Backup and restore](hooks.md#the-bundle-directory).
 
 ## Bundle
 

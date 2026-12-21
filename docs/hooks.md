@@ -381,10 +381,15 @@ link or a non-directory anywhere between the treerig root and them. When the
 hook succeeds and `.incomplete` is gone, treerig writes
 `<timestamp>.json` beside the bundle (mode 0600, never inside it, so the hook
 neither sees nor changes it). It records the repository's main worktree path,
-the worktree's slug and when the backup was taken. The repository path is empty
-for a bare repository. If the manifest cannot be written, `backup` warns, names
-the file, and still exits 0 with the bundle's path on stdout. `restore` does not
-read it: it runs the hook on any bundle directory it is given.
+the worktree's slug and when the backup was taken, and `restore` reads it to say
+what the bundle is of. The repository path is empty for a bare repository. If the
+manifest cannot be written, `backup` warns, names the file, and still exits 0
+with the bundle's path on stdout.
+
+`restore` of a bundle in the store prints one line from its manifest, or warns
+that the bundle has no usable manifest or is another worktree's, and then runs
+the hook. A bundle with no manifest, or any directory elsewhere, runs the hook
+with no notice. Only a manifest from a newer treerig refuses the restore.
 
 The store follows `TREERIG_HOME`, not `TREERIG_CONTROL_HOME`, and a symbolic
 link at `backups/` is refused. To keep bundles somewhere else, give `backup` a

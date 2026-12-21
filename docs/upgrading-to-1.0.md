@@ -233,9 +233,10 @@ is too old, update it; `docker compose version` shows what you have.
 keeps it. Bundles a 0.1.x `backup` wrote under a worktree's home are still
 deleted by `remove`: copy one out first if you want it. The store follows
 `TREERIG_HOME`, not `TREERIG_CONTROL_HOME`, and a symbolic link at `backups/` is
-refused; to keep bundles elsewhere, pass `backup` a directory. Nothing deletes a bundle
-under the treerig root: remove its `backups/<worktree UUID>/<timestamp>`
-directory and its manifest ([Hooks](hooks.md#the-bundle-directory)).
+refused; to keep bundles elsewhere, pass `backup` a directory. Nothing deletes a
+bundle under the treerig root: remove its `backups/<worktree UUID>/<timestamp>`
+directory and its manifest ([Hooks](hooks.md#the-bundle-directory)). `restore`
+of a bundle with no manifest, such as 0.1.x's, runs the hook with no notice.
 
 ## Stored state
 
