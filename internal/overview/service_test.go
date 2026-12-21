@@ -632,8 +632,8 @@ func TestServiceOutsideAnyRepository(t *testing.T) {
 	}
 }
 
-// TestServiceCountsUnindexedServiceTowardStatus is #16: a service the
-// config never gave a [service.index] block still keeps its worktree from
+// TestServiceCountsUnindexedServiceTowardStatus: a service the
+// config never gave a [service.<name>.index] block still keeps its worktree from
 // reading Running while it is stopped.
 func TestServiceCountsUnindexedServiceTowardStatus(t *testing.T) {
 	regs := testRegistrations()

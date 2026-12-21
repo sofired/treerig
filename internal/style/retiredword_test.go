@@ -148,7 +148,6 @@ var retiredWordUnswept = map[string][]string{
 		"internal/cli/testdata/output/status, router stopped/docker",
 		"internal/cli/up_integration_test.go",
 		"internal/config/config_test.go",
-		"internal/config/schema.go",
 		"internal/config/start.go",
 		"internal/layout/layout.go",
 		"internal/lock/scope.go",

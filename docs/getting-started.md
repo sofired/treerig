@@ -6,6 +6,8 @@ Writing the Compose file first? [Writing your compose.yaml for treerig](compose.
 says how to expose a port and which variables it can use.
 
 Not installed yet? `brew install sofired/tap/treerig`, or see [Install](install.md).
+That page also covers [updating](install.md#updating) and
+[uninstalling](install.md#uninstalling).
 
 ## Write a `treerig.toml`
 

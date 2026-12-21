@@ -1,7 +1,7 @@
 # Install
 
 How to install treerig and its `trig` alias, check a download, set up shell
-completion, and rename the binary.
+completion, update or uninstall it, and rename the binary.
 
 > **Quickest routes.** `brew install sofired/tap/treerig`, or the
 > [install script](#install-script), which installs the latest release. Packages,
@@ -255,9 +255,10 @@ lists the exact names.
 On ARM the architecture is `arm64` in the `.deb` name and `aarch64` in the
 `.rpm` and `.apk` names. The packages are not signed with a package-manager
 key, so apk needs `--allow-untrusted`; check the download as described under
-[Verifying a download](#verifying-a-download) instead. Uninstall them with your
-package manager. The packages always include `/usr/bin/trig`: if another
-package owns that file, the install fails (see [The `trig` alias](#the-trig-alias)).
+[Verifying a download](#verifying-a-download) instead. To update or remove
+them, see [Updating](#updating) and [Uninstalling](#uninstalling). The packages
+always include `/usr/bin/trig`: if another package owns that file, the install
+fails (see [The `trig` alias](#the-trig-alias)).
 
 ## Release archive
 
@@ -269,6 +270,96 @@ no `trig` link, since archives hold regular files; to add the
 [alias](#the-trig-alias), run `ln -s treerig trig` in the directory that holds
 `treerig`. The completions folder already has the `trig` scripts
 (`trig.bash`, `_trig`, `trig.fish`).
+
+### macOS and Gatekeeper
+
+The macOS binaries are not notarised by Apple; a release's `checksums.txt` is
+signed with cosign instead (see [Verifying a download](#verifying-a-download)).
+`install.sh`, which downloads with `curl` or `wget`, and the Homebrew formula
+do not mark what they download as quarantined, so Gatekeeper leaves `treerig`
+alone. An archive downloaded with a web browser is marked, and macOS may refuse
+to run the `treerig` extracted from it. If it does, check the download, then
+clear the mark on the extracted binary:
+
+```bash
+xattr -d com.apple.quarantine treerig
+```
+
+## Updating
+
+Install the new release the same way you installed the old one:
+
+- **Install script:** run it again, with the same `--dir` if you gave one. It
+  replaces `treerig` in place and leaves a `trig` link that already points at it.
+- **Homebrew:** `brew upgrade treerig`.
+- **Linux packages:** install the new release's package with your package
+  manager, as under [Linux packages](#linux-packages).
+- **Release archive or source build:** replace the binary you put on PATH.
+
+An update replaces only the binary. Everything treerig stored stays: the
+treerig root (`~/.treerig`, or `TREERIG_HOME`) with `settings.toml` and the
+router's state, the control home with every worktree's registration and the
+teardown pin, and the router and the worktrees' containers and volumes. From
+0.1.x to a build from `main`, read [Upgrading to 1.0](upgrading-to-1.0.md)
+first.
+
+A newer build may write stored state in a newer format. An older build then
+refuses that state rather than reading or repairing it, so going back to an
+older release after an update is not supported.
+
+The teardown pin stays the release it was pinned at, and `remove` keeps using
+it. When `remove` or `treerig teardown status` says the build you run is newer
+than the pin, run `treerig teardown pin --latest` (see
+[Teardown pin](teardown-pin.md)).
+
+## Uninstalling
+
+Removing the binary leaves every worktree's containers, volumes and networks
+in Docker, and treerig is what proves which of them a worktree owns. So remove
+the worktrees first, while treerig is still installed:
+
+```bash
+treerig list --all            # every registered worktree on this machine
+treerig remove <worktree>     # once for each; deletes its data
+treerig shared down --volumes # in each repository that runs shared services
+treerig router down           # stop the shared router
+```
+
+- **`remove`** deletes the worktree's containers, volumes, networks, images and
+  home, and keeps its directory. Name the worktree by its slug, host, path or
+  UUID. If it says nothing on disk records the worktree's Docker labels, run
+  it from inside the repository that created the worktree. A build from source refuses to remove without a teardown pin:
+  pin a release first with `treerig teardown pin --latest`, or pass
+  `--dev-teardown` (see [Teardown pin](teardown-pin.md)).
+- **`shared down --volumes`** deletes the shared services' data too, and asks
+  you to confirm. Run it from inside each repository. To keep the data, run
+  `treerig shared down` instead.
+- **`router down`** stops the router. Run it with the same `TREERIG_HOME` the
+  router was started under, and check with `treerig router status`.
+
+Then remove the binary:
+
+- **Install script, release archive or source build:** delete `treerig` and
+  the `trig` link beside it, then [undo the completion setup](#undoing-the-completion-setup)
+  if `install.sh` set it up (the files it wrote, and the marked block in
+  `.zshrc`).
+- **Homebrew:** `brew uninstall treerig`, which removes `trig` and the
+  completions too.
+- **Linux packages:** uninstall `treerig` with your package manager, which
+  removes `trig` and the completions too.
+
+What stays:
+
+- the treerig root (`~/.treerig`, or `TREERIG_HOME`) and the control home in
+  it (or wherever `TREERIG_CONTROL_HOME` points), with the teardown pin;
+- the worktrees' directories, and the identity markers treerig wrote in each
+  repository's Git directory;
+- the Docker resources of any worktree you did not remove;
+- the router's images (`traefik` and `busybox`).
+
+Delete the root and the images yourself if you want them gone, and only after
+the removals: without the control home's registrations, treerig can no longer
+find the worktrees it would remove.
 
 ## Pre-releases
 

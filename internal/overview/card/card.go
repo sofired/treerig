@@ -38,6 +38,10 @@ const maxTextLength = 512
 const maxPathTextLength = 4096
 const maxLabelNamespaceLength = 253
 const maxURLLength = 2048
+
+// maxServices bounds a card's services. `up` records one entry per routed
+// [service.<name>] table, so internal/config's own maxServiceEntries must not
+// exceed it, or `up` fails to write the card.
 const maxServices = 64
 
 // urlPattern is a superset of what worktreeUrls builds: RFC 3986 path
@@ -47,11 +51,11 @@ var urlPattern = regexp.MustCompile(`^https?://[A-Za-z0-9\-._~%!$&'()*+,;=:@/?#\
 
 // IndexService is one routed service a card advertises on the shared index.
 //
-// Label is "" for a service the config never opted into `[service.<name>.index]`
-// for: `up` still records its name so the index can count it — a stopped,
-// unindexed service is exactly what should turn a Running row into
-// Partial (#16) — but it never becomes a link, since there is no label or
-// purpose to show for it. Purpose is meaningless without a Label and is
+// Label is "" for a routed service the config never opted into
+// `[service.<name>.index]` for: `up` still records it so the overview counts
+// it toward the worktree's state (a stopped one turns a Running row into
+// Partial), but it never becomes a link, since there is no label or purpose to
+// show for it. Purpose is meaningless without a Label and is
 // always "" alongside one.
 type IndexService struct {
 	Name string
@@ -181,8 +185,8 @@ func cardBounds(card IndexCard) error {
 		if !validText(&service.Name, 1, maxTextLength) {
 			return fmt.Errorf("card: service name must be 1-%d characters", maxTextLength)
 		}
-		// "" is a declared service the config never gave a [service.<name>.index]
-		// block, not an absent field: see IndexService's own comment (#16).
+		// "" is a routed service the config never gave a [service.<name>.index]
+		// block, not an absent field: see IndexService's own comment.
 		if !validText(&service.Label, 0, maxTextLength) {
 			return fmt.Errorf("card: service label must be at most %d characters", maxTextLength)
 		}
