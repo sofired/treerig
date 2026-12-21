@@ -385,8 +385,8 @@ func writeIndexCard(cctx *CommandContext, registration *registry.WorktreeRegistr
 		// A list a card cannot hold is no reason to refuse `up`: the card is
 		// written as the previous version, which records the routed services
 		// only, and the state words count those until a project that fits.
-		cctx.Logger.Warn(fmt.Sprintf("%s declares %d services, more than the %d its index card records, so `status` and `list` may disagree about one that is not routed.",
-			host, len(declared), card.MaxServices))
+		cctx.Logger.Warn(fmt.Sprintf("%s declares %d services, more than the %d its index card records, so '%s status' and '%s list' may disagree about one that is not routed.",
+			host, len(declared), card.MaxServices, cctx.CommandName, cctx.CommandName))
 		version, declared = stateformat.IndexCardPrevious, nil
 	}
 	return card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
