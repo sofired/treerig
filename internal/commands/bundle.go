@@ -343,9 +343,11 @@ func mainWorktreePath(ctx context.Context, cctx *CommandContext, root string) (s
 // writeManifest writes the manifest of a finished bundle in the backup store,
 // beside it. A bundle given as a directory has none. The bundle is whole when
 // this runs, so a manifest that cannot be written is a warning that names the
-// file, not a failed backup. slug is the worktree's, from the registration read
-// under the operation lock, as the hook was given it. repository is the main worktree's path, empty for
-// a bare repository; when repositoryErr says it could not be found, the
+// file, not a failed backup. slug is the worktree's name as the registration
+// read under the operation lock holds it, so a rename that finished while the
+// backup waited for the lock is recorded; the hook's environment was built
+// before the lock and can still carry the old name. repository is the main
+// worktree's path, empty for a bare repository; when repositoryErr says it could not be found, the
 // manifest is written without it and the warning names the error and the file.
 func writeManifest(cctx *CommandContext, registration *registry.WorktreeRegistration, slug string, bundle preparedBundle, repository string, repositoryErr error) {
 	if bundle.name == "" {
