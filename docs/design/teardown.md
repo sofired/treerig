@@ -1473,6 +1473,21 @@ they differ.
   takes its inventory as a parameter, so its own unit test runs without
   Docker, and the tests that follow can share it.
 
+- **A worktree moves between v0.1.0 and this build.** The same job runs
+  `TestV010WorktreeUpgradesToThisBuild` after the one above, with a label
+  namespace (`dev.treerig-test-upgrade`), a port range and a scratch
+  subdirectory of its own; the last step sweeps each test's router and both
+  namespaces. v0.1.0 brings up a linked worktree and the router. This build
+  must prove ownership from v0.1.0's labels: its `up` keeps the worktree's
+  containers and volumes (the same identifiers before and after) and the
+  router's containers and their `router-protocol` label, and its `down` keeps
+  the volumes. The way back runs on that worktree before any pin exists:
+  v0.1.0's `status`, `down` and `worktree remove` must exit 0 and leave nothing
+  labelled, v0.1.0 being a release build that removes with itself. A second
+  worktree, brought up by this build only, is removed through this build
+  pinned to itself (`teardown pin --file`, as release smoke's `--pin file`
+  does), and the test asks the daemon for anything either worktree owned.
+
 **Only checkable after a tag:** the keyless identity against the real workflow,
 the `releases/latest/download` redirect and asset URLs, execution on real
 linux/arm64 and macOS arm64 hardware, and that a release contains the gate.

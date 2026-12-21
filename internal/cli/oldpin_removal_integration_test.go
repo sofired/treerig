@@ -88,15 +88,17 @@ func (i invocation) failed(command string) string {
 }
 
 // oldPinScratchRoot is the directory everything of the test lives in, outside
-// every git work tree: the one the job names in TREERIG_TEST_V010_ROOT, which
-// its last step sweeps by, or else a temporary one. It is removed after the
-// test's own sweep.
+// every git work tree: a directory named for the test under the one the job
+// names in TREERIG_TEST_V010_ROOT, whose treerig-home its last step sweeps by,
+// or else a temporary one. Each test has its own, so what one leaves behind
+// cannot break another. It is removed after the test's own sweep.
 func oldPinScratchRoot(t *testing.T) string {
 	t.Helper()
 	root := os.Getenv(oldPinRootEnv)
 	if root == "" {
 		return registrytest.TempDir(t)
 	}
+	root = filepath.Join(root, t.Name())
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +115,11 @@ func oldPinScratchRoot(t *testing.T) string {
 	return root
 }
 
-func TestRealV010PinRemovesARealWorktree(t *testing.T) {
+// requireOldPinRelease applies oldPinGate (a skip, or a failure, ends the
+// test) and checks what the gate promises: the v0.1.0 binary is an executable
+// file and Docker answers. It returns the binary's path.
+func requireOldPinRelease(t *testing.T) string {
+	t.Helper()
 	gate := oldPinGate(os.Getenv)
 	if gate.skip != "" {
 		t.Skip(gate.skip)
@@ -131,6 +137,54 @@ func TestRealV010PinRemovesARealWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Docker is required by %s=1 and does not answer: %v\n%s", oldPinRequiredEnv, err, output)
 	}
+	return old
+}
+
+// oldPinSettings writes the treerig root's settings.toml: the router's port
+// and the loopback port range of the test.
+func oldPinSettings(t *testing.T, treerigHome string, routerPort int, portRange string) {
+	t.Helper()
+	if err := os.MkdirAll(treerigHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings := fmt.Sprintf("[router]\nport = %d\n\n[ports]\nrange = %q\n", routerPort, portRange)
+	if err := os.WriteFile(layout.SettingsPathFrom(treerigHome), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// oldPinRepository makes the repository at mainDir, with config as its
+// treerig.toml and oldPinCompose as its compose.yaml, committed on main.
+func oldPinRepository(t *testing.T, mainDir, config string) {
+	t.Helper()
+	if err := os.MkdirAll(mainDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range map[string]string{"treerig.toml": config, "compose.yaml": oldPinCompose} {
+		if err := os.WriteFile(filepath.Join(mainDir, name), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitRun(t, mainDir, "init", "--initial-branch=main", ".")
+	gitRun(t, mainDir, "add", "treerig.toml", "compose.yaml")
+	gitRun(t, mainDir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-m", "initial")
+}
+
+// oldPinEnvironment is the environment every run of the test gets: its own
+// treerig root, control home and HOME, and the Docker variables of the
+// process, so that a run reaches the daemon the test checked.
+func oldPinEnvironment(treerigHome, controlHome, home string) map[string]string {
+	env := map[string]string{"TREERIG_HOME": treerigHome, "TREERIG_CONTROL_HOME": controlHome, "HOME": home}
+	for _, name := range []string{"DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"} {
+		if value, ok := os.LookupEnv(name); ok {
+			env[name] = value
+		}
+	}
+	return env
+}
+
+func TestRealV010PinRemovesARealWorktree(t *testing.T) {
+	old := requireOldPinRelease(t)
 	built := buildBinary(t)
 
 	// Everything the test touches is under one scratch directory outside every
@@ -139,24 +193,11 @@ func TestRealV010PinRemovesARealWorktree(t *testing.T) {
 	// usually is.
 	root := oldPinScratchRoot(t)
 	treerigHome, controlHome, mainDir, linkedDir, home := filepath.Join(root, "treerig-home"), filepath.Join(root, "control-home"), filepath.Join(root, "repo"), filepath.Join(root, "repo-login"), filepath.Join(root, "home")
-	for _, dir := range []string{treerigHome, mainDir, home} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	port := freePorts(t, 1)[0]
-	settings := fmt.Sprintf("[router]\nport = %d\n\n[ports]\nrange = %q\n", port, oldPinPortRange)
-	if err := os.WriteFile(layout.SettingsPathFrom(treerigHome), []byte(settings), 0o600); err != nil {
+	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for name, contents := range map[string]string{"treerig.toml": oldPinConfig, "compose.yaml": oldPinCompose} {
-		if err := os.WriteFile(filepath.Join(mainDir, name), []byte(contents), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	gitRun(t, mainDir, "init", "--initial-branch=main", ".")
-	gitRun(t, mainDir, "add", "treerig.toml", "compose.yaml")
-	gitRun(t, mainDir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-m", "initial")
+	oldPinSettings(t, treerigHome, freePorts(t, 1)[0], oldPinPortRange)
+	oldPinRepository(t, mainDir, oldPinConfig)
 	gitRun(t, mainDir, "worktree", "add", "-b", "feature/login", linkedDir)
 
 	// Registered before anything is started, so a failure at any point, or a
@@ -168,12 +209,7 @@ func TestRealV010PinRemovesARealWorktree(t *testing.T) {
 		}
 	})
 
-	env := map[string]string{"TREERIG_HOME": treerigHome, "TREERIG_CONTROL_HOME": controlHome, "HOME": home}
-	for _, name := range []string{"DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"} {
-		if value, ok := os.LookupEnv(name); ok {
-			env[name] = value
-		}
-	}
+	env := oldPinEnvironment(treerigHome, controlHome, home)
 	run := func(binary string, args ...string) invocation {
 		t.Helper()
 		return runTreerig(t, binary, linkedDir, args, treerigOptions{env: env, timeout: 5 * time.Minute})

@@ -231,3 +231,8 @@ is too old, update it; `docker compose version` shows what you have.
 Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal
 marker while `remove` runs; a 0.1.x pin writes none, which is harmless
 ([Older builds](state-words.md#older-builds)).
+
+Going back to 0.1.x: on a worktree 0.1.0 brought up and a build from `main`
+then brought up, 0.1.0's `status`, `down` and `worktree remove` run. 0.1.0's
+`worktree remove` does its own removal unless a teardown pin is set (see
+[Teardown pin](#teardown-pin)).

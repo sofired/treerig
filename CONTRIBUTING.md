@@ -262,6 +262,18 @@ fails it. Outside Actions it always skips. Its resource assertion,
 `requireNoOwnedResources`, takes the inventory as a parameter and has a unit
 test that needs no Docker.
 
+`TestV010WorktreeUpgradesToThisBuild` (`internal/cli`, same gate, same job, a
+label namespace, port range and scratch subdirectory of its own) moves a
+worktree between v0.1.0 and the build under test. v0.1.0 brings up a linked
+worktree and the router; the build under test reads it, and `up` must keep its
+containers and volumes and the router's containers and `router-protocol` label,
+and `down` must keep the volumes. The way back runs on that same worktree,
+before any pin exists: v0.1.0's `status`, `down` and `worktree remove` must exit
+0 and leave nothing labelled, since a release build removes with itself. A
+second worktree the build under test brought up is removed through the build
+under test pinned to itself (`teardown pin --file`, as `release-smoke.sh --pin
+file` does), and must leave nothing labelled either.
+
 Every module with security-relevant behaviour — path containment, file
 modes, lock recovery, identity markers — has a dedicated test file. Keep it
 that way.
