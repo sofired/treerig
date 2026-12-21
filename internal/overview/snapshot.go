@@ -259,9 +259,9 @@ func BuildSnapshot(input SnapshotInput) IndexSnapshot {
 			state = worktreestate.Result{State: worktree.StateUnknown}
 		}
 
-		// (#16) declared is every service the config declared for this
-		// worktree, whether or not it opted into [service.<name>.index] (the
-		// Gatherer counts them all toward the state, see
+		// declared is the card's services under this worktree's host (the
+		// ones with a route URL), whether or not each opted into
+		// [service.<name>.index] (all of them count toward the state, see
 		// card.IndexService's own comment), but only the ones that did get a
 		// Label are shown as a link: an unlabelled entry has no href text or
 		// purpose to publish.

@@ -194,8 +194,10 @@ func TestUpWaitsForRoutes(t *testing.T) {
 			if len(printed) != len(result.URLs) || len(warnings) != len(result.URLs) || !strings.HasSuffix(warnings[0], c.want) {
 				t.Fatalf("%s: printed %q, warned %q", c.os, printed, warnings)
 			}
-			if clock.Waited() != 10*time.Second {
-				t.Fatalf("%s: waited %v, want the 10 s budget", c.os, clock.Waited())
+			// The world's two routes wait in parallel on one fake clock, so two
+			// that wait out the last interval (250 ms) at once both advance it.
+			if waited := clock.Waited(); waited < 10*time.Second || waited > 10*time.Second+250*time.Millisecond {
+				t.Fatalf("%s: waited %v, want the 10 s budget", c.os, waited)
 			}
 		}
 	})

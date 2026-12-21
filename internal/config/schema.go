@@ -49,14 +49,10 @@ const (
 	// domainMax: a routed hostname is <subdomain>.<slug>.<domain>; with two
 	// 63-character labels ahead of it, the domain gets the rest of 253.
 	domainMax = 253 - (dnsLabelMax+1)*2
-	// maxServiceEntries mirrors internal/overview/card's own
-	// maxServices: #16 made `up` record every declared service on the
-	// index card, not only the ones with a [service.<name>.index]
-	// table, so the config's own [service] table must not outgrow what the
-	// card can hold. Hardcoded rather than imported from that package: config is
-	// foundational and every command depends on it, while the checkout
-	// index is one feature among several that read it — the dependency
-	// belongs pointing the other way. A deliberate limit of its own.
+	// maxServiceEntries bounds the [service.<name>] tables one config may
+	// declare, so a mistaken or runaway treerig.toml cannot make every command
+	// build and check an unbounded list of services and routes.
+	// internal/overview/card's maxServices must stay at least this large.
 	maxServiceEntries = 64
 	// maxSharedPorts is how many ports one shared service may declare, its
 	// routed port and its raw ports together (docs/design/routing.md,
@@ -343,14 +339,9 @@ func rootSchema(root string) *shape.ObjectSchema {
 	return shape.Object(
 		shape.F("project", project),
 		shape.F("compose", compose),
-		// maxServiceEntries (#16): every declared service is now recorded on
-		// the overview's card, whether or not it opted into an index
-		// table (internal/overview/card's own maxServices, which
-		// bounds the card's services array the same way) — so the config
-		// itself must not declare more than a card can hold.
 		shape.F("service", keyedTables(nameKey("The Compose service name"), serviceSchema(), "services", "service",
 			maxServiceEntries,
-			fmt.Sprintf("at most %d [service.<name>] tables; the overview's card can name at most that many declared services", maxServiceEntries)).
+			fmt.Sprintf("at most %d [service.<name>] tables", maxServiceEntries)).
 			Describe("Services to route and index, one [service.<name>] table each, named by the Compose service. Services not listed here still run; they just are not routed or indexed.")),
 		shape.F("shared", sharedSchema()),
 		shape.F("hooks", hooksSchema()),

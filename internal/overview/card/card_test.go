@@ -466,8 +466,8 @@ func TestCardBoundsSharedByReadAndWrite(t *testing.T) {
 			}, false,
 		},
 		{
-			// (#16) A declared service the config never gave a
-			// [service.index] block still gets a card entry, with "" for its
+			// A routed service the config never gave a
+			// [service.<name>.index] block still gets a card entry, with "" for its
 			// label and purpose — counted toward the worktree's status, but
 			// never shown as a link. See card.IndexService's own comment.
 			"a service with no [service.index] block: an empty label and purpose", func(c *card.IndexCard) {
