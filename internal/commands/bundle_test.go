@@ -416,6 +416,96 @@ func TestBackup(t *testing.T) {
 		}
 	})
 
+	t.Run("refuses a backup store that would be inside the worktree homes, creating nothing, and allows the usual layouts", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		// TREERIG_CONTROL_HOME set, with TREERIG_HOME inside a worktree's home.
+		home := layout.WorktreeLayout(bw.ControlHome, bw.ref.RepositoryID, bw.ref.WorktreeID).Home
+		bw.tc.Home = filepath.Join(home, "root")
+		err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{})
+		want := "The backup store " + filepath.Join(bw.tc.Home, "backups") + " would be inside " + layout.ControlLayout(bw.ControlHome).RepositoriesDir
+		if err == nil || !strings.HasPrefix(err.Error(), want) || !strings.Contains(err.Error(), "TREERIG_HOME") || clierr.Code(err) != 1 {
+			t.Fatalf("err = %v, want it to start %q", err, want)
+		}
+		if _, statErr := os.Stat(bw.tc.Home); !errors.Is(statErr, fs.ErrNotExist) || len(bw.started()) != 0 {
+			t.Errorf("created %s (%v) or ran the hook", bw.tc.Home, statErr)
+		}
+
+		// Through a symbolic link to it.
+		link := filepath.Join(registrytest.TempDir(t), "link")
+		if err := os.Symlink(home, link); err != nil {
+			t.Fatal(err)
+		}
+		bw.tc.Home = link
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{}); err == nil || !strings.Contains(err.Error(), "would be inside") {
+			t.Errorf("through a link: err = %v", err)
+		}
+
+		// The usual layout, the control home inside the root, and a root that
+		// is the control home.
+		for name, root := range map[string]func(*bundleWorld) string{
+			"control home inside the root": func(w *bundleWorld) string { return filepath.Dir(w.ControlHome) },
+			"root is the control home":     func(w *bundleWorld) string { return w.ControlHome },
+		} {
+			ok := newBundleWorld(t, "api")
+			ok.tc.Home = root(ok)
+			if err := commands.BackupWithContext(ctx, ok.tc.CommandContext, commands.BackupOptions{}); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("writes the slug the registration has under the lock, not the one read before waiting for it", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		holder := bw.operationLock()
+		if _, err := holder.Acquire(ctx, "treerig up"); err != nil {
+			t.Fatal(err)
+		}
+		released := false
+		defer func() {
+			if !released {
+				_ = holder.Release()
+			}
+		}()
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		done := make(chan error, 1)
+		go func() {
+			done <- commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)})
+		}()
+		for waiting := false; !waiting; {
+			select {
+			case err := <-done:
+				t.Fatalf("backup returned before waiting for the lock: %v", err)
+			case <-ctx.Done():
+				t.Fatal("backup never waited for the lock")
+			case <-time.After(20 * time.Millisecond):
+			}
+			lines, _ := bw.tc.Logger.Snapshot()
+			waiting = slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, "treerig up") })
+		}
+		record, err := bw.tc.Registry.Store(bw.ref.RepositoryID).Find(bw.ref.WorktreeID)
+		if err != nil || record == nil {
+			t.Fatalf("find: %v, %v", record, err)
+		}
+		if _, err := registrytest.WriteRecord(bw.ControlHome, registrytest.RecordJSON{
+			Version: 1, RepositoryID: record.RepositoryID, WorktreeID: record.WorktreeID,
+			Slug: "renamed", Domain: record.Domain, LabelNamespace: record.LabelNamespace,
+			Initialization: "complete",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		released = true
+		if err := holder.Release(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID).Manifest("20261012T143045Z"))
+		if err != nil || !strings.Contains(string(data), `"slug": "renamed"`) {
+			t.Fatalf("manifest = %q, %v", data, err)
+		}
+	})
+
 	t.Run("refuses a symbolic link where the backup store goes, creating nothing and running no hook", func(t *testing.T) {
 		bw := newBundleWorld(t, "api")
 		elsewhere := registrytest.TempDir(t)

@@ -199,7 +199,7 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 		if err := os.Remove(filepath.Join(bundle, incompleteMarker)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return clierr.Wrap(fmt.Sprintf("The backup hook succeeded, but %s could not be removed from %s, so restore will refuse it", incompleteMarker, bundle), err)
 		}
-		writeManifest(cctx, registration, prepared, repository, repositoryErr)
+		writeManifest(cctx, registration, found.Slug, prepared, repository, repositoryErr)
 		return nil
 	})
 	if err != nil {
@@ -282,6 +282,9 @@ func prepareDefaultBundle(cctx *CommandContext, ref worktree.Ref, now func() tim
 	if text.Printable(bundle.store.WorktreeDir) != bundle.store.WorktreeDir {
 		return bundle, clierr.Newf("The bundle directory %q holds a tab, a line break, a control character or a byte that is not UTF-8, so backup could not print its path as it is. Give backup a directory without one.", bundle.store.WorktreeDir)
 	}
+	if err := refuseStoreInWorktreeHomes(cctx, bundle.store); err != nil {
+		return bundle, err
+	}
 	if err := files.SecureBackupDirectories(bundle.store); err != nil {
 		var refusal *clierr.Error
 		if errors.As(err, &refusal) {
@@ -297,6 +300,32 @@ func prepareDefaultBundle(cctx *CommandContext, ref worktree.Ref, now func() tim
 	}
 	bundle.name, bundle.path, bundle.created = name, bundle.store.Bundle(name), true
 	return bundle, nil
+}
+
+// refuseStoreInWorktreeHomes refuses a backup store inside the control home's
+// repositories directory, where every worktree's home lives. With
+// TREERIG_CONTROL_HOME set, the treerig root can sit inside a worktree's home,
+// and `remove` of that worktree would delete the whole store. The usual layout,
+// the control home inside the root, and a root that is the control home are
+// fine: `remove` deletes a worktree's home and nothing else there. Both paths
+// are resolved through the symbolic links of their existing parts first, and the
+// check is made before anything is created.
+func refuseStoreInWorktreeHomes(cctx *CommandContext, store layout.BackupStore) error {
+	homes := layout.ControlLayout(cctx.ControlHome).RepositoriesDir
+	resolvedHomes, err := registry.CanonicalPath(homes)
+	if err != nil {
+		return clierr.Wrap(fmt.Sprintf("Could not resolve %s", homes), err)
+	}
+	dir, err := registry.CanonicalPath(store.Dir)
+	if err != nil {
+		return clierr.Wrap(fmt.Sprintf("Could not resolve %s", store.Dir), err)
+	}
+	relative, err := filepath.Rel(resolvedHomes, dir)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return nil
+	}
+	return clierr.Newf("The backup store %s would be inside %s, where the control home keeps worktree homes and '%s remove' deletes them. Move %s out of the control home, or give '%s backup' a directory.",
+		text.Printable(store.Dir), text.Printable(homes), cctx.CommandName, brand.HomeEnv, cctx.CommandName)
 }
 
 // mainWorktreePath is the main worktree's path for a manifest. A repository
@@ -317,10 +346,11 @@ func mainWorktreePath(ctx context.Context, cctx *CommandContext, root string) (s
 // writeManifest writes the manifest of a finished bundle in the backup store,
 // beside it. A bundle given as a directory has none. The bundle is whole when
 // this runs, so a manifest that cannot be written is a warning that names the
-// file, not a failed backup. repository is the main worktree's path, empty for
+// file, not a failed backup. slug is the worktree's, from the registration read
+// under the operation lock, as the hook was given it. repository is the main worktree's path, empty for
 // a bare repository; when repositoryErr says it could not be found, the
 // manifest is written without it and the warning names the error and the file.
-func writeManifest(cctx *CommandContext, registration *registry.WorktreeRegistration, bundle preparedBundle, repository string, repositoryErr error) {
+func writeManifest(cctx *CommandContext, registration *registry.WorktreeRegistration, slug string, bundle preparedBundle, repository string, repositoryErr error) {
 	if bundle.name == "" {
 		return
 	}
@@ -329,7 +359,7 @@ func writeManifest(cctx *CommandContext, registration *registry.WorktreeRegistra
 		RepositoryID: registration.RepositoryID,
 		WorktreeID:   registration.WorktreeID,
 		Repository:   repository,
-		Slug:         registration.Slug,
+		Slug:         slug,
 		TakenAt:      bundle.takenAt.Format(time.RFC3339),
 	}
 	if err := backupstore.Write(bundle.store, bundle.name, manifest); err != nil {
