@@ -149,6 +149,8 @@ release may change commands, output and exit codes. [Upgrading to
   also in the message
   ([#339](https://github.com/sofired/treerig/pull/339);
   [upgrading](docs/upgrading-to-1.0.md#output)).
+- `backup`'s help says the bundle's path is printed on stdout, where `backup`
+  prints it ([#350](https://github.com/sofired/treerig/pull/350)).
 
 ## [0.1.0] - 2026-10-21
 
