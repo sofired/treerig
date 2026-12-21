@@ -1259,15 +1259,16 @@ registry, v0.1.0 pinned, exit non-zero, nothing removed), so the registered path
 (the resolution, the working directory, `--config`, `--yes`, `--label-namespace`,
 the dropped `--domain`) is proved by a fake old pin that records its argv,
 working directory and environment, against a registry fixture, in the gate's
-tests, with v0.1.0's recorded answers as the probe fixture.
-#260 is the
-real-machine check of a real 0.1.x pin removing a real worktree.
+tests, with v0.1.0's recorded answers as the probe fixture. The real-machine
+check, a real 0.1.x pin removing a real worktree, is the `docker-old-pin` job
+(see "CI").
 
 **Today** all of this is built except the notice of item 3, which arrives with
 #211. The registered case is `TestTeardownGateOldPin` (in process, against the
 fixture's Git) and `TestTeardownGateOldPinThroughProcesses` (a stand-in pin built
 for the machine, run through a built binary and a real repository, recording its
-argv, working directory and environment).
+argv, working directory and environment); the real v0.1.0 binary removing a real
+worktree is `TestRealV010PinRemovesARealWorktree`.
 
 ### A removal by an old pin leaves a marker
 
@@ -1443,6 +1444,35 @@ they differ.
 - The job runs the tests after "Verify the artifacts". They only read `dist/`, so
   the artifact upload that follows still sees every file.
 
+- **A real 0.1.x pin removes a real worktree.** The `docker-old-pin` job runs
+  `TestRealV010PinRemovesARealWorktree` (`internal/cli`, `-tags integration`) on
+  every pull request that changes code. `release-smoke.sh fetch-old` fetches
+  v0.1.0 and checks it against the SHA-256 the script commits; the archive is
+  cached under that SHA-256 (`release-smoke.sh old-sha256` prints it) and
+  checked again after a restore. The test builds this tree, pins that binary
+  in a scratch treerig root, control home and port range, and brings up a
+  linked worktree of one Compose service with a volume. `remove --yes`, run
+  from the linked worktree, hands the pin `worktree remove <uuid>` from the
+  main worktree with `--config`. The test then asks the daemon, by label, for
+  a container, volume or network with the worktree's ownership labels, or with
+  its Compose project, and for its registration; any left fails it. A
+  `.removing` marker that remains is harmless, so the test asserts that `list
+  --all` and `doctor` do not name the worktree.
+
+  It starts the shared router, the daemon's one fixed Compose project, so it
+  is not meant to run locally: it runs only under GitHub Actions and only in
+  that job. The job sets `TREERIG_TEST_V010_REQUIRED=1`,
+  `TREERIG_TEST_V010_BINARY` and `TREERIG_TEST_V010_ROOT` (the scratch
+  directory holding the test's treerig root); elsewhere the test skips, and in
+  the job a missing binary or daemon fails it. The test sweeps its label
+  namespace and its router by label when it ends, and the job's last step
+  (`if: always()`) does it again, since a timeout panic skips `t.Cleanup`. Both
+  sweeps find the router's containers by the `router-home` label naming the
+  test's treerig root, and sweep the networks and volumes of only the Compose
+  project those containers belong to. The assertion, `requireNoOwnedResources`,
+  takes its inventory as a parameter, so its own unit test runs without
+  Docker, and the tests that follow can share it.
+
 **Only checkable after a tag:** the keyless identity against the real workflow,
 the `releases/latest/download` redirect and asset URLs, execution on real
 linux/arm64 and macOS arm64 hardware, and that a release contains the gate.
@@ -1463,7 +1493,7 @@ linux/arm64 and macOS arm64 hardware, and that a release contains the gate.
 | 8.1. Step 1: "The `teardown run` contract (#210)" and the 1.0 design's matching sentences | #262 step 1 | Merged, as this text; no code or golden changes |
 | 8.2. Step 2a and step 2b (both delivered): hidden `teardown run`, the gate enforced when it is run directly (`--gone --all` refusing `--yes`) (2a); `teardown run --contract` (2b) | 8.1, #240 | The gate still `exec`s the old argv, so no 0.1.x pin stops working. Direct runs through every gate branch are tested (2a); `--contract`'s exact line, in process and through a built binary, under every gate setup and with the control home untouched, is tested (2b) |
 | 8.3. Step 3, in two pull requests. **3a (delivered):** the probe, the stable path (argv built from `RemoveOptions`), the refusal of a higher number, the timeout and not-recognised refusals, the refusal of `--domain` and `--label-namespace` with a contract-1 pin, and `osrun` draining a stopped probe's group (overflow included). **3b (delivered, in two pull requests):** the 0.1.x path (`planOldPin`; `pinnedChildArgs`, `removeValueFlags`, `PinnedChildValueFlags`, `needsConfigHint` and `pinWalkFindsConfig` deleted) and the fixtures | 8.2, #243 | 3a: a pin answering `treerig-teardown-run 2` is refused as newer than this treerig and never takes the 0.1.x path; a build pinned to a real build takes the stable form (`teardown_probe_integration_test.go`; the probe and the exec run through `/proc/self/fd` on Linux, and through the re-checked path on macOS); a fake old pin that exits 1 for `teardown run --contract` with no prefix is still run with the caller's argv (until 3b, which changed it) (v0.1.0 exits 1: `unknown flag: --contract`, empty stdout, checked 2026-12-09, re-checked 2026-12-12); a hung probe (a built stand-in through the real runner, with the timeout shortened by `commands.SetProbeTimeoutForTest`), capped output and the environment allow-list are tested, and `osrun`'s drain after an overflow with a SIGTERM-ignoring child. 3b (all of it tested): a fake old pin takes the 0.1.x path (`TestTeardownGateOldPin`); the leftover marker is tested with fakes (`TestOldPinLeavesAMarkerThatIsHarmless`); v0.1.0's and `v0.1.0-rc.3`'s recorded `--contract`, `--help`, `--version`, `teardown run --help` and `worktree remove --help` outputs are the old path's fixture, with the tag, the archive's SHA-256 (v0.1.0's is the one `release-smoke.sh` commits, with a test that the two agree; rc.3's is committed beside its fixture) and a regeneration script beside them; the 0.1.x path's registered case is proved by a fake old pin that records its argv, working directory and environment (`TestTeardownGateOldPinThroughProcesses`) |
-| 8.4. Step 4a: release-smoke with #243's `selftest`, from outside any repository with no `treerig.toml` and v0.1.0 pinned (`worktree list`, `worktree unlock` and `worktree remove <unregistered slug> --yes` exit non-zero and remove nothing); step 4b: the new build's own `list`, `unlock` and `remove` from outside any repository | 8.3 (4a); #211 and #213 (4b) | The smoke legs pass on a dispatch against v0.1.0. A real 0.1.x pin removing a real worktree is #260 |
+| 8.4. Step 4a: release-smoke with #243's `selftest`, from outside any repository with no `treerig.toml` and v0.1.0 pinned (`worktree list`, `worktree unlock` and `worktree remove <unregistered slug> --yes` exit non-zero and remove nothing); step 4b: the new build's own `list`, `unlock` and `remove` from outside any repository | 8.3 (4a); #211 and #213 (4b) | The smoke legs pass on a dispatch against v0.1.0. A real 0.1.x pin removing a real worktree is the `docker-old-pin` job (see [CI](#ci)) |
 | 8.5. Step 5: the freeze review of `teardown run`'s arguments and exit codes | #211 step 5 | Done before the release candidate; the contract is frozen from there |
 
 **#147** runs on `workflow_run` of the Release workflow (when it succeeded) and on

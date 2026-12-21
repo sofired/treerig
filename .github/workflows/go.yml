@@ -14,8 +14,8 @@ name: Go
 #
 # The one check a ruleset requires is the `ci` job at the end. It passes only
 # when every job the change calls for succeeded: go, docker, the Compose 2.24
-# leg and release snapshot for a code change, docs for a Markdown-only one. The other set is
-# skipped.
+# leg, docker-old-pin and release snapshot for a code change,
+# docs for a Markdown-only one. The other set is skipped.
 on:
   push:
     branches: [main]
@@ -398,6 +398,126 @@ jobs:
             -require /internal/commands,/internal/router
           echo "on Compose $(docker compose version --short)"
 
+  # The v0.1.0 release against this build, on a real daemon. The tests are
+  # listed in `tests`. TestRealV010PinRemovesARealWorktree brings a linked worktree up with
+  # this build, pins the real v0.1.0 binary and removes through it, then asks the
+  # daemon, by label, for anything the worktree owned (docs/design/teardown.md,
+  # "The 0.1.x fallback"). It is a job of its own because it starts the shared
+  # router, the daemon's one fixed Compose project, so it must not share a
+  # daemon with the shards; the shards skip it, since the test runs only where
+  # TREERIG_TEST_V010_REQUIRED=1 is set. More tests of the same kind are added
+  # to the `tests` list in the test step.
+  #
+  # The v0.1.0 archive is fetched by release-smoke.sh fetch-old, which checks it
+  # against the SHA-256 committed in the script and extracts it. The archive is
+  # cached under that SHA-256, read from the script so there is one copy of it;
+  # fetch-old checks a restored archive again, and downloads one that does not
+  # match. It is saved once it has been checked, before the tests, so a failing
+  # test still leaves it cached.
+  docker-old-pin:
+    name: docker ubuntu-latest (v0.1.0 against this build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    # -timeout 20m stops a hung test; the rest is setup, the archive and the
+    # sweep.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-suffix: -old-pin
+
+      # The runner context is not available in a job's env, so the scratch
+      # directories are named here. OLD_RELEASE_DIR holds the v0.1.0 archive
+      # and binary; TREERIG_TEST_V010_ROOT is where the tests keep their
+      # treerig root, so the last step knows it.
+      - name: Name the scratch directories
+        run: |
+          echo "OLD_RELEASE_DIR=$RUNNER_TEMP/v010" >> "$GITHUB_ENV"
+          echo "TREERIG_TEST_V010_ROOT=$RUNNER_TEMP/v010-test" >> "$GITHUB_ENV"
+
+      - name: Docker and Compose versions
+        run: |
+          docker version
+          docker compose version
+
+      - name: Name the v0.1.0 archive cache
+        id: old-release
+        run: |
+          sha=$(.github/scripts/release-smoke.sh old-sha256)
+          [ -n "$sha" ] || { echo "::error::release-smoke.sh old-sha256 printed nothing"; exit 1; }
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the v0.1.0 archive
+        id: old-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/v010/dl
+          key: treerig-v0.1.0-archive-${{ steps.old-release.outputs.sha256 }}
+
+      - name: Fetch and check the v0.1.0 binary
+        run: .github/scripts/release-smoke.sh fetch-old --dir "$OLD_RELEASE_DIR"
+
+      - name: Save the v0.1.0 archive
+        if: steps.old-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/v010/dl
+          key: treerig-v0.1.0-archive-${{ steps.old-release.outputs.sha256 }}
+
+      # Each test in `tests` is run on its own and must report PASS: a -run
+      # pattern that matches nothing, or a skip, cannot pass. pipefail, from
+      # shell: bash, keeps a failing go test failing through the tee. -timeout
+      # 20m: a timeout panic skips t.Cleanup, which is what the last step is for.
+      - name: The v0.1.0 release against this build
+        shell: bash
+        env:
+          TREERIG_TEST_V010_REQUIRED: '1'
+        run: |
+          tests="TestRealV010PinRemovesARealWorktree"
+          export TREERIG_TEST_V010_BINARY="$OLD_RELEASE_DIR/bin/treerig"
+          for name in $tests; do
+            log="$RUNNER_TEMP/$name.log"
+            go test -v -p 1 -count=1 -timeout 20m -tags integration -run "^$name\$" ./internal/cli 2>&1 | tee "$log"
+            grep -q -- "^--- PASS: $name " "$log" || { echo "::error::$name did not report PASS; read its log above (a SKIP means TREERIG_TEST_V010_REQUIRED or the Go test's gate did not see this job's environment)"; exit 1; }
+            if grep -q -- '--- SKIP' "$log"; then
+              echo "::error::$name skipped; with TREERIG_TEST_V010_REQUIRED=1 it should have run or failed (the skip reason in the log above names the missing variable)"
+              exit 1
+            fi
+          done
+
+      # What the tests' own t.Cleanup would sweep, for a run that never got to
+      # it (a timeout panic, a cancelled job), by label and never by name: the
+      # tests' label namespace, and the containers of the router whose treerig
+      # root is the tests' (its router-home label, so only a router this job's
+      # tests started). The Compose project of those router containers, read
+      # from them before they go, is the only project whose networks and volumes
+      # are swept. A failure to remove something is a warning: the step never
+      # fails the job.
+      - name: Sweep what the tests started
+        if: always()
+        shell: bash
+        run: |
+          warn() { echo "::warning::sweep: $*"; }
+          namespace="label=dev.treerig-test-oldpin.managed"
+          root=$(realpath "$TREERIG_TEST_V010_ROOT" 2>/dev/null) || root=$TREERIG_TEST_V010_ROOT
+          router="label=dev.treerig.router-home=$root/treerig-home"
+          projects=$(docker ps -aq --filter "$router" | xargs -r docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' | sort -u) || warn "could not read the router's Compose project"
+          for filter in "$namespace" "$router"; do
+            docker ps -aq --filter "$filter" | xargs -r docker rm --force || warn "could not remove the containers of $filter"
+          done
+          filters=("$namespace")
+          for project in $projects; do
+            filters+=("label=com.docker.compose.project=$project")
+          done
+          for filter in "${filters[@]}"; do
+            docker network ls -q --filter "$filter" | xargs -r docker network rm || warn "could not remove the networks of $filter"
+            docker volume ls -q --filter "$filter" | xargs -r docker volume rm --force || warn "could not remove the volumes of $filter"
+          done
+          exit 0
+
   # Everything the release builds, minus the publishing and the signing, which
   # need a tag and an OIDC token: GoReleaser's check, then a snapshot of the
   # four binaries, the archives, the source archive, the .deb/.rpm/.apk
@@ -644,7 +764,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, docs, go, docker, docker-compose-2-24, release-snapshot]
+    needs: [changes, docs, go, docker, docker-compose-2-24, docker-old-pin, release-snapshot]
     runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 5
     steps:
@@ -655,12 +775,13 @@ jobs:
           GO: ${{ needs.go.result }}
           DOCKER: ${{ needs.docker.result }}
           COMPOSE224: ${{ needs.docker-compose-2-24.result }}
+          OLDPIN: ${{ needs.docker-old-pin.result }}
           SNAPSHOT: ${{ needs.release-snapshot.result }}
         run: |
-          echo "changes=$CHANGES code=$CODE docs=$DOCS go=$GO docker=$DOCKER docker-compose-2-24=$COMPOSE224 release-snapshot=$SNAPSHOT"
+          echo "changes=$CHANGES code=$CODE docs=$DOCS go=$GO docker=$DOCKER docker-compose-2-24=$COMPOSE224 docker-old-pin=$OLDPIN release-snapshot=$SNAPSHOT"
           [ "$CHANGES" = success ] || { echo "::error::the changes job ended $CHANGES"; exit 1; }
           case $CODE in
-            true) want="$GO $DOCKER $COMPOSE224 $SNAPSHOT" ;;
+            true) want="$GO $DOCKER $COMPOSE224 $OLDPIN $SNAPSHOT" ;;
             false) want=$DOCS ;;
             *) echo "::error::the changes job answered code='$CODE', neither true nor false"; exit 1 ;;
           esac

@@ -11,6 +11,7 @@
 #                           [--ci-snapshot]
 #   release-smoke.sh latest --tag vX.Y.Z --binary BIN --dir DIR [--base-url URL]
 #   release-smoke.sh fetch-old --dir DIR
+#   release-smoke.sh old-sha256
 #   release-smoke.sh selftest
 #   release-smoke.sh help
 #
@@ -49,7 +50,10 @@
 #         download URL, checks it against the SHA-256 committed below (never
 #         against anything it downloaded alongside), and extracts
 #         DIR/bin/treerig. A download or checksum failure fails; nothing skips.
-#         The old-pin leg (#210) pins this binary; it is not written yet.
+#         go.yml's docker-old-pin job pins this binary and removes a real
+#         worktree through it (TestRealV010PinRemovesARealWorktree).
+# old-sha256  Prints the committed SHA-256 of this platform's v0.1.0 archive, so
+#         a workflow keys its cache of the archive on the one copy of it.
 # selftest  Table-tests the capability switch and the checksum check with fake
 #         binaries and files, with no network and no treerig.
 #
@@ -144,6 +148,7 @@ usage: release-smoke.sh fetch  --tag vX.Y.Z --dir DIR [--base-url URL] [--no-sig
        release-smoke.sh legs   --binary BIN --version X.Y.Z [--pin release|file] [--dev-build] [--keep] [--ci-snapshot]
        release-smoke.sh latest --tag vX.Y.Z --binary BIN --dir DIR [--base-url URL]
        release-smoke.sh fetch-old --dir DIR
+       release-smoke.sh old-sha256
        release-smoke.sh selftest
        release-smoke.sh help
 (the header of this script says what each does)
@@ -317,6 +322,13 @@ cmd_fetch_old() {
   if [ -z "$dir" ]; then usage_error "fetch-old needs --dir"; fi
   fetch_old_release "$dir"
   echo "binary: $old_binary"
+}
+
+# cmd_old_sha256: the committed SHA-256 of v0.1.0's archive for this platform.
+cmd_old_sha256() {
+  if [ $# -gt 0 ]; then usage_error "old-sha256 takes no options"; fi
+  platform
+  old_sha256 "${os}_${arch}" || die "no committed sha256 for ${os}_${arch}"
 }
 
 # package_binary_sha <package file>: the sha256 of its /usr/bin/treerig. The
@@ -773,6 +785,9 @@ cmd_selftest() {
     if is_sha256 "$(old_sha256 "$target")"; then rc=0; else rc=1; fi
     selftest_expect "v$old_version $target has a committed sha256" 0 "$rc"
   done
+  platform
+  if is_sha256 "$(cmd_old_sha256)"; then rc=0; else rc=1; fi
+  selftest_expect "old-sha256 prints this platform's committed sha256" 0 "$rc"
   [ "$selftest_failed" = 0 ] || die "selftest failed"
   echo "release-smoke: selftest passed"
 }
@@ -792,6 +807,7 @@ case $sub in
   legs) cmd_legs "$@" ;;
   latest) cmd_latest "$@" ;;
   fetch-old) cmd_fetch_old "$@" ;;
+  old-sha256) cmd_old_sha256 "$@" ;;
   selftest) cmd_selftest "$@" ;;
   help | -h | --help) print_usage ;;
   *) usage_error "unknown command '$sub'" ;;
