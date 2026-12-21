@@ -116,12 +116,12 @@ when it did, and `unknown` (`Whether <service> was stopped or killed for running
 out of memory (it exited 137) couldn't be read.`) when the inspect failed.
 Exit 143 is always `stopped`.
 
-`list` and the overview also know only the services the last `up` recorded in
-the worktree's index card, which holds the routed ones; `status` asks Compose for
-every declared service. A service that is not routed and was never started
-therefore makes `status` say `partly running` where `list` says `running`.
-Recording every declared service in the card needs a new version of the card
-(see [stored state](design/state.md)), and is tracked in #227.
+`status` asks Compose for every service the Compose file declares; `list` and
+the overview read the same names from the worktree's index card, which `up`
+fills from the same Compose model. A service that is declared but not routed,
+and was never started, counts in all three. A card of the previous version lists
+only the routed services, so `list` and the overview miss such a service until
+the next `up`.
 
 ## A host route
 
@@ -222,9 +222,8 @@ at a time, within that one second.
   The URL column follows the rule of `status`: the first routed service that
   runs, with `+2 more` when others do, and `-` when none does, because the
   worktree is stopped or the router is not serving this root's URLs (stderr says
-  why, as `status` does). Only the services the last `up` routed are known
-  (above); a host route is not asked about. A directory is absolute, `-` when
-  nothing recorded one. `--json` has a `state` and, for an unknown one, a
+  why, as `status` does). A host route is not asked about. A directory is
+  absolute, `-` when nothing recorded one. `--json` has a `state` and, for an unknown one, a
   `hint` (on stderr in the text form, unless it is the one cause already given
   once), and every URL.
 

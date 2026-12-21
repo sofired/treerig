@@ -283,6 +283,9 @@ var corpusStores = []corpusStore{
 	{"router state", "RouterState", []string{"treerig-home/router/state.json"}, stateformat.RouterState},
 	{"lock holder record", "LockRecord", []string{"treerig-home/router/lock.holder", "treerig-home/control-home/locks/*.holder", "held/worktree.holder"}, stateformat.LockRecord},
 	{"index card", "IndexCard", []string{"treerig-home/control-home/repositories/*/instances/*/index.json"}, stateformat.IndexCard},
+	// The previous card format is read for as long as a worktree can hold one:
+	// v0.1.0's directory is where it is pinned.
+	{"index card, previous format", "IndexCardPrevious", []string{"treerig-home/control-home/repositories/*/instances/*/index.json"}, stateformat.IndexCardPrevious},
 	{"teardown pin", "TeardownPin", []string{"treerig-home/control-home/teardown/pin.json"}, stateformat.TeardownPin},
 	// The label the fake daemon puts on what it holds, as the override file
 	// v0.1.0 wrote says (the script records it): a bump leaves the daemon's

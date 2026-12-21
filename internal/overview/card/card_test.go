@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sofired/treerig/internal/clierr"
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/overview/card"
 	"github.com/sofired/treerig/internal/stateformat"
@@ -33,10 +34,9 @@ const validCard = `{
 }`
 
 // maxServicesForTest is the number of services, routed or declared, a card
-// holds: what card's own bound is (it is not exported), and well above config's
-// cap of 64 [service.<name>] tables, so a Compose project larger than that
-// still gets a card.
-const maxServicesForTest = 256
+// holds: well above config's cap of 64 [service.<name>] tables, so a Compose
+// project larger than that still gets a card.
+const maxServicesForTest = card.MaxServices
 
 // mustReadIndexCardAt is card.ReadIndexCardAt for every test in this file
 // that expects a successful read or a genuine "no card" — never the new
@@ -286,7 +286,7 @@ func TestWriteIndexCard(t *testing.T) {
 		text := string(data)
 		orderedKeys := []string{
 			`"version"`, `"project"`, `"domain"`, `"slug"`, `"host"`, `"root"`, `"branch"`,
-			`"labelNamespace"`, `"services"`, `"name"`, `"url"`, `"label"`, `"purpose"`, `"updatedAt"`,
+			`"labelNamespace"`, `"services"`, `"name"`, `"url"`, `"label"`, `"purpose"`, `"declared"`, `"updatedAt"`,
 		}
 		last := -1
 		for _, key := range orderedKeys {
@@ -784,6 +784,39 @@ func TestDeclaredServices(t *testing.T) {
 		}
 	})
 
+	t.Run("refuses to write a card the reader would not read for its size", func(t *testing.T) {
+		long := strings.Repeat("a", 500)
+		services := make([]card.IndexService, maxServicesForTest)
+		for i := range services {
+			services[i] = card.IndexService{Name: long, URL: "http://x.example", Label: long, Purpose: long}
+		}
+		controlHome := t.TempDir()
+		if err := os.MkdirAll(layout.WorktreeLayout(controlHome, repositoryID, worktreeID).Home, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		err := card.WriteIndexCard(controlHome, repositoryID, worktreeID, declaredCardFixture(services, []string{"web"}))
+		var refusal *clierr.Error
+		if !errors.As(err, &refusal) || !strings.Contains(err.Error(), "past the 131072 it may hold") || !strings.Contains(err.Error(), "Shorten the service labels") {
+			t.Fatalf("WriteIndexCard = %v, want a refusal that names the size and the next step", err)
+		}
+		if _, statErr := os.Stat(card.IndexCardPath(controlHome, repositoryID, worktreeID)); !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatalf("a card was written: %v", statErr)
+		}
+	})
+
+	t.Run("reads a card of the current version with no declared list as no card", func(t *testing.T) {
+		_, file := storeCard(t, repositoryID, worktreeID, declaredCardFixture(routed, []string{"web"}))
+		document := documentOf(t, file)
+		delete(document, "declared")
+		data, err := json.Marshal(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mustReadIndexCardAt(t, writeCard(t, t.TempDir(), string(data))); got != nil {
+			t.Fatalf("card = %+v, want none", got)
+		}
+	})
+
 	t.Run("reads a card of the previous version as a card, with no declared list", func(t *testing.T) {
 		got := mustReadIndexCardAt(t, writeCard(t, t.TempDir(), validCard))
 		if got == nil || len(got.Services) != 1 || got.Services[0].Name != "api" || len(got.Declared) != 0 {
@@ -795,6 +828,26 @@ func TestDeclaredServices(t *testing.T) {
 		withDeclared := strings.Replace(validCard, `"version": 1,`, `"version": 1, "declared": ["api"],`, 1)
 		if got := mustReadIndexCardAt(t, writeCard(t, t.TempDir(), withDeclared)); got != nil {
 			t.Fatalf("card = %+v, want none: the previous version has no such key", got)
+		}
+	})
+
+	t.Run("reads a card of the previous version whose declared key is null as no card", func(t *testing.T) {
+		withNull := strings.Replace(validCard, `"version": 1,`, `"version": 1, "declared": null,`, 1)
+		if got := mustReadIndexCardAt(t, writeCard(t, t.TempDir(), withNull)); got != nil {
+			t.Fatalf("card = %+v, want none", got)
+		}
+	})
+
+	t.Run("reads a card of the current version whose declared key is null as no card", func(t *testing.T) {
+		_, file := storeCard(t, repositoryID, worktreeID, declaredCardFixture(routed, []string{"web"}))
+		document := documentOf(t, file)
+		document["declared"] = nil
+		data, err := json.Marshal(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mustReadIndexCardAt(t, writeCard(t, t.TempDir(), string(data))); got != nil {
+			t.Fatalf("card = %+v, want none", got)
 		}
 	})
 

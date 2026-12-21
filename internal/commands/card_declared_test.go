@@ -5,7 +5,9 @@ package commands_test
 // not routed, and never started, counts in both.
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -79,6 +81,89 @@ func TestUpRecordsEveryDeclaredServiceInTheCard(t *testing.T) {
 		}
 		if !strings.Contains(string(data), `"declared"`) {
 			t.Fatalf("no declared list in\n%s", data)
+		}
+	})
+
+	t.Run("writes a card of the previous version, and warns, for a project that declares more than a card holds", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		names := make([]string, card.MaxServices+1)
+		for i := range names {
+			names[i] = fmt.Sprintf("service-%03d", i)
+		}
+		w.Docker.Services = append([]string{"api", "mail"}, names...)
+		tc := w.Context("", acme, nil)
+		givePorts(tc)
+		result, err := up(t, tc, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{}, commands.UpOptions{})
+		if err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		file := card.IndexCardPath(w.ControlHome, result.Registration.RepositoryID, result.Registration.WorktreeID)
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if verdict, _ := stateformat.JSON(data, stateformat.IndexCardPrevious); verdict != stateformat.Current || strings.Contains(string(data), `"declared"`) {
+			t.Fatalf("want a card of the previous version with no declared list, got\n%s", data)
+		}
+		got, err := card.ReadIndexCardAt(file)
+		if err != nil || got == nil || len(got.Services) != 2 || got.Declared != nil {
+			t.Fatalf("card = %+v, %v", got, err)
+		}
+		lines, _ := tc.Logger.Snapshot()
+		want := fmt.Sprintf("feature-login.acme.localhost declares %d services, more than the %d its index card records", card.MaxServices+3, card.MaxServices)
+		if !slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, want) }) {
+			t.Fatalf("no warning %q in %q", want, lines)
+		}
+	})
+
+	t.Run("fails before it starts anything, and leaves the card, when Compose cannot list the services", func(t *testing.T) {
+		// The model is read by several steps before the card's; fail only the
+		// last of them, which an `up` of the same project makes visible in the
+		// calls it makes.
+		count := func() (before int, w *commandstest.World) {
+			w = commandstest.New(t, "feature/login", acme)
+			w.Register("", acme, "feature-login", brand.LabelNamespace, "api", "mail")
+			tc := w.Context("", acme, nil)
+			givePorts(tc)
+			if _, err := up(t, tc, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{}, commands.UpOptions{}); err != nil {
+				t.Fatalf("Up: %v", err)
+			}
+			for _, call := range w.Docker.Calls() {
+				if strings.Contains(call, "config --format json") {
+					if strings.Contains(call, "--no-interpolate") {
+						return before, w
+					}
+					before++
+				}
+			}
+			t.Fatal("up never read the service names")
+			return 0, nil
+		}
+		skip, _ := count()
+
+		w := commandstest.New(t, "feature/login", acme)
+		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api", "mail")
+		w.WriteRoutedCard(ref, "acme", acme, w.Root, "feature/login", card.IndexService{Name: "api", URL: "http://feature-login." + acme})
+		file := card.IndexCardPath(w.ControlHome, ref.RepositoryID, ref.WorktreeID)
+		before, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Docker.FailCallAfter("config --format json", skip, "no such file: compose.yaml", 1, -1)
+		tc := w.Context("", acme, nil)
+		givePorts(tc)
+		_, err = up(t, tc, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{}, commands.UpOptions{})
+		if err == nil || !strings.HasPrefix(err.Error(), "Compose couldn't read this worktree: ") {
+			t.Fatalf("up = %v, want it to say Compose couldn't read the worktree", err)
+		}
+		after, readErr := os.ReadFile(file)
+		if readErr != nil || !bytes.Equal(before, after) {
+			t.Fatalf("the card changed (%v):\n%s\nwas\n%s", readErr, after, before)
+		}
+		for _, call := range w.Docker.Calls() {
+			if strings.Contains(call, " up ") {
+				t.Fatalf("up started something: %s", call)
+			}
 		}
 	})
 
@@ -194,17 +279,15 @@ func agreementWorld(t *testing.T, fixture agreementFixture) (w *commandstest.Wor
 
 	// A pending registration has the card of the `up` that finished before a
 	// removal destroyed its data (docs/state-words.md).
-	{
-		err := card.WriteIndexCard(w.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
-			Project: "acme", Domain: acme, Slug: ref.Slug, Host: host, Root: root, Branch: "feature/app",
-			LabelNamespace: brand.LabelNamespace,
-			Services:       []card.IndexService{{Name: "web", URL: "http://" + host}},
-			Declared:       []string{"db", "web"},
-			UpdatedAt:      "2026-01-01T00:00:00.000Z",
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
+	err := card.WriteIndexCard(w.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
+		Project: "acme", Domain: acme, Slug: ref.Slug, Host: host, Root: root, Branch: "feature/app",
+		LabelNamespace: brand.LabelNamespace,
+		Services:       []card.IndexService{{Name: "web", URL: "http://" + host}},
+		Declared:       []string{"db", "web"},
+		UpdatedAt:      "2026-01-01T00:00:00.000Z",
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if fixture.removing {
 		marker := layout.WorktreeLayout(w.ControlHome, ref.RepositoryID, ref.WorktreeID).RemovalPath
