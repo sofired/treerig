@@ -388,12 +388,17 @@ read it: it runs the hook on any bundle directory it is given.
 
 The store follows `TREERIG_HOME`, not `TREERIG_CONTROL_HOME`, and a symbolic
 link at `backups/` is refused. To keep bundles somewhere else, give `backup` a
+directory. With `TREERIG_CONTROL_HOME` set, a `TREERIG_HOME` inside a worktree's
+home would put the store where `remove` deletes, so `backup` refuses it and
+names both paths: move `TREERIG_HOME` out of the control home, or give a
 directory.
 
-Nothing deletes a bundle under the treerig root, and nothing prunes old ones;
-`remove` says how many of its worktree's bundles stay. To delete one, remove its
+Nothing deletes a bundle in the default store, `backups/<worktree UUID>/`, and
+nothing prunes old ones; `remove` says how many of its worktree's bundles stay.
+(A directory you give `backup` inside a worktree's home is deleted with it.) To delete one, remove its
 `backups/<worktree UUID>/<timestamp>` directory (with its `-NN` suffix, if it has
-one) and its `<timestamp>.json` manifest beside it. To find the backups of a
+one) and its manifest beside it, named as the bundle plus `.json`
+(`20261012T153045Z-02.json` for `20261012T153045Z-02/`). To find the backups of a
 worktree that is gone, search the manifests, which record the slug and the
 repository, and check their size:
 

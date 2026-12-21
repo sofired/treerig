@@ -145,7 +145,8 @@ Compose file, so `remove` reaps it.
 `backups/<worktree UUID>/` in the treerig root, with a manifest beside the
 bundle; `remove` leaves it there, and nothing deletes it: to delete a bundle,
 remove its `backups/<worktree UUID>/<timestamp>` directory (with its `-NN`
-suffix, if it has one) and its `<timestamp>.json` manifest. `backup` prints the path of the bundle
+suffix, if it has one) and its manifest, the bundle's name plus `.json`
+(`20261012T153045Z-02.json` for `20261012T153045Z-02/`). `backup` prints the path of the bundle
 it wrote on stdout (the hook's own output goes to stderr), so `dir=$(treerig
 backup)` captures it exactly; a directory whose path holds a tab, a line break
 or a control character is refused, since its path could not be printed as it

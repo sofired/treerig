@@ -206,7 +206,14 @@ names "the treerig root", not "the control home"), created 0700, and chmod
 home, above it, or `/` (`files.AssertSafeHome`). The bundle directory is created
 by `os.Mkdir` at 0700, as a bundle is today. `remove` never reaches the tree:
 it deletes the worktree's home, and nothing else deletes under `backups/`
-(listing, pruning and deleting a bundle are a later change).
+(listing, pruning and deleting a bundle are a later change). That holds only
+while the store is outside the worktree homes: `backup` resolves both paths
+(through the symbolic links of their existing parts) before it creates
+anything, and refuses a store inside `<control home>/repositories/`, as when
+`TREERIG_CONTROL_HOME` is set and `TREERIG_HOME` sits inside a worktree's home.
+The refusal names both paths and says to move `TREERIG_HOME` out of the control
+home or to give a directory. The usual layout, the control home inside the
+root, and a root that is the control home are not affected.
 
 **The same second.** `Mkdir` of the last segment is the only creation, so an
 existing name is never reused or overwritten. Try `<name>`, then `<name>-02`,
@@ -256,7 +263,8 @@ bundle's contents are still exactly what the hook wrote.
 | Failure | Result |
 | --- | --- |
 | The hook fails or times out | No manifest. The bundle keeps `.incomplete` if it holds anything, as today; `restore` refuses it. |
-| Killed before the manifest is written | A finished bundle with no manifest: `restore` works, since it reads none. |
+| Killed during the hook | The same: no manifest, and the bundle keeps `.incomplete`, so `restore` refuses it. |
+| Killed after the hook succeeded and `.incomplete` was removed, before the manifest is written | A finished bundle with no manifest: `restore` works, since it reads none. |
 | The manifest write fails | A warning naming the file, exit 0 and the path on stdout: the bundle is whole, only the manifest is lost. |
 | Killed during the write | At most a stray temporary file, whose name no reader or later listing takes for a manifest. |
 
