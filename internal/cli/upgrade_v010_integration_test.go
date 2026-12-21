@@ -17,6 +17,7 @@ package cli_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -48,6 +49,8 @@ label-namespace = "` + upgradeNamespace + `"
 file = "compose.yaml"
 [service.api]
 port = 8080
+[service.api.index]
+label = "API"
 `
 
 // upgradePortRange is the loopback port range of the test's own treerig root.
@@ -181,6 +184,74 @@ func requireRemoved(t *testing.T, lister dockerLister, worktree upgradeWorktree)
 	}
 }
 
+// upgradeLoginHost is the host of the first worktree, feature/login, under
+// upgradeConfig's domain.
+const upgradeLoginHost = "feature-login.upgrade.localhost"
+
+// upgradeIndexServices is the number of service links v0.1.0's `index --json`
+// (stdout) gives the worktree on host, and whether it lists the worktree at all.
+// v0.1.0 lists one entry per registration whether or not it reads the card; a
+// card it cannot read costs the entry its service links.
+func upgradeIndexServices(t *testing.T, stdout, host string) (links int, listed bool) {
+	t.Helper()
+	var index struct {
+		Entries []struct {
+			Host     string
+			Services []struct{ Service string }
+		}
+	}
+	if err := json.Unmarshal([]byte(stdout), &index); err != nil {
+		t.Fatalf("v0.1.0's index --json: %v\n%s", err, stdout)
+	}
+	for _, entry := range index.Entries {
+		if entry.Host == host {
+			return len(entry.Services), true
+		}
+	}
+	return 0, false
+}
+
+// requireURLsShown fails the test unless this build's `status --json` and `list
+// --json`, run in dir, both give the routed service api a URL on the worktree's
+// host: `list` reads the services from the worktree's index card, so a card it
+// took for no card shows none.
+func requireURLsShown(t *testing.T, succeeds func(who, binary, dir string, args ...string) invocation, built, dir, when string) {
+	t.Helper()
+	var status struct {
+		Services []struct{ Service, URL string }
+	}
+	if err := json.Unmarshal([]byte(succeeds("this build", built, dir, "status", "--json").Stdout), &status); err != nil {
+		t.Fatalf("%s: status --json: %v", when, err)
+	}
+	var list struct {
+		Entries []struct {
+			Host string
+			URLs []struct{ Service, URL string }
+		}
+	}
+	if err := json.Unmarshal([]byte(succeeds("this build", built, dir, "list", "--json").Stdout), &list); err != nil {
+		t.Fatalf("%s: list --json: %v", when, err)
+	}
+	shown := func(service, url string) bool {
+		return service == "api" && strings.HasPrefix(url, "http://"+upgradeLoginHost)
+	}
+	if !slices.ContainsFunc(status.Services, func(s struct{ Service, URL string }) bool { return shown(s.Service, s.URL) }) {
+		t.Errorf("%s: status shows no URL for api on %s: %+v", when, upgradeLoginHost, status.Services)
+	}
+	found := false
+	for _, entry := range list.Entries {
+		if entry.Host != upgradeLoginHost {
+			continue
+		}
+		for _, u := range entry.URLs {
+			found = found || shown(u.Service, u.URL)
+		}
+	}
+	if !found {
+		t.Errorf("%s: list shows no URL for api on %s (the worktree's card read as no card?): %+v", when, upgradeLoginHost, list.Entries)
+	}
+}
+
 func TestV010WorktreeUpgradesToThisBuild(t *testing.T) {
 	old := requireOldPinRelease(t)
 	built := buildBinary(t)
@@ -235,6 +306,15 @@ func TestV010WorktreeUpgradesToThisBuild(t *testing.T) {
 	// exits 0), and its `up` keeps the worktree's containers and volumes and
 	// adopts the router, which keeps its containers and their protocol label.
 	succeeds(thisBuild, built, loginDir, "status")
+	// The card v0.1.0 wrote is read as a card until this build's `up` rewrites
+	// it: `status` and `list` show the worktree's URLs, as v0.1.0's own
+	// `index` gives the worktree its service link.
+	requireURLsShown(t, succeeds, built, loginDir, "on the card v0.1.0 wrote")
+	indexed := succeeds(oldBuild, old, loginDir, "index", "--json")
+	if links, listed := upgradeIndexServices(t, indexed.Stdout, upgradeLoginHost); !listed || links < 1 {
+		t.Fatalf("v0.1.0's index lists %s = %v with %d service links after its own up, want it listed with at least one:\n%s",
+			upgradeLoginHost, listed, links, indexed.Stdout)
+	}
 	succeeds(thisBuild, built, loginDir, "up")
 	if got := upgradeOwned(t, lister, login); !slices.Equal(got, ownedByOld) {
 		t.Errorf("up changed what %s owns:\nbefore %v\nafter  %v", login.name, ownedByOld, got)
@@ -267,7 +347,16 @@ func TestV010WorktreeUpgradesToThisBuild(t *testing.T) {
 	// brought up: v0.1.0 runs `status`, `down` and `worktree remove`. A release
 	// build removes with itself when no pin exists, which holds until the pin
 	// below.
-	// TODO(#227): v0.1.0 reads the card this build wrote as "no card"; assert it here.
+	// The card this build's `up` wrote is one v0.1.0 reads as no card, so its
+	// `index` still lists the worktree (from the registry) but without its
+	// service links, until v0.1.0's own `up`; this build still shows the
+	// worktree's URLs.
+	requireURLsShown(t, succeeds, built, loginDir, "on the card this build wrote")
+	indexed = succeeds(oldBuild, old, loginDir, "index", "--json")
+	if links, listed := upgradeIndexServices(t, indexed.Stdout, upgradeLoginHost); !listed || links != 0 {
+		t.Errorf("v0.1.0's index lists %s = %v with %d service links after this build's up, want it listed with none:\n%s",
+			upgradeLoginHost, listed, links, indexed.Stdout)
+	}
 	succeeds(oldBuild, old, loginDir, "status")
 	succeeds(oldBuild, old, loginDir, "down")
 	requireNoContainers(t, lister, login, "after v0.1.0's down")

@@ -1,0 +1,5 @@
+#!/bin/sh
+# The backup hook of the corpus: the bundle is whatever the hook writes.
+set -eu
+printf "acme dump\n" > "$1/dump.sql"
+printf "stage=%s\n" "$TREERIG_STAGE" > "$1/manifest"

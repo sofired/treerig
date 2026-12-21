@@ -177,6 +177,16 @@ func newServiceHarness(t *testing.T, docker *dockerFake, registrations []registr
 	return &serviceHarness{controlHome: controlHome, docker: docker, logger: log, service: svc}
 }
 
+// serviceNames is the names of services, which a test card declares: what an
+// `up` that routed them and declared nothing else would record.
+func serviceNames(services []card.IndexService) []string {
+	names := make([]string, len(services))
+	for i, service := range services {
+		names[i] = service.Name
+	}
+	return names
+}
+
 // writeTestCard writes a valid index card for record under controlHome, with
 // the fixed branch/root/labelNamespace values every test in this file shares.
 func writeTestCard(t *testing.T, controlHome string, record registry.RegisteredWorktree, services []card.IndexService) {
@@ -188,7 +198,7 @@ func writeTestCard(t *testing.T, controlHome string, record registry.RegisteredW
 	if err := card.WriteIndexCard(controlHome, record.RepositoryID, record.WorktreeID, card.IndexCard{
 		Project: "acme", Domain: record.Domain, Slug: record.Slug,
 		Host: fmt.Sprintf("%s.%s", record.Slug, record.Domain), Root: "/last/seen/" + record.Slug,
-		Branch: "branch/" + record.Slug, LabelNamespace: "dev.treerig", Services: services,
+		Branch: "branch/" + record.Slug, LabelNamespace: "dev.treerig", Services: services, Declared: serviceNames(services),
 		UpdatedAt: "2026-09-21T10:00:00.000Z",
 	}); err != nil {
 		t.Fatalf("WriteIndexCard: %v", err)
@@ -214,7 +224,7 @@ func writeTestCardWithNamespace(t *testing.T, controlHome string, record registr
 	if err := card.WriteIndexCard(controlHome, record.RepositoryID, record.WorktreeID, card.IndexCard{
 		Project: "acme", Domain: record.Domain, Slug: record.Slug,
 		Host: fmt.Sprintf("%s.%s", record.Slug, record.Domain), Root: "/last/seen/" + record.Slug,
-		Branch: "branch/" + record.Slug, LabelNamespace: namespace, Services: services,
+		Branch: "branch/" + record.Slug, LabelNamespace: namespace, Services: services, Declared: serviceNames(services),
 		UpdatedAt: "2026-09-21T10:00:00.000Z",
 	}); err != nil {
 		t.Fatalf("WriteIndexCard: %v", err)

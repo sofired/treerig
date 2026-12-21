@@ -295,8 +295,8 @@ func projectName(domain string) string {
 	return strings.TrimSuffix(domain, ".localhost")
 }
 
-// indexCardFixture is the on-disk shape of a card fixture, matching
-// card.IndexCard's schema (see internal/overview/card).
+// indexCardFixture is the on-disk shape of a card fixture of the previous
+// version, which has no declared list (see internal/overview/card).
 type indexCardFixture struct {
 	Version        int      `json:"version"`
 	Project        string   `json:"project"`
@@ -310,8 +310,9 @@ type indexCardFixture struct {
 	UpdatedAt      string   `json:"updatedAt"`
 }
 
-// WriteIndexCard writes a fixture index card directly, as `up` would have
-// left it — mirroring registrytest.WriteRecord.
+// WriteIndexCard writes a fixture index card of the previous version directly,
+// as an `up` of that version would have left it — mirroring
+// registrytest.WriteRecord.
 // This is what gives `list` a "last seen" branch and root for a
 // registration whose live Git identity is gone.
 func (w *World) WriteIndexCard(repositoryID, worktreeID, project, domain, slug, host, root, branch string) {
@@ -335,12 +336,17 @@ func (w *World) WriteIndexCard(repositoryID, worktreeID, project, domain, slug, 
 
 // WriteRoutedCard writes the card an `up` leaves for ref: root as the directory
 // it saw the worktree in, and the services it routed, each with the URL the
-// router serves it at. The worktree's home must exist (Register makes it).
+// router serves it at. It declares those services and no others. The
+// worktree's home must exist (Register makes it).
 func (w *World) WriteRoutedCard(ref worktree.Ref, project, domain, root, branch string, routes ...card.IndexService) {
 	w.t.Helper()
+	declared := make([]string, len(routes))
+	for i, route := range routes {
+		declared[i] = route.Name
+	}
 	err := card.WriteIndexCard(w.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
 		Project: project, Domain: domain, Slug: ref.Slug, Host: layout.WorktreeHost(ref.Slug, domain),
-		Root: root, Branch: branch, LabelNamespace: brand.LabelNamespace, Services: routes,
+		Root: root, Branch: branch, LabelNamespace: brand.LabelNamespace, Services: routes, Declared: declared,
 		UpdatedAt: "2026-01-01T00:00:00.000Z",
 	})
 	if err != nil {

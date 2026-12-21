@@ -432,17 +432,17 @@ with a short budget.
   (`No exit code was reported for <service>, which exited.`). A Compose failure
   that is not Docker being unavailable is `Compose couldn't read this
   worktree: …`, not "Docker didn't answer".
-- **`status` and `list` can disagree (as built).** The index card holds the
-  services `up` routed, so `list` and the overview count only those (plus any
-  container Docker lists), while `status` asks Compose for every declared
-  service. A declared service that is not routed and was never started makes
-  `status` say `partly running` where `list` says `running`. After `up
-  <service>` the left-out services are `not created`, so the worktree reads
-  `partly running` until a plain `up`. #204 did not record every declared
-  service in the card: the card is strict about its keys and reads any other
-  version as no card, so a new key is a new card version, which every `up`
-  writes and every older build then reads as no card (see [state.md](state.md)).
-  It is tracked in #227, and the two commands still disagree until it lands.
+- **The card records every declared service (as built).** `up` writes the
+  card's `declared` list, every service name the Compose model declares, beside
+  `services`, the routed ones with their URLs, which the overview and `list` read
+  for links. `Compose.ServiceNames` is the one function that reads the names, for
+  `status` and for `up`, so the two cannot differ about which services exist; it
+  is one more `compose config` in every `up`, and when it fails `up` stops before
+  anything starts, with `status`'s wording ("Compose couldn't read this
+  worktree: …"). The card holds at most 256 names; a larger project gets a card
+  of the previous version, with no list, and a warning, rather than a failed
+  `up`. The state words read `declared`, or the routed services of a card
+  without one. The card is a snapshot of the last `up`.
 - **`list` as built** (#204) gives Docker about five seconds a label namespace,
   prints the cause once, and exits 1 when Docker did not answer, as `status`
   does; see [`list`](#list) for the rest.
@@ -1450,8 +1450,7 @@ independent, unless a dependency is named.
   #211's plan and #214's `restore` read); #241 and #246 seeded with steps 2
   to 9; #247 (`route list|remove`); #248 (`init` validates); #249 (`open`);
   #258 (`status -v` names the Compose project); #251's `config validate` half.
-- **Wave 1:** #227 (the card records every declared service, with a reader
-  for the previous card version); #214's first step (the `[y/N]` prompt and
+- **Wave 1:** #214's first step (the `[y/N]` prompt and
   the prompts that exist, before #211 writes `remove`'s); #207's first step
   (`logs`); #209 (the route wait, which shares `doctor`'s route probe); #262
   (CI records Docker and Compose versions and covers Compose 2.24.6).
@@ -1459,11 +1458,11 @@ independent, unless a dependency is named.
   -f`, with `dev` a stub and locks.md); #208 (live progress); #210's first three
   steps (teardown.md, `teardown run` and `--contract`, the 0.1.x fallback);
   #215's first step (`causedBy` and `fix`, after #253); #261 (the upgrade
-  test, after #227).
+  test).
 - **Wave 3, one at a time,** since each moves a command, its completions and
   its goldens in `internal/cli`: #211 (`remove`, after #240, #250, #253,
   #259, #214's first step and #210's first three); #213 (`unlock`); #212
-  (`rename`, after #227 and #266); #256 (`down [worktree]`); #214's
+  (`rename`, after #266); #256 (`down [worktree]`); #214's
   `restore` step; #210's release-smoke legs with #243, and #260.
 - **Wave 4:** #215's remaining steps (the runtime checks after #209, the
   `checkout.*` → `worktree.*` ID rename, the verdict-first output, the exit
@@ -1480,7 +1479,7 @@ independent, unless a dependency is named.
 
 Then 1.0. A release later, #219 removes the stubs. After 1.0: #29, the
 migration harness. The only stored format 1.0 changes is the index card, which
-every `up` rewrites; a reader for the previous version (#227) covers it, so
+every `up` rewrites; a reader for the previous version covers it, so
 the harness waits for a store that is read back as state.
 
 Docs that quote changed commands or output change in the pull request that

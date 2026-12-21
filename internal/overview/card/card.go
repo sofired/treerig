@@ -39,10 +39,13 @@ const maxPathTextLength = 4096
 const maxLabelNamespaceLength = 253
 const maxURLLength = 2048
 
-// maxServices bounds a card's services. `up` records one entry per routed
-// [service.<name>] table, so internal/config's own maxServiceEntries must not
-// exceed it, or `up` fails to write the card.
-const maxServices = 64
+// MaxServices bounds a card's routed services and, separately, its declared
+// names: a Compose project may declare more services than treerig.toml routes.
+// `up` records one entry per routed [service.<name>] table, so
+// internal/config's own maxServiceEntries must stay at most this large, or `up`
+// fails to write the card. A project that declares more names than this gets a
+// card of the previous version, which has no declared list.
+const MaxServices = 256
 
 // urlPattern is a superset of what worktreeUrls builds: RFC 3986 path
 // characters plus the authority delimiters, so it excludes every control,
@@ -78,8 +81,20 @@ type IndexCard struct {
 	// LabelNamespace is validated like the config field: it ends up inside
 	// Go templates handed to `docker`.
 	LabelNamespace string
-	Services       []IndexService
-	UpdatedAt      string
+	// Services are the routed services, the ones with a URL, which the
+	// overview and `list` read for links.
+	Services []IndexService
+	// Declared is every service name the worktree's Compose model declares,
+	// routed or not, so that the state words count a service that was never
+	// started. It is a snapshot of the last `up`: nil for a card of the
+	// previous version, which records only the routed services, and never nil
+	// for one of the current version.
+	Declared  []string
+	UpdatedAt string
+	// Version is the format the card was read in. Zero, as in a card `up`
+	// builds, is the current one; a card read in the previous version keeps it,
+	// so writing it back (Rehost) does not add what that version lacks.
+	Version int
 }
 
 // IndexCardPath is where a worktree's card lives.
@@ -103,7 +118,8 @@ type cardServiceJSON struct {
 
 // cardJSON is the card as written, in the schema's key order:
 // version, project, domain, slug, host, root, branch, labelNamespace,
-// services[{name,url,label,purpose}], updatedAt.
+// services[{name,url,label,purpose}], declared, updatedAt. A card of the
+// previous version has no declared key.
 type cardJSON struct {
 	Version        int               `json:"version"`
 	Project        string            `json:"project"`
@@ -114,27 +130,48 @@ type cardJSON struct {
 	Branch         string            `json:"branch"`
 	LabelNamespace string            `json:"labelNamespace"`
 	Services       []cardServiceJSON `json:"services"`
+	Declared       *[]string         `json:"declared,omitempty"`
 	UpdatedAt      string            `json:"updatedAt"`
 }
 
 // WriteIndexCard writes card into the worktree's own home, which must
 // already exist — `up` creates it before calling this. card is checked
 // against cardBounds, the same bounds ReadIndexCardAt enforces on the way
-// back in, so a card this package writes is always one it can read; a
-// caller that manages to violate them (every field here comes from
-// already-validated config and registration data) gets a plain error, not a
-// *clierr.Error: this is an assertion on this package's own caller, never a
-// user-facing failure.
+// back in, so a card this package writes is always one it can read. A caller
+// that violates a field bound (every field here comes from already-validated
+// config and registration data) gets a plain error: that is an assertion on
+// this package's own caller. A card whose encoding is past what the reader
+// accepts can come from valid fields (long service labels, purposes and URLs
+// on many services), so it is a *clierr.Error that names the cause and the
+// next step.
+//
+// card.Version says which format to write: zero is the current one, and the
+// previous one is written without a declared list.
 func WriteIndexCard(controlHome, repositoryID, worktreeID string, card IndexCard) error {
 	if err := cardBounds(card); err != nil {
 		return err
+	}
+	version := card.Version
+	if version == 0 {
+		version = stateformat.IndexCard
+	}
+	if version != stateformat.IndexCard && version != stateformat.IndexCardPrevious {
+		return fmt.Errorf("card: version %d is not one this build writes", version)
 	}
 	services := make([]cardServiceJSON, len(card.Services))
 	for i, service := range card.Services {
 		services[i] = cardServiceJSON(service)
 	}
-	return files.AtomicJSON(IndexCardPath(controlHome, repositoryID, worktreeID), cardJSON{
-		Version:        stateformat.IndexCard,
+	var declared *[]string
+	if version == stateformat.IndexCard {
+		names := card.Declared
+		if names == nil {
+			names = []string{}
+		}
+		declared = &names
+	}
+	document := cardJSON{
+		Version:        version,
 		Project:        card.Project,
 		Domain:         card.Domain,
 		Slug:           card.Slug,
@@ -143,8 +180,24 @@ func WriteIndexCard(controlHome, repositoryID, worktreeID string, card IndexCard
 		Branch:         card.Branch,
 		LabelNamespace: card.LabelNamespace,
 		Services:       services,
+		Declared:       declared,
 		UpdatedAt:      card.UpdatedAt,
-	})
+	}
+	// The file is encoded as files.AtomicJSON encodes it, so what is measured
+	// is what would be written (HTML escaping off, indented): a card past what
+	// the reader accepts would read as no card.
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(document); err != nil {
+		return fmt.Errorf("card: %w", err)
+	}
+	if encoded.Len() > maxCardBytes {
+		return clierr.Newf("The index card for %s would be %d bytes, past the %d it may hold. Shorten the service labels, purposes or URLs, or route fewer services, then run this again.",
+			card.Host, encoded.Len(), maxCardBytes)
+	}
+	return files.AtomicJSON(IndexCardPath(controlHome, repositoryID, worktreeID), document)
 }
 
 // cardBounds is the one definition of every bound a card must satisfy —
@@ -178,8 +231,16 @@ func cardBounds(card IndexCard) error {
 	if !validText(&card.UpdatedAt, 0, maxTextLength) {
 		return fmt.Errorf("card: updatedAt must be at most %d characters", maxTextLength)
 	}
-	if len(card.Services) > maxServices {
-		return fmt.Errorf("card: at most %d services, got %d", maxServices, len(card.Services))
+	if len(card.Services) > MaxServices {
+		return fmt.Errorf("card: at most %d services, got %d", MaxServices, len(card.Services))
+	}
+	if len(card.Declared) > MaxServices {
+		return fmt.Errorf("card: at most %d declared services, got %d", MaxServices, len(card.Declared))
+	}
+	for _, name := range card.Declared {
+		if !validText(&name, 1, maxTextLength) {
+			return fmt.Errorf("card: declared service name must be 1-%d characters", maxTextLength)
+		}
 	}
 	for _, service := range card.Services {
 		if !validText(&service.Name, 1, maxTextLength) {
@@ -303,7 +364,10 @@ type rawIndexCard struct {
 	Branch         *string           `json:"branch"`
 	LabelNamespace *string           `json:"labelNamespace"`
 	Services       []rawIndexService `json:"services"`
-	UpdatedAt      *string           `json:"updatedAt"`
+	// Declared is the raw value so that a key set to null counts as present:
+	// the previous version has no such key, whatever its value.
+	Declared  json.RawMessage `json:"declared"`
+	UpdatedAt *string         `json:"updatedAt"`
 }
 
 // validText is cardBounds' one length check: min and max are in bytes, and
@@ -343,9 +407,13 @@ func requiredServiceKeysPresent(s rawIndexService) bool {
 	return s.Name != nil && s.URL != nil && s.Label != nil && s.Purpose != nil
 }
 
-// parseCardJSON decodes data as one index card: version 1, every required
-// key present, and its bounds satisfied via cardBounds — the read side's
-// half of the schema WriteIndexCard's own cardBounds call enforces on write.
+// parseCardJSON decodes data as one index card: the current version or the
+// previous one, every required key present, and its bounds satisfied via
+// cardBounds — the read side's half of the schema WriteIndexCard's own
+// cardBounds call enforces on write. The current version requires the declared
+// list and the previous one has none (a card of it that holds one has an
+// unknown key). A card of the previous version keeps it (IndexCard.Version)
+// and its services are all that is known of what it declares.
 //
 // A card of any other version, a newer treerig's included, is not one this
 // build can show, so it reads as no card. The next `up` regenerates a card
@@ -357,10 +425,11 @@ func parseCardJSON(data []byte) (IndexCard, bool) {
 	if err := decoder.Decode(&raw); err != nil {
 		return IndexCard{}, false
 	}
-	if raw.Version == nil || *raw.Version != stateformat.IndexCard {
+	if raw.Version == nil || (*raw.Version != stateformat.IndexCard && *raw.Version != stateformat.IndexCardPrevious) {
 		return IndexCard{}, false
 	}
-	if !requiredCardKeysPresent(raw) {
+	version := int(*raw.Version)
+	if !requiredCardKeysPresent(raw) || (raw.Declared != nil) != (version == stateformat.IndexCard) {
 		return IndexCard{}, false
 	}
 	services := make([]IndexService, 0, len(raw.Services))
@@ -374,7 +443,13 @@ func parseCardJSON(data []byte) (IndexCard, bool) {
 	card := IndexCard{
 		Project: *raw.Project, Domain: *raw.Domain, Slug: *raw.Slug, Host: *raw.Host,
 		Root: *raw.Root, Branch: *raw.Branch, LabelNamespace: *raw.LabelNamespace,
-		Services: services, UpdatedAt: *raw.UpdatedAt,
+		Services: services, UpdatedAt: *raw.UpdatedAt, Version: version,
+	}
+	if raw.Declared != nil {
+		// null is not a list: it reads as no card.
+		if err := json.Unmarshal(raw.Declared, &card.Declared); err != nil || card.Declared == nil {
+			return IndexCard{}, false
+		}
 	}
 	if cardBounds(card) != nil {
 		return IndexCard{}, false
