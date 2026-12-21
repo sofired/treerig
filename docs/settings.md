@@ -3,7 +3,9 @@
 The treerig root, the control home and `settings.toml`: what is true of this machine rather than of a project.
 
 `TREERIG_HOME` is the treerig root — `~/.treerig` by default — holding
-`settings.toml`, the shared router's own state and, unless
+`settings.toml`, the shared router's own state, the default [backup
+bundles](hooks.md#the-bundle-directory) (`backups/`, which follows `TREERIG_HOME`,
+not `TREERIG_CONTROL_HOME`) and, unless
 `TREERIG_CONTROL_HOME` overrides it, the control home, nested under it as
 `control-home/`. `TREERIG_CONTROL_HOME` moves only the control home, leaving
 everything else where `TREERIG_HOME` puts it. None of these are config-file

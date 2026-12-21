@@ -292,7 +292,8 @@ var corpusStores = []corpusStore{
 // corpusUncovered are the format constants of internal/stateformat that the
 // corpus does not pin, each with the reason.
 var corpusUncovered = map[string]string{
-	"RemovalMarker": "v0.1.0 writes none; the first release that writes it adds it",
+	"RemovalMarker":  "v0.1.0 writes none; the first release that writes it adds it",
+	"BackupManifest": "v0.1.0 writes no manifest; the first release that writes it adds it",
 }
 
 func TestV010StateCorpus(t *testing.T) {
@@ -493,6 +494,25 @@ func TestV010StateCorpus(t *testing.T) {
 				wantFormat := corpusFormatOf(t, filepath.Join(dir, "treerig-home", "router", "lock.holder"))
 				if got := corpusFormatOf(t, heldPath); got != wantFormat || bytes.Contains(held, []byte("releasedAt")) {
 					t.Errorf("held/worktree.holder is not a held record of format %d (its version's own): %s", wantFormat, held)
+				}
+			})
+		})
+	}
+}
+
+// TestV010BackupRestores is `restore` of the bundle v0.1.0's `backup` wrote,
+// which has no manifest: it restores as it always did, and says nothing about a
+// record.
+func TestV010BackupRestores(t *testing.T) {
+	for _, dir := range corpusDirectories(t) {
+		version := filepath.Base(dir)
+		t.Run(version, func(t *testing.T) {
+			t.Run("restore runs the restore hook on the bundle, which has no manifest", func(t *testing.T) {
+				root := newCorpusRoot(t, dir)
+				result := root.run("restore", root.backup)
+				if result.exit != 0 || !strings.Contains(result.stderr, "Restored feature-login.acme.localhost from "+root.backup+".") ||
+					strings.Contains(result.stderr, "record") {
+					corpusFatalf(t, version, "restore = exit %d\nstdout:\n%s\nstderr:\n%s", result.exit, result.stdout, result.stderr)
 				}
 			})
 		})

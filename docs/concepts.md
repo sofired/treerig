@@ -141,9 +141,11 @@ with the Compose file they assume. Keep the database on a named volume in your
 Compose file, so `remove` reaps it.
 
 `treerig backup ~/backups/before-upgrade` then `treerig restore
-~/backups/before-upgrade`. With no directory, `backup` writes under the
-worktree's home, which `remove` deletes (its confirmation counts the
-bundles); give it a directory to keep one. `backup` prints the path of the bundle
+~/backups/before-upgrade`. With no directory, `backup` writes under
+`backups/<worktree UUID>/` in the treerig root, with a manifest beside the
+bundle; `remove` leaves it there, and nothing deletes it: to delete a bundle,
+remove its `backups/<worktree UUID>/<timestamp>` directory (with its `-NN`
+suffix, if it has one) and its `<timestamp>.json` manifest. `backup` prints the path of the bundle
 it wrote on stdout (the hook's own output goes to stderr), so `dir=$(treerig
 backup)` captures it exactly; a directory whose path holds a tab, a line break
 or a control character is refused, since its path could not be printed as it

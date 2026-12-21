@@ -60,6 +60,10 @@ const (
 	// beside its registration when `remove` starts
 	// (docs/design/state.md).
 	RemovalMarker = 1
+	// BackupManifest is the version in a default backup bundle's manifest,
+	// <treerig root>/backups/<worktree UUID>/<timestamp>.json
+	// (docs/design/state.md, "The backup store").
+	BackupManifest = 1
 )
 
 // Verdict is how a stored version compares with the one this build writes.

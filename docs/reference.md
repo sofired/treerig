@@ -178,7 +178,7 @@ Runs one of the commands `treerig.toml` declares under `[commands]`, in this reg
 treerig backup [dir] [--config <path>]
 ```
 
-Runs the `backup` hook, in this registered worktree, which must have a running service, with the bundle directory as its first argument. The directory is created, or must be empty if it exists; without one the bundle goes to a timestamped directory under the worktree's home.
+Runs the `backup` hook, in this registered worktree, which must have a running service, with the bundle directory as its first argument. The directory is created, or must be empty if it exists; without one the bundle goes to a timestamped directory under `backups/<worktree UUID>/` in the treerig root, with a manifest beside it.
 
 - **Flags:** `--config` only.
 - **Stdout:** the path of the bundle it wrote.

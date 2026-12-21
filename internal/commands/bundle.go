@@ -11,11 +11,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sofired/treerig/internal/backupstore"
 	"github.com/sofired/treerig/internal/brand"
 	"github.com/sofired/treerig/internal/clierr"
 	"github.com/sofired/treerig/internal/config"
+	"github.com/sofired/treerig/internal/files"
 	"github.com/sofired/treerig/internal/hooks"
 	"github.com/sofired/treerig/internal/layout"
+	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/text"
 	"github.com/sofired/treerig/internal/worktree"
 )
@@ -26,14 +29,10 @@ import (
 // `restore` refuses a directory that holds it.
 const incompleteMarker = ".incomplete"
 
-// bundleTimestampLayout names a default bundle directory: UTC, sortable, and
-// free of characters a file system or a shell objects to.
-const bundleTimestampLayout = "20060102T150405Z"
-
 // BackupOptions are `backup`'s arguments.
 type BackupOptions struct {
-	// Dir is the bundle directory; empty means a timestamped directory under
-	// the worktree's home (see defaultBundleDir).
+	// Dir is the bundle directory; empty means a timestamped directory in the
+	// backup store under the treerig root (see prepareDefaultBundle).
 	Dir string
 	// Now is the clock the default directory's name is taken from; nil means
 	// time.Now.
@@ -71,13 +70,10 @@ func Restore(ctx context.Context, env *Env, opts RestoreOptions) error {
 // The bundle directory is created, or an empty existing one used; a
 // directory that holds anything is refused, so a second backup can never be
 // mixed into the first. With no directory given it is
-// <worktree home>/backups/<UTC timestamp>: the worktree's home is already the
-// private (0700) place treerig keeps that worktree's own state, and a bundle
-// holds that worktree's data, so it inherits the same protection and needs no
-// location of the user's choosing. The price is that `remove`
-// deletes the home, bundles included; a backup meant to outlive its
-// worktree is given a directory of its own. The command says where the
-// bundle went.
+// <treerig root>/backups/<worktree UUID>/<UTC timestamp>, a private (0700)
+// place that `remove`, which deletes the worktree's home, does not reach; a
+// manifest beside it records where it came from (docs/design/state.md, "The
+// backup store"). The command says where the bundle went.
 func BackupWithContext(ctx context.Context, cctx *CommandContext, opts BackupOptions) error {
 	return runBundleHook(ctx, cctx, config.Backup, opts.Dir, opts.Now)
 }
@@ -121,7 +117,7 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 	locking := *cctx
 	locking.Invocation = strings.Join([]string{cctx.CommandName, string(stage)}, " ")
 	var bundle string
-	var inHome bool
+	var prepared preparedBundle
 	err = locking.mutate(ctx, ref, host, false, func(ctx context.Context) error {
 		// The lock may have been held by someone else for minutes while this
 		// waited: a `remove` can have finished in between, and an
@@ -146,16 +142,23 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 			return clierr.Newf("%s has no running service, and the %s hook needs one. Run '%s up' first.",
 				host, stage, cctx.CommandName)
 		}
-		prepared, err := prepareBundle(cctx, stage, ref, dir, now)
+		prepared, err = prepareBundle(cctx, stage, ref, dir, now)
 		if err != nil {
 			return err
 		}
-		bundle, inHome = prepared.path, prepared.inHome
+		bundle = prepared.path
 		if stage == config.Backup {
 			if err := os.WriteFile(filepath.Join(bundle, incompleteMarker), nil, 0o600); err != nil {
 				prepared.discard()
 				return clierr.Wrap(fmt.Sprintf("Could not mark %s as incomplete", bundle), err)
 			}
+		}
+		// The repository's path is settled before the hook runs, while the
+		// worktree's Git state is as the backup found it.
+		var repository string
+		var repositoryErr error
+		if prepared.name != "" {
+			repository, repositoryErr = mainWorktreePath(ctx, cctx, registration.Root)
 		}
 		hctx := hooks.HookContext{
 			Source: worktree.EnvironmentSource{
@@ -181,6 +184,11 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 			if prepared.discard() {
 				return hookErr
 			}
+			if prepared.name != "" {
+				cctx.Logger.Warn(fmt.Sprintf("%s holds a partial backup, marked %s; '%s restore' refuses it. It has no manifest and nothing else refers to it, so it is safe to delete.",
+					text.Printable(bundle), incompleteMarker, cctx.CommandName))
+				return hookErr
+			}
 			cctx.Logger.Warn(fmt.Sprintf("%s may hold a partial backup, marked %s; '%s restore' refuses it. Delete it, or give the next backup another directory.",
 				bundle, incompleteMarker, cctx.CommandName))
 			return hookErr
@@ -188,6 +196,7 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 		if err := os.Remove(filepath.Join(bundle, incompleteMarker)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return clierr.Wrap(fmt.Sprintf("The backup hook succeeded, but %s could not be removed from %s, so restore will refuse it", incompleteMarker, bundle), err)
 		}
+		writeManifest(cctx, registration, prepared, repository, repositoryErr)
 		return nil
 	})
 	if err != nil {
@@ -198,10 +207,6 @@ func runBundleHook(ctx context.Context, cctx *CommandContext, stage config.HookS
 		// the hook's own output went to stderr.
 		cctx.Logger.Output(text.Printable(bundle))
 		cctx.Logger.Info(fmt.Sprintf("Backed up %s to %s.", host, bundle))
-		if inHome {
-			cctx.Logger.Info(fmt.Sprintf("That is inside the worktree's home, which '%s remove' deletes; give '%s backup' a directory to keep a bundle longer.",
-				cctx.CommandName, cctx.CommandName))
-		}
 	} else {
 		cctx.Logger.Info(fmt.Sprintf("Restored %s from %s.", host, bundle))
 	}
@@ -223,9 +228,12 @@ func anyRunning(statuses []worktree.ServiceStatus) bool {
 type preparedBundle struct {
 	// path is the absolute directory the hook is handed.
 	path string
-	// inHome reports that path is the default location under the worktree's
-	// home, which `remove` deletes.
-	inHome bool
+	// store and name are set for a bundle in the backup store: the layout it
+	// is in and its directory's name, which the manifest records.
+	store layout.BackupStore
+	name  string
+	// takenAt is the time the name was taken from; set with name.
+	takenAt time.Time
 	// created reports that backup made path itself, so a failure that wrote
 	// nothing can take it away again.
 	created bool
@@ -255,22 +263,122 @@ func (b preparedBundle) discard() bool {
 	return true
 }
 
+// prepareDefaultBundle makes the bundle directory of a backup that was given
+// none: the next free name in the worktree's directory of the backup store,
+// whose directories are made and checked first. The path is checked as
+// printable before anything is created, as an explicit directory's is.
+func prepareDefaultBundle(cctx *CommandContext, ref worktree.Ref, now func() time.Time) (preparedBundle, error) {
+	var bundle preparedBundle
+	if cctx.Home == "" {
+		return bundle, clierr.New("Cannot place the backup: this process has no treerig root to put it under.")
+	}
+	if now == nil {
+		now = time.Now
+	}
+	bundle.store = layout.BackupStoreLayout(cctx.Home, ref.WorktreeID)
+	if text.Printable(bundle.store.WorktreeDir) != bundle.store.WorktreeDir {
+		return bundle, clierr.Newf("The bundle directory %q holds a tab, a line break, a control character or a byte that is not UTF-8, so backup could not print its path as it is. Give backup a directory without one.", bundle.store.WorktreeDir)
+	}
+	if err := files.SecureBackupDirectories(bundle.store); err != nil {
+		var refusal *clierr.Error
+		if errors.As(err, &refusal) {
+			return bundle, err
+		}
+		return bundle, clierr.Wrap(fmt.Sprintf("Could not create or secure %s with mode 0700; give '%s backup' a directory, or set %s to a directory on a file system that supports modes",
+			bundle.store.WorktreeDir, cctx.CommandName, brand.HomeEnv), err)
+	}
+	bundle.takenAt = now().UTC().Truncate(time.Second)
+	name, err := backupstore.Create(bundle.store, bundle.takenAt)
+	if err != nil {
+		return bundle, err
+	}
+	bundle.name, bundle.path, bundle.created = name, bundle.store.Bundle(name), true
+	return bundle, nil
+}
+
+// mainWorktreePath is the main worktree's path for a manifest. A repository
+// with no main worktree (a bare one) gives an empty path and no error; any
+// other failure gives an empty path and the error, which the manifest's writer
+// reports.
+func mainWorktreePath(ctx context.Context, cctx *CommandContext, root string) (string, error) {
+	repository, err := cctx.Registry.Identities.MainWorktree(ctx, root)
+	switch {
+	case err == nil:
+		return repository, nil
+	case errors.Is(err, registry.ErrNoMainWorktree):
+		return "", nil
+	}
+	return "", err
+}
+
+// writeManifest writes the manifest of a finished bundle in the backup store,
+// beside it. A bundle given as a directory has none. The bundle is whole when
+// this runs, so a manifest that cannot be written is a warning that names the
+// file, not a failed backup. repository is the main worktree's path, empty for
+// a bare repository; when repositoryErr says it could not be found, the
+// manifest is written without it and the warning names the error and the file.
+func writeManifest(cctx *CommandContext, registration *registry.WorktreeRegistration, bundle preparedBundle, repository string, repositoryErr error) {
+	if bundle.name == "" {
+		return
+	}
+	file := text.Printable(bundle.store.Manifest(bundle.name))
+	manifest := backupstore.Manifest{
+		RepositoryID: registration.RepositoryID,
+		WorktreeID:   registration.WorktreeID,
+		Repository:   repository,
+		Slug:         registration.Slug,
+		TakenAt:      bundle.takenAt.Format(time.RFC3339),
+	}
+	if err := backupstore.Write(bundle.store, bundle.name, manifest); err != nil {
+		cctx.Logger.Warn(text.Printable(fmt.Sprintf("The backup is whole, but its manifest %s could not be written (%v).",
+			file, err)))
+		return
+	}
+	if repositoryErr != nil {
+		cctx.Logger.Warn(text.Printable(fmt.Sprintf("The manifest %s has no repository path: treerig could not find the main worktree (%v).",
+			file, repositoryErr)))
+	}
+}
+
+// noteKeptBackups says, after a removal, how many default backups of the
+// worktree stay in the backup store, which `remove` never reaches. It counts the
+// bundle directories there and says nothing when there are none or the
+// directory cannot be read.
+func noteKeptBackups(cctx *CommandContext, worktreeID string) {
+	if cctx.Home == "" {
+		return
+	}
+	store := layout.BackupStoreLayout(cctx.Home, worktreeID)
+	entries, err := os.ReadDir(store.WorktreeDir)
+	if err != nil {
+		return
+	}
+	kept := 0
+	for _, entry := range entries {
+		if entry.IsDir() && backupstore.ValidName(entry.Name()) {
+			kept++
+		}
+	}
+	switch kept {
+	case 0:
+	case 1:
+		cctx.Logger.Info(fmt.Sprintf("1 backup of this worktree stays in %s; nothing deletes it.", text.Printable(store.WorktreeDir)))
+	default:
+		cctx.Logger.Info(fmt.Sprintf("%d backups of this worktree stay in %s; nothing deletes them.", kept, text.Printable(store.WorktreeDir)))
+	}
+}
+
 // prepareBundle resolves the bundle directory the hook is handed and makes it
 // ready for stage. A relative dir is taken from the working directory treerig
 // was run from, not the project root the hook runs in, so the hook receives
-// the directory the user meant. backup creates it (or accepts an empty one);
-// restore requires it to exist already, to be a finished bundle, and says so
-// when it is empty.
+// the directory the user meant. backup creates it (or accepts an empty one),
+// or with no dir makes one in the backup store; restore requires it to exist
+// already, to be a finished bundle, and says so when it is empty.
 func prepareBundle(cctx *CommandContext, stage config.HookStage, ref worktree.Ref, dir string, now func() time.Time) (preparedBundle, error) {
 	var bundle preparedBundle
-	home := layout.WorktreeLayout(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID)
 	switch {
-	case dir == "":
-		if now == nil {
-			now = time.Now
-		}
-		dir = filepath.Join(home.BackupsDir, now().UTC().Format(bundleTimestampLayout))
-		bundle.inHome = true
+	case dir == "" && stage == config.Backup:
+		return prepareDefaultBundle(cctx, ref, now)
 	case !filepath.IsAbs(dir):
 		if cctx.Cwd == "" {
 			return bundle, clierr.Newf("Cannot resolve the relative directory %q: this process has no working directory to resolve it from.", dir)

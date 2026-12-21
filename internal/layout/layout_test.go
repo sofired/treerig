@@ -115,10 +115,27 @@ func collectPathFields(v reflect.Value, out map[string]string) {
 	}
 }
 
+func TestBackupStoreLayout(t *testing.T) {
+	t.Run("derives the default bundle, its manifest and their directories from the treerig root", func(t *testing.T) {
+		s := layout.BackupStoreLayout("/root", worktree)
+		for got, want := range map[string]string{
+			s.Home:                           "/root",
+			s.Dir:                            filepath.Join("/root", "backups"),
+			s.WorktreeDir:                    filepath.Join("/root", "backups", worktree),
+			s.Bundle("20261021T140312Z"):     filepath.Join("/root", "backups", worktree, "20261021T140312Z"),
+			s.Manifest("20261021T140312Z-2"): filepath.Join("/root", "backups", worktree, "20261021T140312Z-2.json"),
+		} {
+			if got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		}
+	})
+}
+
 func TestWorktreeLayout(t *testing.T) {
-	// A bundle made without a directory is found here by the user and counted
-	// by `remove`'s plan: renaming it strands both.
-	t.Run("keeps default backup bundles in the worktree's home under backups", func(t *testing.T) {
+	// A bundle under a worktree's home is counted by `remove`'s plan and
+	// deleted with the home: renaming the directory strands both.
+	t.Run("keeps bundles under a worktree's home in its backups directory", func(t *testing.T) {
 		l := layout.WorktreeLayout("/control", repository, worktree)
 		if layout.BackupsDirName != "backups" {
 			t.Fatalf("BackupsDirName = %q, want backups", layout.BackupsDirName)

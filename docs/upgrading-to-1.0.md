@@ -226,6 +226,17 @@ name the worktree, rather than pointing Git at it with `GIT_DIR`.
 `doctor` now requires Docker Compose 2.24.6 or newer. If `doctor` says Compose
 is too old, update it; `docker compose version` shows what you have.
 
+## Backup and restore
+
+`backup` without a directory writes under the treerig root, in
+`backups/<worktree UUID>/<timestamp>`, with a manifest beside it, and `remove`
+keeps it. Bundles a 0.1.x `backup` wrote under a worktree's home are still
+deleted by `remove`: copy one out first if you want it. The store follows
+`TREERIG_HOME`, not `TREERIG_CONTROL_HOME`, and a symbolic link at `backups/` is
+refused; to keep bundles elsewhere, pass `backup` a directory. Nothing deletes a bundle
+under the treerig root: remove its `backups/<worktree UUID>/<timestamp>`
+directory and its manifest ([Hooks](hooks.md#the-bundle-directory)).
+
 ## Stored state
 
 Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal
