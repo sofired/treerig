@@ -63,6 +63,12 @@ pipefail`.
   `remove: would refuse` or `remove: will run this build (a release; no pin
   needed)`, not `worktree remove: …`. A script that matched the old text matches
   `remove:` instead.
+- `up`, `dev` and `route add` pause before printing, usually about two seconds,
+  about ten when a route never loads, until the router answers for each new
+  route. Stdout, the table and the exit codes are unchanged. A service that
+  isn't answering yet, or a route that never loads, is still printed, with a
+  note on stderr, and `route add` keeps the route and exits 0
+  ([Routing](routing.md#waiting-for-the-router)).
 - `down` in a worktree with nothing running says `<host> is not running.
   Nothing to stop.`; it says `<host> is down.` only when it stopped something.
 - A closed stdout or stderr (`treerig up 2>&1 | head -5`) no longer ends a

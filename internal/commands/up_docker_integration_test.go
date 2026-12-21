@@ -70,6 +70,19 @@ seed = "./hooks/record"
 // so suites running at the same moment would otherwise race for the same ports.
 var walkRouterRange = layout.PortRange{Low: 30850, High: 30899}
 
+// walkRouteWait is how long `up` may wait, in the walk fixtures, for the test
+// router to load a route: the ten seconds a user gets, and some margin for a
+// loaded CI machine.
+const walkRouteWait = 15 * time.Second
+
+// walkRouteRequestTimeout is how long one request of that wait may take.
+const walkRouteRequestTimeout = 2 * time.Second
+
+// walkAnswersWithin is how long after `up` returns a healthy service may take
+// to answer through the router: well within walkRouteWait, which `up` has
+// already spent waiting for it.
+const walkAnswersWithin = 5 * time.Second
+
 // walk is one checkout and one test router on a real daemon.
 type walk struct {
 	base, checkout, controlHome, namespace, log string
@@ -173,6 +186,11 @@ func newWalkFixture(t *testing.T, namePrefix, branch, tomlBody, compose string) 
 	w.env = &commands.Env{
 		CommandName: "treerig", Invocation: "treerig up", Logger: logger.Silent{}, Getenv: getenv,
 		Environ: os.Environ(), Cwd: w.checkout, Runner: osrun.NewWithEnviron(os.Environ()), OS: runtime.GOOS,
+		// `up` waits for the test router to load its routes. A service that
+		// never answers does not hold a test: the router answers 502 once the
+		// route is loaded, and that ends the wait.
+		RouteClient: &http.Client{Timeout: walkRouteRequestTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		RouteWait:   walkRouteWait,
 	}
 	// Home is the treerig root the getenv above resolves (HOME/.treerig), so the
 	// router this walk starts is labelled as this walk's own (#82) — what
@@ -282,6 +300,23 @@ func (w *walk) eventually(t *testing.T, host string, accept func(int, string) bo
 	}
 }
 
+// answersWithin fails the test unless the service behind host answers 200 with
+// walkCompose's page within limit.
+func (w *walk) answersWithin(t *testing.T, host string, limit time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(limit)
+	for {
+		status, body := w.get(host)
+		if status == http.StatusOK && body == "hello from api\n" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s answered %d %q within %v of up", host, status, body, limit)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 // stages returns the hook stages recorded in the walk's log file, in the
 // order the hooks ran.
 func (w *walk) stages(t *testing.T) []string {
@@ -384,6 +419,10 @@ func TestUpDownRemoveOnARealDaemon(t *testing.T) {
 
 	result := w.up(t)
 
+	// `up` returns once the router has loaded the route, so a healthy service
+	// answers within moments of it: a bounded retry, a 502 included, for the
+	// service's own start, far short of the wait `up` was given.
+	w.answersWithin(t, host, walkAnswersWithin)
 	if !slices.Equal(stageNames(result), []string{"prepare", "seed"}) || !slices.Equal(w.stages(t), []string{"prepare", "seed"}) {
 		t.Fatalf("hooks = %v, log = %v", result.Hooks, w.stages(t))
 	}

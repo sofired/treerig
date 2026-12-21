@@ -1,6 +1,7 @@
 package commands
 
-// `doctor`'s route probe (docs/design/routing.md, decision 13). There is no Traefik API, so the
+// The route probe `doctor` and the wait of `up`, `dev` and `route add` share
+// (docs/design/routing.md, decision 13). There is no Traefik API, so the
 // response itself is the evidence: the proxy's own 404 means the route is not
 // loaded, and a 502, 503 or 504 means the route is loaded but its target is
 // down or unreachable. Nothing here takes a lock or writes.
@@ -96,6 +97,12 @@ const maxDownRetries = 2
 
 // routeTarget is one route to probe.
 type routeTarget struct {
+	// service names the route for a message; "" when the route is read from
+	// a route file, where only the claim is known.
+	service string
+	// url is the route as the user is shown it, for a message; "" when the
+	// route is read from a route file.
+	url string
 	// claim is the route as users know it, "<host>" or "<host><path>".
 	claim string
 	host  string

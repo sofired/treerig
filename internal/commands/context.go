@@ -115,6 +115,17 @@ type CommandContext struct {
 	// Progress shows a long phase (Env.Progress picks the writer); nil, as in
 	// a hand-built context, is the plain writer over Logger.
 	Progress progress.Progress
+	// RouteClient sends the requests `up`, `dev` and `route add` wait on
+	// before they print a route; nil skips the wait. cli.MainProcess supplies
+	// the real one; a test supplies a fake, or a client for a real router.
+	RouteClient routeClient
+	// RouteClock is the time that wait reads; nil is the wall clock.
+	RouteClock routeClock
+	// RouteWait is how long that wait may take; zero means ten seconds.
+	RouteWait time.Duration
+	// RouteRequestTimeout is how long one request of that wait may take; zero
+	// means two seconds. Only a test sets it.
+	RouteRequestTimeout time.Duration
 	// StderrIsTTY says stderr is a terminal, which is when a command may add
 	// the footers that only a person at a terminal reads (Env.StderrIsTTY).
 	StderrIsTTY bool
@@ -305,6 +316,8 @@ func buildContext(env *Env, loaded *config.Loaded, fallbackRoot string) (*Comman
 		Table:                env.Table,
 		Lifecycle:            env.Lifecycle,
 		StderrIsTTY:          env.StderrIsTTY,
+		RouteClient:          env.RouteClient,
+		RouteWait:            env.RouteWait,
 		Verbose:              env.Verbose,
 		Progress:             progressFor(env),
 	}, nil
