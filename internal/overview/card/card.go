@@ -79,7 +79,11 @@ type IndexCard struct {
 	// Go templates handed to `docker`.
 	LabelNamespace string
 	Services       []IndexService
-	UpdatedAt      string
+	// Declared is every service name the worktree's Compose model declares,
+	// routed or not, so that the state words count a service that was never
+	// started. (Placeholder: nothing writes or reads it yet.)
+	Declared  []string
+	UpdatedAt string
 }
 
 // IndexCardPath is where a worktree's card lives.

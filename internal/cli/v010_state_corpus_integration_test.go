@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/sofired/treerig/internal/cli"
 	"github.com/sofired/treerig/internal/layout"
+	"github.com/sofired/treerig/internal/overview/card"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/stateformat"
 )
@@ -389,6 +391,21 @@ func TestV010StateCorpus(t *testing.T) {
 				result := root.run("status", "feature-login")
 				if result.exit != 0 || !strings.HasPrefix(result.stdout, "feature-login.acme.localhost   partly running\n") || result.stderr != "" {
 					corpusFatalf(t, version, "status feature-login = exit %d\nstdout:\n%s\nstderr:\n%s", result.exit, result.stdout, result.stderr)
+				}
+			})
+
+			t.Run("the index card reads as a card, with the services its `up` routed", func(t *testing.T) {
+				root := newCorpusRoot(t, dir)
+				got, err := card.ReadIndexCard(filepath.Join(root.treerigHome, "control-home"), corpusRepo, corpusWorktree)
+				if err != nil || got == nil {
+					corpusFatalf(t, version, "the index card reads as %+v, %v; want a card", got, err)
+				}
+				var routed []string
+				for _, service := range got.Services {
+					routed = append(routed, service.Name)
+				}
+				if got.Slug != "feature-login" || !slices.Equal(routed, []string{"api", "mail"}) {
+					corpusFatalf(t, version, "the index card is %+v; want feature-login routing api and mail", got)
 				}
 			})
 
