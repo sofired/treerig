@@ -50,7 +50,8 @@ is a constant there, pinned by its tests.
 | Teardown pin | `<control home>/teardown/pin.json` | `"version": 1`, `stateformat.TeardownPin` |
 | Pinned teardown binaries | `<control home>/teardown/<sha256>` | none: the name is the version |
 | cosign's cache (HOME, TUF_ROOT, TMPDIR for `teardown pin`) | `<control home>/teardown/cosign/` | none: a derived cache, never read as state |
-| Backup bundles | where `backup` was told | none: the hook's |
+| Backup bundles | where `backup` was told, or `<treerig root>/backups/<worktree UUID>/<timestamp>/` | none: the hook's |
+| Backup manifest | `<treerig root>/backups/<worktree UUID>/<timestamp>.json`, beside the bundle | `"version": 1`, `stateformat.BackupManifest` |
 | `settings.toml`, `treerig.toml` | the treerig root, the repository | none: user-written |
 | Quarantined homes | `<repo>/instances/.deleting-<worktree>` | none: a renamed home |
 
@@ -162,7 +163,8 @@ repair; a route file whose contents treerig does not recognise is never trusted.
 
 **Relocated copies, pinned teardown binaries, backup bundles.** An entry is
 named by the sha256 of its bytes; a bundle's contents belong to the project's
-hook (`docs/hooks.md`).
+hook (`docs/hooks.md`). The manifest beside a default bundle is a store of its
+own ("The backup store", below).
 
 **Teardown pin.** `pin.json` names the pinned teardown binaries and the
 hash each must have, so it carries a version. A newer pin is refused with the
@@ -174,6 +176,104 @@ upgraded (`docs/design/teardown.md`).
 **`settings.toml`, `treerig.toml`.** They are written by people and validated
 against a schema that rejects unknown keys (`docs/design/config.md`). A key a
 newer treerig added is refused as an unknown key, naming the file.
+
+## The backup store
+
+`backup` with no directory writes a bundle under the treerig root, so that
+`remove`, which deletes a worktree's home, keeps it. This is the layout; the
+bundle's contents are still the hook's.
+
+```
+<treerig root>/backups/                          0700
+<treerig root>/backups/<worktree UUID>/          0700
+<treerig root>/backups/<worktree UUID>/<name>/   0700, the bundle: the hook's, nothing else
+<treerig root>/backups/<worktree UUID>/<name>.json   0600, the manifest
+```
+
+`<name>` is the UTC timestamp, `20261021T140312Z`. The path is the layout's
+`Backups`, derived from the treerig root (`CommandContext.Home`), never from
+the control home: `TREERIG_CONTROL_HOME` moves the control home alone, and a
+bundle must not follow it somewhere that only holds registrations.
+
+**Who checks the directories.** The control home's checks do not reach this
+tree: the marker, `AssertAdoptableControlHome` and the format refusal belong to
+`<control home>`, which is a sibling of `backups/` (or elsewhere). A new
+`files.SecureBackupDirectories` makes `backups/` and `backups/<UUID>/` with
+the same discipline as `createSecureDirectories`: no symbolic link or
+non-directory anywhere between the treerig root and the directory (the refusal
+names "the treerig root", not "the control home"), created 0700, and chmod
+0700 unconditionally. The treerig root is already refused when it is the user's
+home, above it, or `/` (`files.AssertSafeHome`). The bundle directory is created
+by `os.Mkdir` at 0700, as a bundle is today. `remove` never reaches the tree:
+it deletes the worktree's home, and nothing else deletes under `backups/`
+(listing, pruning and deleting a bundle are a later change).
+
+**The same second.** `Mkdir` of the last segment is the only creation, so an
+existing name is never reused or overwritten. Try `<name>`, then `<name>-2`,
+`<name>-3` and so on to `-99`, then refuse. A name also counts as taken when
+`<name>.json` exists, so a manifest whose bundle was deleted is never replaced
+by another backup's. Names sort in time order, since `-2` follows its prefix.
+The worktree's lock serialises backups of one worktree; `Mkdir` is what keeps two
+processes apart if it ever did not. A bundle already under a worktree's home
+(`<home>/backups/<timestamp>`, from an earlier build) stays where it is, and
+so does one `backup` is given as a directory.
+
+**The manifest.** One JSON document, written with `files.AtomicJSON` (a
+temporary name in the same directory, then rename):
+
+```json
+{
+  "version": 1,
+  "repositoryId": "<repository UUID>",
+  "worktreeId": "<worktree UUID>",
+  "repository": "/home/sam/src/myapp",
+  "slug": "feature-x",
+  "bundle": "20261021T140312Z",
+  "takenAt": "2026-10-21T14:03:12Z"
+}
+```
+
+- `repository` is the main worktree's absolute path and `slug` the worktree's
+  slug, both as they were at backup time. They are what `restore`'s prompt
+  prints (through `text.Printable`), so a rename of the worktree or the
+  repository keeps the history. The path is personal data: the file is 0600
+  in 0700 directories and nothing prints it but `restore`'s prompt.
+- `worktreeId` and `repositoryId` decide "a backup of another worktree"; the
+  names alone do not. `bundle` and `takenAt` let `restore` tell a manifest that
+  belongs to this directory from one copied or renamed.
+- Nothing about the hook or the bundle's contents is recorded.
+
+**Order.** `backup` creates the bundle directory and writes `.incomplete` into
+it as now; runs the hook; on exit zero removes `.incomplete`; then writes the
+manifest. So a manifest names a finished bundle, never an unfinished one. The
+manifest is outside the bundle directory, so the hook neither sees nor can
+clobber it, the emptiness check on a new directory is unchanged, and a
+bundle's contents are still exactly what the hook wrote.
+
+| Failure | Result |
+| --- | --- |
+| The hook fails or times out | No manifest. The bundle keeps `.incomplete` if it holds anything, as today; `restore` refuses it. |
+| Killed before the manifest is written | A finished bundle with no manifest: `restore` works and says it has no record. |
+| The manifest write fails | A warning naming the file, exit 0 and the path on stdout: the bundle is whole, only the record is lost. |
+| Killed during the write | At most a stray temporary file, whose name no reader or later listing takes for a manifest. |
+
+**`restore`.** It reads the manifest only for a directory whose parent is
+`<treerig root>/backups/<UUID>` and whose name is a timestamp or one with a
+suffix, after resolving the path. It checks `.incomplete` and emptiness on
+the bundle directory as today; the manifest takes no part, since it is not
+inside. The manifest is then found at `<bundle>.json` and must match: its
+`bundle` is the directory's name and its `worktreeId` the parent's. A manifest
+that does not match, is malformed or has no version is no record (a warning,
+naming the file). A newer one refuses with the refusal above, before the prompt
+and before the hook, because `restore` replaces data and this build cannot say
+what it is replacing; copying the bundle elsewhere and restoring the copy is the
+way out. A v0.1.0 bundle, or any directory `restore` is given that sits
+elsewhere, has no manifest and restores as before.
+
+**The corpus.** `stateformat.BackupManifest` is `1`. It joins `corpusUncovered`
+as "v0.1.0 writes no manifest; the first release that does adds it", and the
+migration step in "Adding a migration" applies to it like any store: records
+migrate lazily, and a read-only command reads N-1 and writes nothing.
 
 ## The refusal
 
@@ -207,6 +307,7 @@ still needs.
 | Router state | `router.ReadState`, so `Ensure`, `CheckPorts` and port allocation | `the router state <path>` |
 | Lock holder records | taking, clearing and describing a lock | the lock's refusal, above |
 | Teardown pin | `teardown.ReadPin`, so `teardown pin` and `teardown status` | `the teardown pin <path>` |
+| Backup manifest | the code that reads it, so `restore` (before its prompt and before the hook) | `the backup manifest <path>` |
 | Docker containers, networks, images | `Inventory`, `Reap` and `ProveNetwork` (worktree), the shared stack's `verify` | `the container <id> (service <name>)`, `the network <id>`, … |
 
 A newer registration also stops port allocation and hostname allocation while
@@ -265,6 +366,7 @@ project. treerig's other proof points are teardown, reap, connect and disconnect
 | Removal marker | `Removal marker is not in a format treerig wrote. It only records that a removal began: delete it, …: <file>` (a symbolic link is refused as `Removal marker must be a regular file, not a symbolic link: <file>`, and a FIFO, directory or device as `Removal marker must be a regular file: <file>`): the worktree reads `unknown` with that as its hint, and `up` refuses. An explicit `treerig remove` is the way out: it deletes what is there when it is not a regular file (that one entry, never followed, so a symbolic link goes but not its target, and a FIFO, a device or an empty directory goes; a directory with something in it is refused: delete it by hand), replaces it with a current marker atomically, without opening the old one, warns naming the file, and deletes it with the registration. A marker that can never be read (EACCES, EPERM, ENXIO, EOPNOTSUPP) is replaced the same way, with a warning, though `up` and the state readers refuse it; any other read error (EIO, EMFILE, a short read) may pass or hide a newer marker, so it refuses the removal and touches nothing. A marker of a newer format is never touched by anything: `treerig remove` refuses it too, except one it cannot read at all: a newer marker behind EACCES or EPERM looks like any unreadable one, and is replaced (the accepted cost of a way out). A file that is not there is no removal. |
 | Router state | `The router state <file> is not readable. Remove it and run this again; the router picks its ports afresh.` That advice is safe only for unreadable state, not newer, and the router re-picks its ports. |
 | Teardown pin | `Refusing to use the teardown pin <path>: it is not a pin this build wrote. Delete <control home>/teardown/ and pin again.` Never rewritten. |
+| Backup manifest | No record: `restore` says `a backup treerig has no record of` and warns, naming the file. Never rewritten or deleted. |
 | Lock holder record | No record: nothing to recover. |
 | Index card | No card. |
 | Container, network, image | Not proven owned (above). |
