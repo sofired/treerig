@@ -355,9 +355,11 @@ worktree's live data.
   so one backup is never mixed into another and an old bundle is never
   overwritten. A path that is a file is refused too.
 - **`treerig backup` with no directory** writes to
-  `<worktree home>/backups/<timestamp>`, where the worktree home is
-  `$TREERIG_WORKTREE_HOME` and the timestamp is UTC, such as
-  `20261012T153045Z`.
+  `<treerig root>/backups/<worktree UUID>/<timestamp>`, where the treerig root
+  is `TREERIG_HOME` (`~/.treerig` by default) and the timestamp is UTC, such as
+  `20261012T153045Z`. Two backups in the same second get `-02`, `-03` and so on
+  after the timestamp, up to `-99`; none overwrites another, and the names sort in
+  time order.
 - **`treerig restore`** requires the directory to exist already; it never creates
   one.
 - A relative directory is taken from the directory you ran `treerig` in, not the
@@ -371,16 +373,39 @@ worktree's live data.
   treerig created it. One that wrote something keeps the marker, and treerig
   says so; delete the directory, or give the next backup another one.
 
-**Why the default is inside the worktree's home.** The home is the one private
-(0700) place treerig already keeps a worktree's state, so a bundle holding its
-data is protected the same way, with no location for the user to pick, and the
-timestamped names sort in time order. The cost is that `treerig remove`
-deletes the home, bundles included, and nothing prunes old bundles. treerig
-makes the loss visible rather than avoiding it: the removal plan names them
-(`its home directory under the control home, including 2 backup bundle(s) in
-backups/`), and a backup into the default location says that `worktree
-remove` will delete it. A bundle meant to outlive the worktree, or to be
-copied elsewhere, is given a directory of its own.
+**Where the default goes, and what it leaves beside the bundle.** The default
+is outside the worktree's home, so `treerig remove`, which deletes the home,
+keeps it. `backups/` and `backups/<worktree UUID>/` are mode 0700, as is the
+bundle, since a bundle holds the worktree's data; treerig refuses a symbolic
+link or a non-directory anywhere between the treerig root and them. When the
+hook succeeds and `.incomplete` is gone, treerig writes
+`<timestamp>.json` beside the bundle (mode 0600, never inside it, so the hook
+neither sees nor changes it). It records the repository's main worktree path,
+the worktree's slug and when the backup was taken. The repository path is empty
+for a bare repository. If the manifest cannot be written, `backup` warns, names
+the file, and still exits 0 with the bundle's path on stdout. `restore` does not
+read it: it runs the hook on any bundle directory it is given.
+
+The store follows `TREERIG_HOME`, not `TREERIG_CONTROL_HOME`, and a symbolic
+link at `backups/` is refused. To keep bundles somewhere else, give `backup` a
+directory. With `TREERIG_CONTROL_HOME` set, a `TREERIG_HOME` inside a worktree's
+home would put the store where `remove` deletes, so `backup` refuses it and
+names both paths: move `TREERIG_HOME` out of the control home, or give a
+directory.
+
+Nothing deletes a bundle in the default store, `backups/<worktree UUID>/`, and
+nothing prunes old ones; `remove` says how many of its worktree's bundles stay.
+(A directory you give `backup` inside a worktree's home is deleted with it.) To delete one, remove its
+`backups/<worktree UUID>/<timestamp>` directory (with its `-NN` suffix, if it has
+one) and its manifest beside it, named as the bundle plus `.json`
+(`20261012T153045Z-02.json` for `20261012T153045Z-02/`). To find the backups of a
+worktree that is gone, search the manifests, which record the slug and the
+repository, and check their size:
+
+```sh
+grep -l '"slug": "feature-x"' ~/.treerig/backups/*/*.json
+du -sh ~/.treerig/backups/*
+```
 
 **Scripting `backup`.** The hook's output, treerig's closing `Backed up <host> to
 <dir>.` line, and the notices and warnings above go to standard error. Standard

@@ -127,6 +127,12 @@ release may change commands, output and exit codes. [Upgrading to
   printed with a note on stderr, and `route add` keeps the route and exits 0
   ([#346](https://github.com/sofired/treerig/pull/346);
   [upgrading](docs/upgrading-to-1.0.md#output)).
+- `backup` without a directory writes under the treerig root
+  (`backups/<worktree UUID>/<timestamp>`, with a manifest beside it), so
+  `remove` keeps it; bundles a 0.1.x `backup` wrote under a worktree's home are
+  still deleted by `remove`
+  ([#353](https://github.com/sofired/treerig/pull/353);
+  [upgrading](docs/upgrading-to-1.0.md#backup-and-restore)).
 
 ### Fixed
 

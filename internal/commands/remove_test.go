@@ -144,6 +144,50 @@ func TestWorktreeRemove(t *testing.T) {
 		}
 	})
 
+	t.Run("keeps the worktree's default backups, and says how many stay and where", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		tc := w.Context("", acme, nil)
+		tc.Home = registrytest.TempDir(t)
+		store := layout.BackupStoreLayout(tc.Home, ref.WorktreeID)
+		for _, name := range []string{"20261021T140312Z", "20261021T140312Z-02"} {
+			if err := os.MkdirAll(store.Bundle(name), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(store.Manifest(name), []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if _, err := remove(t, tc, approved(commands.RemoveOptions{})); err != nil {
+			t.Fatal(err)
+		}
+		if !exists(t, store.Bundle("20261021T140312Z")) || !exists(t, store.Manifest("20261021T140312Z-02")) {
+			t.Error("a backup in the store was deleted")
+		}
+		lines, _ := tc.Logger.Snapshot()
+		want := "info: 2 backups of this worktree stay in " + store.WorktreeDir + "; nothing deletes them."
+		if !slices.Contains(lines, want) {
+			t.Errorf("logged %q, want a line %q", lines, want)
+		}
+	})
+
+	t.Run("says nothing about backups when the store holds none of this worktree's", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		tc := w.Context("", acme, nil)
+		tc.Home = registrytest.TempDir(t)
+		if _, err := remove(t, tc, approved(commands.RemoveOptions{})); err != nil {
+			t.Fatal(err)
+		}
+		lines, _ := tc.Logger.Snapshot()
+		for _, line := range lines {
+			if strings.Contains(line, "backup") {
+				t.Errorf("logged %q", line)
+			}
+		}
+	})
+
 	t.Run("finishes an interrupted removal, and the marker goes with the registration", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")

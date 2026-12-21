@@ -4,13 +4,15 @@
 //	<home>/                              TREERIG_HOME, the treerig root (#80)
 //	  settings.toml                     SettingsPath, machine-wide defaults (#79)
 //	  router/                            RouterState, the shared router's own layout (stack file, route files, index page, state.json)
+//	  backups/<wt>/<timestamp>/          BackupStoreLayout: `backup`'s default bundles, outside the control home
+//	  backups/<wt>/<timestamp>.json      the bundle's manifest, beside it
 //	  control-home/                      the control home, unless TREERIG_CONTROL_HOME overrides it
 //	    locks/registry                    RegistryLockPath
 //	    locks/worktrees/<repo>/<wt>       worktree operation lock
 //	    locks/worktrees/<repo>/<wt>.dev   development-session lock
 //	    repositories/<repo>/worktrees/    registry records, one JSON per worktree
 //	    repositories/<repo>/instances/<wt>/   the worktree's home
-//	    repositories/<repo>/instances/<wt>/backups/<timestamp>/   `backup`'s default bundles
+//	    repositories/<repo>/instances/<wt>/backups/<timestamp>/   bundles under a worktree's home, which `remove` deletes with it
 //	    bin/<sha256>                      BinDir: `remove`'s own content-addressed copies (#7)
 //	    teardown/pin.json                 PinPath: the teardown pin (#85)
 //	    teardown/<sha256>                 TeardownDir: the pinned teardown binaries (#85)
@@ -86,8 +88,10 @@ type Worktree struct {
 	Home        string
 	// QuarantinePath is renamed-to during removal, so a crash mid-delete leaves a recognizable artifact.
 	QuarantinePath string
-	// BackupsDir is where `backup` puts a bundle when it is given no directory,
-	// <Home>/backups: a storage name, so it is pinned by layout_test.go.
+	// BackupsDir is <Home>/backups, where a bundle under the worktree's home
+	// is kept; `remove` counts and deletes it with the home. `backup` with no
+	// directory writes to BackupStoreLayout instead. A storage name, so it is
+	// pinned by layout_test.go.
 	BackupsDir          string
 	LockPath            string
 	DevelopmentLockPath string
@@ -281,10 +285,41 @@ func RepositoryLayout(controlHome, repositoryID string) Repository {
 	}
 }
 
-// BackupsDirName is the directory under a worktree's home that holds the
-// bundles `backup` makes without an explicit directory. It is a name on disk
-// that `remove` and the user both rely on finding; see layout_test.go.
+// BackupsDirName is the name of the directory that holds bundles: under a
+// worktree's home (Worktree.BackupsDir, which `remove` deletes with the home)
+// and directly under the treerig root (BackupStoreLayout). It is a name on
+// disk that `remove` and the user both rely on finding; see layout_test.go.
 const BackupsDirName = "backups"
+
+// BackupStore is where `backup` with no directory keeps a bundle and its
+// manifest (docs/design/state.md, "The backup store"). It is derived from the
+// treerig root, never from the control home: TREERIG_CONTROL_HOME moves the
+// control home alone, and `remove` deletes a worktree's home, not this.
+type BackupStore struct {
+	// Home is the treerig root the paths below are under.
+	Home string
+	// Dir is <Home>/backups.
+	Dir string
+	// WorktreeDir is <Home>/backups/<worktree UUID>, which holds that
+	// worktree's bundles and their manifests.
+	WorktreeDir string
+}
+
+// BackupStoreLayout derives the backup store of the worktree worktreeID under
+// the treerig root home.
+func BackupStoreLayout(home, worktreeID string) BackupStore {
+	dir := filepath.Join(home, BackupsDirName)
+	return BackupStore{Home: home, Dir: dir, WorktreeDir: filepath.Join(dir, worktreeID)}
+}
+
+// Bundle is the directory of the bundle named name, <WorktreeDir>/<name>.
+func (s BackupStore) Bundle(name string) string { return filepath.Join(s.WorktreeDir, name) }
+
+// Manifest is the manifest of the bundle named name, <WorktreeDir>/<name>.json,
+// beside the bundle and never inside it.
+func (s BackupStore) Manifest(name string) string {
+	return filepath.Join(s.WorktreeDir, name+".json")
+}
 
 // WorktreeLayout derives one worktree's paths.
 func WorktreeLayout(controlHome, repositoryID, worktreeID string) Worktree {

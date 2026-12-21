@@ -2,16 +2,20 @@ package commands_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/sofired/treerig/internal/backupstore"
 	"github.com/sofired/treerig/internal/brand"
 	"github.com/sofired/treerig/internal/clierr"
 	"github.com/sofired/treerig/internal/commands"
@@ -24,6 +28,7 @@ import (
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run"
+	"github.com/sofired/treerig/internal/stateformat"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -45,13 +50,29 @@ type bundleWorld struct {
 // them, and none leaves the worktree down.
 func newBundleWorld(t *testing.T, services ...string) *bundleWorld {
 	t.Helper()
+	return newBundleWorldAt(t, "", services...)
+}
+
+// newBundleWorldAt is newBundleWorld for a worktree whose Git common
+// directory is common, a linked worktree of the repository whose main
+// worktree is common's parent when common is named .git; empty is the
+// world's own first worktree.
+func newBundleWorldAt(t *testing.T, common string, services ...string) *bundleWorld {
+	t.Helper()
 	w := commandstest.New(t, "feature/login", acme)
+	root := ""
+	if common != "" {
+		root = w.Worktree("linked", "feature/login", common)
+	}
 	bw := &bundleWorld{World: w}
-	bw.ref = w.Register("", acme, "feature-login", brand.LabelNamespace, services...)
-	bw.tc = w.Context("", acme, nil)
+	bw.ref = w.Register(root, acme, "feature-login", brand.LabelNamespace, services...)
+	bw.tc = w.Context(root, acme, nil)
 	bw.tc.Loaded.Config.Hooks = config.Hooks{Backup: ns("./hooks/backup --fast"), Restore: ns("./hooks/restore")}
 	bw.tc.Environ = []string{"PATH=/usr/bin"}
 	bw.tc.Cwd = registrytest.TempDir(t)
+	// A treerig root of its own, apart from the control home: the backup
+	// store follows the root, never TREERIG_CONTROL_HOME.
+	bw.tc.Home = registrytest.TempDir(t)
 	fallback := w.Runner.Handler
 	w.Runner.Handler = func(ctx context.Context, spec run.Spec) (run.Result, error) {
 		if spec.Label != "backup hook" && spec.Label != "restore hook" {
@@ -145,21 +166,358 @@ func TestBackup(t *testing.T) {
 		}
 	})
 
-	t.Run("defaults to a timestamped directory under the worktree's home", func(t *testing.T) {
-		bw := newBundleWorld(t, "api")
+	t.Run("defaults to a timestamped directory in the backup store under the treerig root, with its manifest", func(t *testing.T) {
+		main := registrytest.TempDir(t)
+		bw := newBundleWorldAt(t, filepath.Join(main, ".git"), "api")
 		at := time.Date(2026, 10, 12, 15, 30, 45, 0, time.FixedZone("x", 3600))
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		var duringHook []string
+		bw.during = func(context.Context, run.Spec) (run.Result, error) {
+			// The manifest is written after the hook, and the marker is in the bundle meanwhile.
+			for _, path := range []string{store.Manifest("20261012T143045Z"), filepath.Join(store.Bundle("20261012T143045Z"), ".incomplete")} {
+				_, err := os.Lstat(path)
+				duringHook = append(duringHook, filepath.Base(path)+"="+strconv.FormatBool(err == nil))
+			}
+			return run.Result{}, nil
+		}
 
 		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); err != nil {
 			t.Fatal(err)
 		}
-		home := layout.WorktreeLayout(bw.ControlHome, bw.ref.RepositoryID, bw.ref.WorktreeID).Home
-		want := filepath.Join(home, "backups", "20261012T143045Z")
+		if got := strings.Join(duringHook, " "); got != "20261012T143045Z.json=false .incomplete=true" {
+			t.Errorf("during the hook: %s", got)
+		}
+		want := store.Bundle("20261012T143045Z")
 		args := bw.started()[0].Args
 		if got := args[len(args)-1]; got != want {
 			t.Errorf("bundle directory = %q, want %q", got, want)
 		}
-		if info, err := os.Stat(want); err != nil || !info.IsDir() {
-			t.Errorf("default directory not created: %v", err)
+		if _, printed := bw.tc.Logger.Snapshot(); !slices.Equal(printed, []string{want}) {
+			t.Errorf("printed %v on stdout, want only %q", printed, want)
+		}
+		for _, dir := range []string{store.Dir, store.WorktreeDir, want} {
+			if info, err := os.Stat(dir); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+				t.Errorf("%s: %v, %v; want a directory with mode 0700", dir, info, err)
+			}
+		}
+		if entries, err := os.ReadDir(want); err != nil || len(entries) != 0 {
+			t.Errorf("the bundle holds %v, %v; want nothing but the hook's own files", entries, err)
+		}
+		manifest := store.Manifest("20261012T143045Z")
+		if info, err := os.Stat(manifest); err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("manifest: %v, %v; want mode 0600", info, err)
+		}
+		data, err := os.ReadFile(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got backupstore.Manifest
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		wantManifest := backupstore.Manifest{
+			Version: stateformat.BackupManifest, RepositoryID: bw.ref.RepositoryID, WorktreeID: bw.ref.WorktreeID,
+			Repository: main, Slug: "feature-login", Bundle: "20261012T143045Z", TakenAt: "2026-10-12T14:30:45Z",
+		}
+		if got != wantManifest {
+			t.Errorf("manifest = %+v, want %+v", got, wantManifest)
+		}
+		home := layout.WorktreeLayout(bw.ControlHome, bw.ref.RepositoryID, bw.ref.WorktreeID).Home
+		if strings.HasPrefix(want, home) || strings.HasPrefix(want, bw.ControlHome) {
+			t.Errorf("the bundle %q is under the worktree's home %q or the control home", want, home)
+		}
+	})
+
+	t.Run("two backups in the same second get distinct directories and never overwrite", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		bw.during = func(_ context.Context, spec run.Spec) (run.Result, error) {
+			return run.Result{}, os.WriteFile(filepath.Join(spec.Args[len(spec.Args)-1], "dump"), []byte(filepath.Base(spec.Args[len(spec.Args)-1])), 0o600)
+		}
+		for range 3 {
+			if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, name := range []string{"20261012T143045Z", "20261012T143045Z-02", "20261012T143045Z-03"} {
+			if got, err := os.ReadFile(filepath.Join(store.Bundle(name), "dump")); err != nil || string(got) != name {
+				t.Errorf("%s holds %q, %v; want its own backup", name, got, err)
+			}
+			if _, err := os.Stat(store.Manifest(name)); err != nil {
+				t.Errorf("%s has no manifest: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("a name whose manifest is left over counts as taken, and a 100th backup in a second is refused", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		if err := os.MkdirAll(store.WorktreeDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(store.Manifest("20261012T143045Z"), []byte("kept"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(store.Manifest("20261012T143045Z")); string(got) != "kept" {
+			t.Errorf("the left-over manifest was replaced: %q", got)
+		}
+		if _, err := os.Stat(store.Bundle("20261012T143045Z-02")); err != nil {
+			t.Errorf("the next name was not used: %v", err)
+		}
+		for n := 3; n <= 99; n++ {
+			if err := os.Mkdir(store.Bundle(fmt.Sprintf("20261012T143045Z-%02d", n)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := len(bw.started())
+		err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)})
+		if err == nil || !strings.Contains(err.Error(), "99 backups already exist for 20261012T143045Z") || clierr.Code(err) != 1 {
+			t.Fatalf("err = %v", err)
+		}
+		if len(bw.started()) != before {
+			t.Error("the hook ran")
+		}
+	})
+
+	t.Run("writes no manifest when the hook fails, and none for a directory it was given", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		bw.during = func(_ context.Context, spec run.Spec) (run.Result, error) {
+			_ = os.WriteFile(filepath.Join(spec.Args[len(spec.Args)-1], "partial"), nil, 0o600)
+			return run.Result{ExitCode: 3}, nil
+		}
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); clierr.Code(err) != 3 {
+			t.Fatalf("err = %v", err)
+		}
+		if _, err := os.Stat(store.Manifest("20261012T143045Z")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("manifest after a failed hook: %v", err)
+		}
+		bw.during = nil
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Dir: filepath.Join(bw.tc.Cwd, "b")}); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(store.WorktreeDir)
+		if err != nil || len(entries) != 1 {
+			t.Errorf("the store holds %v, %v; want only the failed bundle", entries, err)
+		}
+		if _, err := os.Stat(filepath.Join(bw.tc.Cwd, "b.json")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("a given directory got a manifest: %v", err)
+		}
+	})
+
+	t.Run("warns and exits 0 with the path on stdout when the manifest cannot be written", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		manifest := store.Manifest("20261012T143045Z")
+		bw.during = func(context.Context, run.Spec) (run.Result, error) {
+			// A directory where the manifest goes: the rename onto it fails.
+			return run.Result{}, os.Mkdir(manifest, 0o700)
+		}
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); err != nil {
+			t.Fatalf("err = %v, want the backup to succeed", err)
+		}
+		lines, printed := bw.tc.Logger.Snapshot()
+		if !slices.Equal(printed, []string{store.Bundle("20261012T143045Z")}) {
+			t.Errorf("printed %v, want the bundle's path", printed)
+		}
+		if !slices.ContainsFunc(lines, func(line string) bool {
+			return strings.HasPrefix(line, "warn: The backup is whole, but its manifest "+manifest+" could not be written")
+		}) {
+			t.Errorf("logged %q, want a warning naming %s", lines, manifest)
+		}
+	})
+
+	t.Run("writes an empty repository, with no warning, for a repository that has no main worktree", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); err != nil {
+			t.Fatal(err)
+		}
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		data, err := os.ReadFile(store.Manifest("20261012T143045Z"))
+		if err != nil || !strings.Contains(string(data), `"repository": "",`) {
+			t.Fatalf("manifest = %q, %v", data, err)
+		}
+		lines, _ := bw.tc.Logger.Snapshot()
+		for _, line := range lines {
+			if strings.HasPrefix(line, "warn:") {
+				t.Errorf("logged %q", line)
+			}
+		}
+	})
+
+	t.Run("still writes the manifest, and warns naming the error and the file, when the main worktree cannot be found", func(t *testing.T) {
+		bw := newBundleWorldAt(t, filepath.Join(registrytest.TempDir(t), ".git"), "api")
+		handler := bw.Runner.Handler
+		bw.Runner.Handler = func(ctx context.Context, spec run.Spec) (run.Result, error) {
+			if spec.Command == "git" && slices.Contains(spec.Args, "--is-bare-repository") {
+				return run.Result{}, errors.New("git exploded")
+			}
+			return handler(ctx, spec)
+		}
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); err != nil {
+			t.Fatal(err)
+		}
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		data, err := os.ReadFile(store.Manifest("20261012T143045Z"))
+		if err != nil || !strings.Contains(string(data), `"repository": "",`) {
+			t.Fatalf("manifest = %q, %v", data, err)
+		}
+		lines, _ := bw.tc.Logger.Snapshot()
+		if !slices.ContainsFunc(lines, func(line string) bool {
+			return strings.HasPrefix(line, "warn: The manifest "+store.Manifest("20261012T143045Z")+" has no repository path") && strings.Contains(line, "git exploded")
+		}) {
+			t.Errorf("logged %q", lines)
+		}
+	})
+
+	t.Run("says where a partial default backup is, and that it is safe to delete", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		store := layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID)
+		bw.during = func(_ context.Context, spec run.Spec) (run.Result, error) {
+			_ = os.WriteFile(filepath.Join(spec.Args[len(spec.Args)-1], "partial"), nil, 0o600)
+			return run.Result{ExitCode: 2}, nil
+		}
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)}); clierr.Code(err) != 2 {
+			t.Fatalf("err = %v", err)
+		}
+		lines, _ := bw.tc.Logger.Snapshot()
+		want := "warn: " + store.Bundle("20261012T143045Z") + " holds a partial backup, marked .incomplete; 'treerig restore' refuses it. It has no manifest and nothing else refers to it, so it is safe to delete."
+		if !containsLine(lines, want) {
+			t.Errorf("logged %q, want %q", lines, want)
+		}
+	})
+
+	t.Run("names the directory and the way out when the backup store cannot be made", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root can create a directory in a read-only one")
+		}
+		bw := newBundleWorld(t, "api")
+		root := registrytest.TempDir(t)
+		if err := os.Chmod(root, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+		bw.tc.Home = root
+		err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{})
+		store := layout.BackupStoreLayout(root, bw.ref.WorktreeID)
+		want := "Could not create or secure " + store.WorktreeDir + " with mode 0700; give 'treerig backup' a directory, or set TREERIG_HOME to a directory on a file system that supports modes"
+		if err == nil || !strings.HasPrefix(err.Error(), want) || len(bw.started()) != 0 {
+			t.Fatalf("err = %v, want it to start %q", err, want)
+		}
+	})
+
+	t.Run("refuses a backup store that would be inside the worktree homes, creating nothing, and allows the usual layouts", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		// TREERIG_CONTROL_HOME set, with TREERIG_HOME inside a worktree's home.
+		home := layout.WorktreeLayout(bw.ControlHome, bw.ref.RepositoryID, bw.ref.WorktreeID).Home
+		bw.tc.Home = filepath.Join(home, "root")
+		err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{})
+		want := "The backup store " + filepath.Join(bw.tc.Home, "backups") + " would be inside " + layout.ControlLayout(bw.ControlHome).RepositoriesDir
+		if err == nil || !strings.HasPrefix(err.Error(), want) || !strings.Contains(err.Error(), "TREERIG_HOME") || clierr.Code(err) != 1 {
+			t.Fatalf("err = %v, want it to start %q", err, want)
+		}
+		if _, statErr := os.Stat(bw.tc.Home); !errors.Is(statErr, fs.ErrNotExist) || len(bw.started()) != 0 {
+			t.Errorf("created %s (%v) or ran the hook", bw.tc.Home, statErr)
+		}
+
+		// Through a symbolic link to it.
+		link := filepath.Join(registrytest.TempDir(t), "link")
+		if err := os.Symlink(home, link); err != nil {
+			t.Fatal(err)
+		}
+		bw.tc.Home = link
+		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{}); err == nil || !strings.Contains(err.Error(), "would be inside") {
+			t.Errorf("through a link: err = %v", err)
+		}
+
+		// The usual layout, the control home inside the root, and a root that
+		// is the control home.
+		for name, root := range map[string]func(*bundleWorld) string{
+			"control home inside the root": func(w *bundleWorld) string { return filepath.Dir(w.ControlHome) },
+			"root is the control home":     func(w *bundleWorld) string { return w.ControlHome },
+		} {
+			ok := newBundleWorld(t, "api")
+			ok.tc.Home = root(ok)
+			if err := commands.BackupWithContext(ctx, ok.tc.CommandContext, commands.BackupOptions{}); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("writes the slug the registration has under the lock, not the one read before waiting for it", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		holder := bw.operationLock()
+		if _, err := holder.Acquire(ctx, "treerig up"); err != nil {
+			t.Fatal(err)
+		}
+		released := false
+		defer func() {
+			if !released {
+				_ = holder.Release()
+			}
+		}()
+		at := time.Date(2026, 10, 12, 14, 30, 45, 0, time.UTC)
+		done := make(chan error, 1)
+		go func() {
+			done <- commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{Now: fixedClock(at)})
+		}()
+		for waiting := false; !waiting; {
+			select {
+			case err := <-done:
+				t.Fatalf("backup returned before waiting for the lock: %v", err)
+			case <-ctx.Done():
+				t.Fatal("backup never waited for the lock")
+			case <-time.After(20 * time.Millisecond):
+			}
+			lines, _ := bw.tc.Logger.Snapshot()
+			waiting = slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, "treerig up") })
+		}
+		record, err := bw.tc.Registry.Store(bw.ref.RepositoryID).Find(bw.ref.WorktreeID)
+		if err != nil || record == nil {
+			t.Fatalf("find: %v, %v", record, err)
+		}
+		if _, err := registrytest.WriteRecord(bw.ControlHome, registrytest.RecordJSON{
+			Version: 1, RepositoryID: record.RepositoryID, WorktreeID: record.WorktreeID,
+			Slug: "renamed", Domain: record.Domain, LabelNamespace: record.LabelNamespace,
+			Initialization: "complete",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		released = true
+		if err := holder.Release(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(layout.BackupStoreLayout(bw.tc.Home, bw.ref.WorktreeID).Manifest("20261012T143045Z"))
+		if err != nil || !strings.Contains(string(data), `"slug": "renamed"`) {
+			t.Fatalf("manifest = %q, %v", data, err)
+		}
+	})
+
+	t.Run("refuses a symbolic link where the backup store goes, creating nothing and running no hook", func(t *testing.T) {
+		bw := newBundleWorld(t, "api")
+		elsewhere := registrytest.TempDir(t)
+		if err := os.Symlink(elsewhere, filepath.Join(bw.tc.Home, "backups")); err != nil {
+			t.Fatal(err)
+		}
+		err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{})
+		if err == nil || !strings.Contains(err.Error(), "Refusing symlinked or non-directory managed path") {
+			t.Fatalf("err = %v", err)
+		}
+		if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 || len(bw.started()) != 0 {
+			t.Errorf("wrote %v or ran the hook", entries)
 		}
 	})
 
@@ -388,22 +746,16 @@ func TestBackup(t *testing.T) {
 		}
 	})
 
-	t.Run("says after a default-location backup that remove deletes it", func(t *testing.T) {
+	t.Run("says nothing about remove after a default-location backup", func(t *testing.T) {
 		bw := newBundleWorld(t, "api")
 		if err := commands.BackupWithContext(ctx, bw.tc.CommandContext, commands.BackupOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		lines, _ := bw.tc.Logger.Snapshot()
-		want := "info: That is inside the worktree's home, which 'treerig remove' deletes; give 'treerig backup' a directory to keep a bundle longer."
-		if !containsLine(lines, want) {
-			t.Errorf("logged %q, want %q", lines, want)
-		}
-		explicit := newBundleWorld(t, "api")
-		if err := commands.BackupWithContext(ctx, explicit.tc.CommandContext, commands.BackupOptions{Dir: filepath.Join(explicit.tc.Cwd, "b")}); err != nil {
-			t.Fatal(err)
-		}
-		if lines, _ := explicit.tc.Logger.Snapshot(); containsLine(lines, want) {
-			t.Error("an explicit directory was told it would be deleted")
+		for _, line := range lines {
+			if strings.Contains(line, "'treerig remove'") {
+				t.Errorf("logged %q", line)
+			}
 		}
 	})
 

@@ -50,7 +50,8 @@ is a constant there, pinned by its tests.
 | Teardown pin | `<control home>/teardown/pin.json` | `"version": 1`, `stateformat.TeardownPin` |
 | Pinned teardown binaries | `<control home>/teardown/<sha256>` | none: the name is the version |
 | cosign's cache (HOME, TUF_ROOT, TMPDIR for `teardown pin`) | `<control home>/teardown/cosign/` | none: a derived cache, never read as state |
-| Backup bundles | where `backup` was told | none: the hook's |
+| Backup bundles | where `backup` was told, or `<treerig root>/backups/<worktree UUID>/<timestamp>/` | none: the hook's |
+| Backup manifest | `<treerig root>/backups/<worktree UUID>/<timestamp>.json`, beside the bundle | `"version": 1`, `stateformat.BackupManifest` |
 | `settings.toml`, `treerig.toml` | the treerig root, the repository | none: user-written |
 | Quarantined homes | `<repo>/instances/.deleting-<worktree>` | none: a renamed home |
 
@@ -162,7 +163,8 @@ repair; a route file whose contents treerig does not recognise is never trusted.
 
 **Relocated copies, pinned teardown binaries, backup bundles.** An entry is
 named by the sha256 of its bytes; a bundle's contents belong to the project's
-hook (`docs/hooks.md`).
+hook (`docs/hooks.md`). The manifest beside a default bundle is a store of its
+own ("The backup store", below).
 
 **Teardown pin.** `pin.json` names the pinned teardown binaries and the
 hash each must have, so it carries a version. A newer pin is refused with the
@@ -174,6 +176,108 @@ upgraded (`docs/design/teardown.md`).
 **`settings.toml`, `treerig.toml`.** They are written by people and validated
 against a schema that rejects unknown keys (`docs/design/config.md`). A key a
 newer treerig added is refused as an unknown key, naming the file.
+
+## The backup store
+
+`backup` with no directory writes a bundle under the treerig root, so that
+`remove`, which deletes a worktree's home, keeps it. This is the layout; the
+bundle's contents are still the hook's.
+
+```
+<treerig root>/backups/                          0700
+<treerig root>/backups/<worktree UUID>/          0700
+<treerig root>/backups/<worktree UUID>/<name>/   0700, the bundle: the hook's, nothing else
+<treerig root>/backups/<worktree UUID>/<name>.json   0600, the manifest
+```
+
+`<name>` is the UTC timestamp, `20261021T140312Z`. The path is the layout's
+`Backups`, derived from the treerig root (`CommandContext.Home`), never from
+the control home: `TREERIG_CONTROL_HOME` moves the control home alone, and a
+bundle must not follow it somewhere that only holds registrations.
+
+**Who checks the directories.** The control home's checks do not reach this
+tree: the marker, `AssertAdoptableControlHome` and the format refusal belong to
+`<control home>`, which is a sibling of `backups/` (or elsewhere). A new
+`files.SecureBackupDirectories` makes `backups/` and `backups/<UUID>/` with
+the same discipline as `createSecureDirectories`: no symbolic link or
+non-directory anywhere between the treerig root and the directory (the refusal
+names "the treerig root", not "the control home"), created 0700, and chmod
+0700 unconditionally. The treerig root is already refused when it is the user's
+home, above it, or `/` (`files.AssertSafeHome`). The bundle directory is created
+by `os.Mkdir` at 0700, as a bundle is today. `remove` never reaches the tree:
+it deletes the worktree's home, and nothing else deletes under `backups/`
+(listing, pruning and deleting a bundle are a later change). That holds only
+while the store is outside the worktree homes: `backup` resolves both paths
+(through the symbolic links of their existing parts) before it creates
+anything, and refuses a store inside `<control home>/repositories/`, as when
+`TREERIG_CONTROL_HOME` is set and `TREERIG_HOME` sits inside a worktree's home.
+The refusal names both paths and says to move `TREERIG_HOME` out of the control
+home or to give a directory. The usual layout, the control home inside the
+root, and a root that is the control home are not affected.
+
+**The same second.** `Mkdir` of the last segment is the only creation, so an
+existing name is never reused or overwritten. Try `<name>`, then `<name>-02`,
+`<name>-03` and so on to `-99`, then refuse. The suffix has two digits and no
+other form is a valid name (`backupstore.ValidName` is the one definition), so
+names sort in time order. A name also counts as taken when `<name>.json` exists,
+so a manifest whose bundle was deleted is never replaced by another backup's.
+The worktree's lock serialises backups of one worktree; `Mkdir` is what keeps two
+processes apart if it ever did not. A bundle already under a worktree's home
+(`<home>/backups/<timestamp>`) stays where it is, and
+so does one `backup` is given as a directory.
+
+**The manifest.** One JSON document, written with `files.AtomicJSON` (a
+temporary name in the same directory, then rename):
+
+```json
+{
+  "version": 1,
+  "repositoryId": "<repository UUID>",
+  "worktreeId": "<worktree UUID>",
+  "repository": "/home/sam/src/myapp",
+  "slug": "feature-x",
+  "bundle": "20261021T140312Z",
+  "takenAt": "2026-10-21T14:03:12Z"
+}
+```
+
+- `repository` is the main worktree's absolute path and `slug` the worktree's
+  slug, both as they were at backup time, so a rename of the worktree or the
+  repository keeps the history. `repository` is empty for a repository with no main
+  worktree (a bare one); when the main worktree cannot be found for any other
+  reason, it is empty too and `backup` warns, naming the error and the file.
+  The path is personal data: the file is 0600 in 0700 directories, and nothing
+  prints it.
+- `worktreeId` and `repositoryId` say whose backup it is; the names alone do
+  not. `bundle` and `takenAt` let a reader tell a manifest that belongs to its
+  directory from one copied or renamed.
+- Nothing about the hook or the bundle's contents is recorded.
+
+**Order.** `backup` creates the bundle directory and writes `.incomplete` into
+it as now; runs the hook; on exit zero removes `.incomplete`; then writes the
+manifest. So a manifest names a finished bundle, never an unfinished one. The
+manifest is outside the bundle directory, so the hook neither sees nor can
+clobber it, the emptiness check on a new directory is unchanged, and a
+bundle's contents are still exactly what the hook wrote.
+
+| Failure | Result |
+| --- | --- |
+| The hook fails or times out | No manifest. The bundle keeps `.incomplete` if it holds anything, as today; `restore` refuses it. |
+| Killed during the hook | The same: no manifest, and the bundle keeps `.incomplete`, so `restore` refuses it. |
+| Killed after the hook succeeded and `.incomplete` was removed, before the manifest is written | A finished bundle with no manifest: `restore` works, since it reads none. |
+| The manifest write fails | A warning naming the file, exit 0 and the path on stdout: the bundle is whole, only the manifest is lost. |
+| Killed during the write | At most a stray temporary file, whose name no reader or later listing takes for a manifest. |
+
+**`restore`.** Nothing reads the manifest yet. `restore` checks `.incomplete`
+and emptiness on the bundle directory as always, and runs the hook on a bundle
+under the store, under a worktree's home or anywhere else alike. As no code
+reads the manifest, none refuses one of a newer version yet; the reader that
+does joins the inventory and refusal tables below.
+
+**The corpus.** `stateformat.BackupManifest` is `1`. It joins `corpusUncovered`
+as "v0.1.0 writes no manifest; the first release that does adds it", and the
+migration step in "Adding a migration" applies to it like any store: records
+migrate lazily, and a read-only command reads N-1 and writes nothing.
 
 ## The refusal
 

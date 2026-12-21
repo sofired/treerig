@@ -9,6 +9,7 @@ import (
 
 	"github.com/sofired/treerig/internal/files"
 	"github.com/sofired/treerig/internal/layout"
+	"github.com/sofired/treerig/internal/registry/registrytest"
 )
 
 // fileMode is the permission bits of a file or directory, for asserting on modes.
@@ -352,6 +353,53 @@ func TestSecureDirectoryCreation(t *testing.T) {
 		if err := files.SecureTeardownDirectory(l, userHome); err == nil {
 			t.Fatal("expected a symlinked teardown directory to be refused")
 		}
+	})
+
+	t.Run("creates the backup store's directories owner-only under the treerig root and tightens loose ones", func(t *testing.T) {
+		root := registrytest.TempDir(t)
+		l := layout.BackupStoreLayout(root, "2b41d9d4-ed88-49c1-be9c-5439bdf6a431")
+
+		requireNoError(t, files.SecureBackupDirectories(l))
+		for _, dir := range []string{l.Dir, l.WorktreeDir} {
+			if mode := fileMode(t, dir); mode != 0o700 {
+				t.Fatalf("expected %s to be 0700, got %o", dir, mode)
+			}
+		}
+		requireNoError(t, os.Chmod(l.Dir, 0o755))
+		requireNoError(t, os.Chmod(l.WorktreeDir, 0o755))
+		requireNoError(t, files.SecureBackupDirectories(l)) // and again, idempotently
+		for _, dir := range []string{l.Dir, l.WorktreeDir} {
+			if mode := fileMode(t, dir); mode != 0o700 {
+				t.Fatalf("expected %s to be tightened to 0700, got %o", dir, mode)
+			}
+		}
+	})
+
+	t.Run("refuses a symlinked or non-directory backups path, and a symlinked treerig root", func(t *testing.T) {
+		const worktreeID = "2b41d9d4-ed88-49c1-be9c-5439bdf6a431"
+		root := registrytest.TempDir(t)
+		l := layout.BackupStoreLayout(root, worktreeID)
+		requireNoError(t, os.Symlink(registrytest.TempDir(t), l.Dir))
+		requireErrorContains(t, files.SecureBackupDirectories(l), "Refusing symlinked or non-directory managed path")
+
+		file := layout.BackupStoreLayout(registrytest.TempDir(t), worktreeID)
+		requireNoError(t, os.WriteFile(file.Dir, nil, 0o600))
+		requireErrorContains(t, files.SecureBackupDirectories(file), "Refusing symlinked or non-directory managed path")
+
+		inner := layout.BackupStoreLayout(registrytest.TempDir(t), worktreeID)
+		requireNoError(t, os.Mkdir(inner.Dir, 0o700))
+		requireNoError(t, os.Symlink(registrytest.TempDir(t), inner.WorktreeDir))
+		requireErrorContains(t, files.SecureBackupDirectories(inner), "Refusing symlinked or non-directory managed path")
+
+		link := filepath.Join(registrytest.TempDir(t), "link")
+		requireNoError(t, os.Symlink(registrytest.TempDir(t), link))
+		requireErrorContains(t, files.SecureBackupDirectories(layout.BackupStoreLayout(link, worktreeID)), "Refusing symlinked or non-directory managed path")
+	})
+
+	t.Run("names the treerig root when a directory lies outside it", func(t *testing.T) {
+		root := registrytest.TempDir(t)
+		l := layout.BackupStoreLayout(root, "../../outside")
+		requireErrorContains(t, files.SecureBackupDirectories(l), "Refusing directory outside the treerig root")
 	})
 
 	t.Run("creates a worktree home owner-only and refuses while a removal is half-finished", func(t *testing.T) {
