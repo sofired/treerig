@@ -247,6 +247,21 @@ PATH --version <next>` from its own build and keeps the older ones; after the
 release is tagged, whoever cut it regenerates that directory from the release
 binary by hand (`docs/design/state.md`, "Adding a migration"). Never edit the corpus by hand: regenerate it.
 
+`TestRealV010PinRemovesARealWorktree` (`internal/cli`) removes a real worktree
+through the real v0.1.0 binary. It brings up a linked worktree with the build
+under test against a real Docker daemon, pins v0.1.0, runs `remove`, and asks
+the daemon, by label, for any container, volume or network the worktree owned.
+It starts the shared router, which is one Compose project per Docker daemon, so
+it is not meant to run locally: it runs only under GitHub Actions, in the
+`docker-old-pin` job of `go.yml`. That job sets `TREERIG_TEST_V010_REQUIRED=1`,
+`TREERIG_TEST_V010_BINARY` (the binary `release-smoke.sh fetch-old`
+checked) and `TREERIG_TEST_V010_ROOT` (the scratch root its last step
+sweeps). Under Actions without `TREERIG_TEST_V010_REQUIRED=1` the test skips,
+so the `docker` shards pass it by; with it, a missing binary or Docker daemon
+fails it. Outside Actions it always skips. Its resource assertion,
+`requireNoOwnedResources`, takes the inventory as a parameter and has a unit
+test that needs no Docker.
+
 Every module with security-relevant behaviour — path containment, file
 modes, lock recovery, identity markers — has a dedicated test file. Keep it
 that way.
@@ -289,7 +304,8 @@ nightly, and runs less where a full run would repeat itself:
 
 - **A pull request** runs Linux in full (format, vet, staticcheck, the build,
   the tests with `-race` and without cgo, the Docker shards, the Compose 2.24.6
-  leg and the release snapshot) and, on macOS, the tests without cgo, the build that ships. A new
+  leg, `docker-old-pin` and the release snapshot) and, on macOS, the tests without
+  cgo, the build that ships. A new
   push cancels the pull request's run in progress.
 - **The merge queue** runs everything for a code change, the macOS `-race`
   run included, on the pull request merged with `main`, before it merges (a
@@ -313,7 +329,8 @@ Format, vet, staticcheck and the build check run on Linux only, vet and
 staticcheck a second time with `GOOS=darwin`; the macOS minutes go to the
 tests. The ruleset on `main` requires one check, `ci`. It passes only when
 every job the change calls for succeeded: `go`, `docker`,
-`docker-compose-2-24` and `release snapshot` for a code change, `docs` for a Markdown-only one. The other set is
+`docker-compose-2-24`, `docker-old-pin` and `release snapshot` for a code change,
+`docs` for a Markdown-only one. The other set is
 skipped.
 
 ## Go
@@ -520,7 +537,7 @@ checks the shipped table's shape, not its words, so the row is the only edit) an
 the checksum check against a corrupted file, with no network or Docker;
 go.yml's release snapshot job runs it before the legs, and you can run it
 locally. The script also commits the SHA-256 of each v0.1.0 archive (from that
-release's `checksums.txt`) for the old-pin leg (#210); `fetch-old --dir DIR`
+release's `checksums.txt`) for the `docker-old-pin` job; `fetch-old --dir DIR`
 downloads one, checks it against that hash and fails, never skips, on any error.
 
 **Running it again.** Use Actions, "Release smoke", Run workflow ("Use workflow
