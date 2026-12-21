@@ -1748,6 +1748,8 @@ type doctorOptions struct {
 	// routeProbeInterval; zero keeps the default. Tests shorten them.
 	RouteProbeBudget   time.Duration
 	RouteProbeInterval time.Duration
+	// RouteClock is the time the route probes read; nil is the wall clock.
+	RouteClock routeClock
 	// LANProbe reports which non-loopback addresses answer on the router's
 	// port; nil skips the check.
 	LANProbe lanProbe

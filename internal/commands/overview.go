@@ -132,3 +132,19 @@ func refreshOverviewBestEffort(ctx context.Context, cctx *CommandContext, reason
 	}
 	index.RefreshBestEffort(ctx, reason)
 }
+
+// interruptedRefreshBound is how long the overview refresh that follows a
+// Ctrl-C may take. Five seconds is enough for a refresh that waits on nothing,
+// and short enough that the router's lock, which a refresh may wait on for a
+// minute, cannot hold up an exit the user asked for.
+const interruptedRefreshBound = 5 * time.Second
+
+// refreshAfterInterrupt runs refresh on a context that outlives ctx's
+// cancellation, for at most interruptedRefreshBound: a command interrupted
+// after it changed what the overview shows still refreshes it. A refresh that
+// does not finish in time warns, as a best-effort refresh does.
+func refreshAfterInterrupt(ctx context.Context, refresh func(context.Context)) {
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), interruptedRefreshBound)
+	defer cancel()
+	refresh(detached)
+}
