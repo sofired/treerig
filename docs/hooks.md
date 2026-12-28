@@ -388,8 +388,9 @@ with the bundle's path on stdout.
 
 `restore` of a bundle in the store prints one line from its manifest, or warns
 that the bundle has no usable manifest or is another worktree's, and then runs
-the hook. A bundle with no manifest, or any directory elsewhere, runs the hook
-with no notice. Only a manifest from a newer treerig refuses the restore.
+the hook. A directory outside the store, such as a bundle under a worktree's
+home, gets no manifest notice. Only a manifest from a newer treerig refuses the
+restore.
 
 The store follows `TREERIG_HOME`, not `TREERIG_CONTROL_HOME`, and a symbolic
 link at `backups/` is refused. To keep bundles somewhere else, give `backup` a

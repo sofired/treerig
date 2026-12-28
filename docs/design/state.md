@@ -251,8 +251,9 @@ temporary name in the same directory, then rename):
   prints it but `restore`'s notices.
 - `worktreeId` decides "a backup of another worktree"; the names alone do not.
   `repositoryId` is kept for the listing and the prompt of a later change, which
-  group and name backups by repository. `bundle` and `takenAt` let `restore`
-  tell a manifest that belongs to this directory from one copied or renamed.
+  group and name backups by repository. `bundle` lets `restore` tell a manifest
+  that belongs to this directory from one copied or renamed; `takenAt` is only
+  the time `restore`'s notice shows, and is not checked.
 - Nothing about the hook or the bundle's contents is recorded.
 
 **Order.** `backup` creates the bundle directory and writes `.incomplete` into
@@ -291,8 +292,9 @@ directory's name and its `worktreeId` the parent's.
   `restore` replaces data and this build cannot say what it is replacing;
   copying the bundle elsewhere and restoring the copy is the way out.
 
-A v0.1.0 bundle, or any directory `restore` is given that sits elsewhere, has
-no manifest and the hook runs with no notice.
+A directory outside the store, such as a bundle v0.1.0 wrote under a worktree's
+home, gets no manifest notice: `restore` looks for a manifest only beside a
+bundle in the store.
 
 **The corpus.** `stateformat.BackupManifest` is `1`. It joins `corpusUncovered`
 as "v0.1.0 writes no manifest; the first release that does adds it", and the
