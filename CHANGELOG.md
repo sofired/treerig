@@ -127,6 +127,12 @@ release may change commands, output and exit codes. [Upgrading to
   printed with a note on stderr, and `route add` keeps the route and exits 0
   ([#346](https://github.com/sofired/treerig/pull/346);
   [upgrading](docs/upgrading-to-1.0.md#output)).
+- `backup` without a directory writes under the treerig root
+  (`backups/<worktree UUID>/<timestamp>`, with a manifest beside it), so
+  `remove` keeps it; bundles a 0.1.x `backup` wrote under a worktree's home are
+  still deleted by `remove`
+  ([#353](https://github.com/sofired/treerig/pull/353);
+  [upgrading](docs/upgrading-to-1.0.md#backup-and-restore)).
 
 ### Fixed
 
@@ -149,6 +155,8 @@ release may change commands, output and exit codes. [Upgrading to
   also in the message
   ([#339](https://github.com/sofired/treerig/pull/339);
   [upgrading](docs/upgrading-to-1.0.md#output)).
+- `backup`'s help says the bundle's path is printed on stdout, where `backup`
+  prints it ([#350](https://github.com/sofired/treerig/pull/350)).
 - `status` and `list` give the same state for a service that is declared but
   not routed and was never started: `up` records every declared service in the
   worktree's card, and a card written before is read until the next `up`

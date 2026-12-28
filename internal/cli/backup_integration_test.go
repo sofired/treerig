@@ -162,17 +162,29 @@ func TestBackupAndRestoreThroughTheBinary(t *testing.T) {
 		}
 	})
 
-	t.Run("backup without a directory writes under the worktree's home", func(t *testing.T) {
-		if _, stderr, code := runFixture(t, f, binary, nil, "backup"); code != 0 {
+	t.Run("backup without a directory writes under the treerig root, with its manifest, mode 0700", func(t *testing.T) {
+		stdout, stderr, code := runFixture(t, f, binary, nil, "backup")
+		if code != 0 {
 			t.Fatalf("code = %d\n%s", code, stderr)
 		}
-		backups := layout.WorktreeLayout(f.controlHome, f.repositoryID(t), f.worktreeID(t)).BackupsDir
-		entries, err := os.ReadDir(backups)
-		if err != nil || len(entries) != 1 {
-			t.Fatalf("backups = %v, %v", entries, err)
+		// TREERIG_HOME is the fixture's controlHome field.
+		store := layout.BackupStoreLayout(f.controlHome, f.worktreeID(t))
+		entries, err := os.ReadDir(store.WorktreeDir)
+		if err != nil || len(entries) != 2 {
+			t.Fatalf("backups = %v, %v; want a bundle and its manifest", entries, err)
 		}
-		if _, err := time.Parse("20060102T150405Z", entries[0].Name()); err != nil {
-			t.Errorf("directory name %q is not a timestamp: %v", entries[0].Name(), err)
+		name := strings.TrimSuffix(entries[0].Name(), ".json")
+		if _, err := time.Parse("20060102T150405Z", name); err != nil {
+			t.Errorf("directory name %q is not a timestamp: %v", name, err)
+		}
+		if strings.TrimSpace(stdout) != store.Bundle(name) {
+			t.Errorf("stdout = %q, want %q", stdout, store.Bundle(name))
+		}
+		if info, err := os.Stat(store.Bundle(name)); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("bundle: %v, %v; want mode 0700", info, err)
+		}
+		if _, err := os.Stat(store.Manifest(name)); err != nil {
+			t.Errorf("manifest: %v", err)
 		}
 	})
 
