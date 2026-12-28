@@ -429,7 +429,7 @@ func TestLoadRequiresAFilePrivateToYou(t *testing.T) {
 		path := write(t, 0o664)
 		got, err := Load(path)
 		requireErrorContains(t, err, "Refusing to read "+path+": it can be written by its group or others (mode 0664)")
-		requireErrorContains(t, err, "Run chmod go-w '"+path+"' if you wrote it, or delete it if you did not.")
+		requireErrorContains(t, err, "If you wrote it, check that it says only what you wrote, then run chmod go-w '"+path+"'; otherwise delete it.")
 		if got.Router.Port != nil {
 			t.Fatalf("a refused file set the port to %d", *got.Router.Port)
 		}
@@ -442,7 +442,7 @@ func TestLoadRequiresAFilePrivateToYou(t *testing.T) {
 		t.Cleanup(func() { euid = previous })
 		_, err := Load(path)
 		requireErrorContains(t, err, "Refusing to read "+path+": it is owned by uid ")
-		requireErrorContains(t, err, "Delete it if you did not write it, or change its owner back to you with chown if you did.")
+		requireErrorContains(t, err, "Delete it if you did not write it. If you did, check that it says only what you wrote before you change its owner back to you with chown.")
 	})
 
 	t.Run("refuses a symbolic link, even to a file that would pass", func(t *testing.T) {

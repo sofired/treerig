@@ -111,16 +111,27 @@ func TestAssertSafeHomeRequiresAPrivateRoot(t *testing.T) {
 		requireErrorContains(t, files.AssertSafeHome(link, userHome), "Refusing to use "+target+" as TREERIG_HOME: it can be written by its group")
 	})
 
-	t.Run("refuses a root another user owns, telling its user to take it back", func(t *testing.T) {
+	t.Run("refuses a root another user owns, pointing elsewhere and never taking it over", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("the test's own root is owned by uid 0, which is the sudo case")
+		}
 		root := makeRootWithMode(t, 0o700)
 		other := os.Geteuid() + 1
 		defer files.SetEuidForTest(other)()
 		err := files.AssertSafeHome(root, userHome)
-		requireErrorContains(t, err, fmt.Sprintf("Refusing to use %s as TREERIG_HOME: it is owned by uid %d, not by you (uid %d), so its owner could swap what treerig keeps there. ", root, os.Geteuid(), other))
-		requireErrorContains(t, err, `If it is yours, change its owner back with sudo chown -R "$USER" '`+root+`', or point TREERIG_HOME at a directory you own; a new root starts empty.`)
-		if strings.Contains(err.Error(), "chmod") || strings.Contains(err.Error(), "sudo, run it") {
-			t.Fatalf("neither a chmod nor the sudo advice fits a root another user owns: %v", err)
+		requireErrorContains(t, err, fmt.Sprintf("Refusing to use %s as TREERIG_HOME: it is owned by uid %d, not by you (uid %d), so its owner could swap or plant what treerig keeps there. ", root, os.Geteuid(), other))
+		requireErrorContains(t, err, "Point TREERIG_HOME at a directory you own; a new root starts empty. Do not take this one over: what it holds is its owner's.")
+		for _, advice := range []string{"chmod", "chown", "sudo"} {
+			if strings.Contains(err.Error(), advice) {
+				t.Fatalf("a root another user owns gets no %s advice: what it holds may be planted: %v", advice, err)
+			}
 		}
+	})
+
+	t.Run("tells a user whose root an earlier sudo run left owned by root to take it back whole", func(t *testing.T) {
+		err := files.ForeignRootRefusalForTest("/home/you/.treerig", 0, 1000)
+		requireErrorContains(t, err, "Refusing to use /home/you/.treerig as TREERIG_HOME: it is owned by uid 0, not by you (uid 1000), so root could swap what treerig keeps there. ")
+		requireErrorContains(t, err, `If it is yours, change its owner back with sudo chown -R "$USER" '/home/you/.treerig', or point TREERIG_HOME at a directory you own; a new root starts empty.`)
 	})
 
 	t.Run("tells root running treerig through sudo to run it as itself, not to chown", func(t *testing.T) {
@@ -259,7 +270,7 @@ func TestReadPrivateFile(t *testing.T) {
 			path := writeFileWithMode(t, mode)
 			_, err := files.ReadPrivateFile(path, uid, readLimit)
 			requireErrorContains(t, err, fmt.Sprintf("Refusing to read %s: it can be written by its group or others (mode %04o)", path, mode))
-			requireErrorContains(t, err, "Run chmod go-w '"+path+"' if you wrote it, or delete it if you did not.")
+			requireErrorContains(t, err, "If you wrote it, check that it says only what you wrote, then run chmod go-w '"+path+"'; otherwise delete it.")
 		}
 	})
 
@@ -267,7 +278,7 @@ func TestReadPrivateFile(t *testing.T) {
 		path := writeFileWithMode(t, 0o600)
 		_, err := files.ReadPrivateFile(path, uid+1, readLimit)
 		requireErrorContains(t, err, fmt.Sprintf("Refusing to read %s: it is owned by uid %d, not by you (uid %d)", path, uid, uid+1))
-		requireErrorContains(t, err, "Delete it if you did not write it, or change its owner back to you with chown if you did.")
+		requireErrorContains(t, err, "Delete it if you did not write it. If you did, check that it says only what you wrote before you change its owner back to you with chown.")
 	})
 
 	t.Run("refuses a symbolic link, even to a file that would pass, with no second line for a cause", func(t *testing.T) {

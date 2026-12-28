@@ -244,16 +244,19 @@ treerig refuses a treerig root (`TREERIG_HOME`, `~/.treerig` by default) that
 exists and is owned by another user, or that its group or others can write,
 whether or not it has the sticky bit. It refuses the root's `settings.toml` too
 when another user owns it, its group or others can write it, or it is a symbolic
-link or not a regular file. The refusal says what is wrong and what to do, and
-comes before treerig reads or writes anything under the root.
+link or not a regular file. The refusal says what is wrong and what to do. The
+root is checked before treerig reads or writes anything under it; `settings.toml`
+is checked when treerig reads it.
 
 - A root you created under a umask of 002 is `0775` and is refused: run `chmod
   go-w ~/.treerig` (or the path you set), or point `TREERIG_HOME` elsewhere. A
-  `settings.toml` you wrote under it is `0664`: run `chmod go-w` on it too.
-- A root owned by another user, usually uid 0 after an earlier `sudo treerig`
-  run: if it is yours, change its owner back with `sudo chown -R "$USER"
-  ~/.treerig` (or the path you set), or point `TREERIG_HOME` at a directory you
-  own; a new root starts empty. Running treerig through `sudo` as root with your
+  `settings.toml` you wrote under it is `0664`: check that it says only what you
+  wrote, then run `chmod go-w` on it too.
+- A root owned by root, after an earlier `sudo treerig` run: if it is yours,
+  change its owner back with `sudo chown -R "$USER" ~/.treerig` (or the path you
+  set), or point `TREERIG_HOME` at a directory you own; a new root starts empty.
+  A root owned by another user is not yours to take over: point `TREERIG_HOME`
+  at a directory you own. Running treerig through `sudo` as root with your
   `HOME` is refused the other way round: run it as yourself.
 - A shared directory such as `/tmp`, which anyone can write, is refused as a
   root: point `TREERIG_HOME` at a private directory of your own inside it, which

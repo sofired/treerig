@@ -43,3 +43,7 @@ func SetEuidForTest(uid int) (restore func()) {
 	euid = func() int { return uid }
 	return func() { euid = previous }
 }
+
+// ForeignRootRefusalForTest is foreignRootRefusal, for a test that cannot make
+// a directory another user owns.
+var ForeignRootRefusalForTest = foreignRootRefusal

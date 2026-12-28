@@ -83,9 +83,9 @@ after it has checked a path (the settings, the router's state, the control home,
 the backups, and what a backup hook writes into its bundle), or plant a
 `settings.toml` before treerig reads one, so treerig refuses a root or a
 settings file that is not. It checks the root itself, not the directories above
-it: those should be ones other users cannot write, or sticky ones, since a user
-who can write a directory above it that is not sticky can replace the root
-([Settings](settings.md)).
+it: those should be ones other users cannot write, or sticky ones owned by you
+or by root, since a user who can write a directory above it that is not sticky,
+or who owns a sticky one, can replace the root ([Settings](settings.md)).
 
 What the tool does guarantee is ownership: every resource it creates carries
 its [ownership labels](concepts.md#ownership-labels), and it refuses to touch

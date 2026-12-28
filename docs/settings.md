@@ -31,8 +31,9 @@ another user made while the root was writable stays theirs after you fix the
 root. A root that does not exist yet is created owner-only, and a private root
 inside a shared directory such as `/tmp` is accepted. Only the root is checked,
 not the directories above it: they should be ones other users cannot write, or
-sticky ones, since a user who can write a directory above it that is not sticky
-can replace the root.
+sticky ones owned by you or by root, as `/tmp` is, since a user who can write a
+directory above it that is not sticky, or who owns a sticky one, can replace the
+root.
 
 `settings.toml` is the machine's own file, never committed, for what is true
 of this machine rather than of a project. Today that is the router's

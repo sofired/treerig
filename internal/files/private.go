@@ -144,9 +144,7 @@ func assertPrivateRoot(resolved string) error {
 			"If you are running %s through sudo, run it as yourself, or point %s at a directory you own.",
 			resolved, brand.HomeEnv, owner, uid, brand.Name, brand.Name, brand.HomeEnv)
 	case foreign:
-		return clierr.Newf("Refusing to use %s as %s: it is owned by uid %d, not by you (uid %d), so its owner could swap what %s keeps there. "+
-			`If it is yours, change its owner back with sudo chown -R "$USER" %s, or point %s at a directory you own; a new root starts empty.`,
-			resolved, brand.HomeEnv, owner, uid, brand.Name, text.ShellQuote(resolved), brand.HomeEnv)
+		return foreignRootRefusal(resolved, owner, uid)
 	}
 	// Fail closed: a condition NotPrivate refuses that no case above words
 	// is still a refusal.
@@ -154,6 +152,23 @@ func assertPrivateRoot(resolved string) error {
 		return clierr.Newf("Refusing to use %s as %s: it %s. Point %s at a directory you own.", resolved, brand.HomeEnv, problem, brand.HomeEnv)
 	}
 	return nil
+}
+
+// foreignRootRefusal is the refusal of a root that only its owner, another
+// user, can write. A root owned by root and private to it is what an earlier
+// run through sudo leaves, and only root could have written into it, so taking
+// it back whole is safe. Any other owner could have planted what it holds, a
+// teardown pin and its binary among them, and taking those over would make
+// them pass treerig's own ownership checks: the only safe way out is a new root.
+func foreignRootRefusal(resolved string, owner, uid int) error {
+	if owner == 0 {
+		return clierr.Newf("Refusing to use %s as %s: it is owned by uid 0, not by you (uid %d), so root could swap what %s keeps there. "+
+			`An earlier run through sudo leaves a root so. If it is yours, change its owner back with sudo chown -R "$USER" %s, or point %s at a directory you own; a new root starts empty.`,
+			resolved, brand.HomeEnv, uid, brand.Name, text.ShellQuote(resolved), brand.HomeEnv)
+	}
+	return clierr.Newf("Refusing to use %s as %s: it is owned by uid %d, not by you (uid %d), so its owner could swap or plant what %s keeps there. "+
+		"Point %s at a directory you own; a new root starts empty. Do not take this one over: what it holds is its owner's.",
+		resolved, brand.HomeEnv, owner, uid, brand.Name, brand.HomeEnv)
 }
 
 // ReadPrivateFile reads path, a file whose contents treerig acts on, such as
@@ -194,12 +209,12 @@ func ReadPrivateFile(path string, uid int, limit int64) ([]byte, error) {
 	}
 	if owner, foreign := foreignOwner(info, uid); foreign {
 		return nil, clierr.Newf("Refusing to read %s: it is owned by uid %d, not by you (uid %d), so its owner could have written what %s would act on. "+
-			"Delete it if you did not write it, or change its owner back to you with chown if you did.",
+			"Delete it if you did not write it. If you did, check that it says only what you wrote before you change its owner back to you with chown.",
 			path, owner, uid, brand.Name)
 	}
 	if writableByOthers(info) {
 		return nil, clierr.Newf("Refusing to read %s: it can be written by its group or others (mode %04o), so another user could have changed what %s would act on. "+
-			"Run chmod go-w %s if you wrote it, or delete it if you did not.",
+			"If you wrote it, check that it says only what you wrote, then run chmod go-w %s; otherwise delete it.",
 			path, info.Mode().Perm(), brand.Name, text.ShellQuote(path))
 	}
 	tooLarge := clierr.Newf("Refusing to read %s: it is larger than %d bytes.", path, limit)
