@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -389,12 +390,24 @@ func writeIndexCard(cctx *CommandContext, registration *registry.WorktreeRegistr
 			host, len(declared), card.MaxServices, cctx.CommandName, cctx.CommandName))
 		version, declared = stateformat.IndexCardPrevious, nil
 	}
-	return card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
+	written := card.IndexCard{
 		Project: cctx.Loaded.Config.Project.Name, Domain: registration.Domain,
 		Slug: ref.Slug, Host: host, Root: registration.Root, Branch: registration.Branch,
 		LabelNamespace: labelNamespace, Services: services, Declared: declared, UpdatedAt: card.Timestamp(time.Now()),
 		Version: version,
-	})
+	}
+	err := card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, written)
+	if errors.Is(err, card.ErrTooLarge) && written.Declared != nil {
+		// The declared names may be what makes the card too large, which
+		// shorter labels or URLs would not fix: as for a list too long, the
+		// card is written as the previous version, with the routed services
+		// only. If that is still too large, its refusal stands.
+		cctx.Logger.Warn(fmt.Sprintf("%s declares services whose names make its index card too large to record them all, so '%s status' and '%s list' may disagree about one that is not routed.",
+			host, cctx.CommandName, cctx.CommandName))
+		written.Version, written.Declared = stateformat.IndexCardPrevious, nil
+		err = card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, written)
+	}
+	return err
 }
 
 // upLocked is `up`'s mutation, for a caller that already holds the worktree's

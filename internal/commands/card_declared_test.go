@@ -116,6 +116,37 @@ func TestUpRecordsEveryDeclaredServiceInTheCard(t *testing.T) {
 		}
 	})
 
+	t.Run("writes a card of the previous version, and warns, when the declared names make the card too large", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		// card.MaxServices names of the longest a card accepts encode past
+		// the size a card may hold, though their count fits.
+		names := make([]string, card.MaxServices-2)
+		for i := range names {
+			name := fmt.Sprintf("service-%03d-", i)
+			names[i] = name + strings.Repeat("x", 512-len(name))
+		}
+		w.Docker.Services = append([]string{"api", "mail"}, names...)
+		tc := w.Context("", acme, nil)
+		givePorts(tc)
+		result, err := up(t, tc, commandstest.NewFakeRouter(80), &commandstest.FakeIndex{}, commands.UpOptions{})
+		if err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		file := card.IndexCardPath(w.ControlHome, result.Registration.RepositoryID, result.Registration.WorktreeID)
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if verdict, _ := stateformat.JSON(data, stateformat.IndexCardPrevious); verdict != stateformat.Current || strings.Contains(string(data), `"declared"`) {
+			t.Fatalf("want a card of the previous version with no declared list, got %d bytes", len(data))
+		}
+		lines, _ := tc.Logger.Snapshot()
+		want := "feature-login.acme.localhost declares services whose names make its index card too large to record them all"
+		if !slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, want) }) {
+			t.Fatalf("no warning %q in %q", want, lines)
+		}
+	})
+
 	t.Run("fails before it starts anything, and leaves the card, when Compose cannot list the services", func(t *testing.T) {
 		// The model is read by several steps before the card's; fail only the
 		// last of them, which an `up` of the same project makes visible in the

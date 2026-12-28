@@ -34,6 +34,10 @@ const IndexCardFile = "index.json"
 // unbounded field would be an unbounded page.
 const maxCardBytes = 128 * 1024
 
+// ErrTooLarge is the Kind of WriteIndexCard's refusal of a card that would
+// encode past maxCardBytes, so a caller can tell it from the other errors.
+var ErrTooLarge = errors.New("index card too large")
+
 const maxTextLength = 512
 const maxPathTextLength = 4096
 const maxLabelNamespaceLength = 253
@@ -194,8 +198,10 @@ func WriteIndexCard(controlHome, repositoryID, worktreeID string, card IndexCard
 		return fmt.Errorf("card: %w", err)
 	}
 	if encoded.Len() > maxCardBytes {
-		return clierr.Newf("The index card for %s would be %d bytes, past the %d it may hold. Shorten the service labels, purposes or URLs, or route fewer services, then run this again.",
+		tooLarge := clierr.Newf("The index card for %s would be %d bytes, past the %d it may hold. Shorten the service labels, purposes or URLs, or route fewer services, then run this again.",
 			card.Host, encoded.Len(), maxCardBytes)
+		tooLarge.Kind = ErrTooLarge
+		return tooLarge
 	}
 	return files.AtomicJSON(IndexCardPath(controlHome, repositoryID, worktreeID), document)
 }

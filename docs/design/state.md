@@ -97,10 +97,12 @@ evidence. `declared` is in version 2 only and holds at most 256 names
 `[service.<name>]` tables always fit). A project that declares more gets a card
 of version 1 from `up`, which warns with the count and the limit; its state words
 then count the routed services only. A card that would encode past the reader's
-128 KiB limit is refused with the cause and the next step, never written. A card
-of version 1, which lists only the routed services, is read as a card, its services judged as they were, and keeps
-its version when a rename writes it back; the next `up` writes version 2. A card
-of any other version reads as no card.
+128 KiB limit is never written: `up` writes version 1 instead, with a warning,
+when the declared names may be the cause, and a card still past the limit is
+refused with the cause and the next step. A card of version 1, which lists only
+the routed services, is read as a card, its services judged as they were, and
+keeps its version when a rename writes it back; the next `up` writes version 2.
+A card of any other version reads as no card.
 
 **Removal marker.** `worktree remove` writes it when it starts tearing a worktree
 down, before it deletes anything, so that an interrupted removal can be told from
