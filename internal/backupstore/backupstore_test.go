@@ -3,6 +3,7 @@ package backupstore_test
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -135,6 +136,64 @@ func TestCreateAndWrite(t *testing.T) {
 		}
 		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("mode: %v, %v", info, err)
+		}
+	})
+}
+
+func TestFind(t *testing.T) {
+	t.Run("gives no record to a directory outside the store, whatever sits beside it", func(t *testing.T) {
+		store := newStore(t)
+		elsewhere := filepath.Join(registrytest.TempDir(t), "20261021T140312Z")
+		for _, dir := range []string{elsewhere, filepath.Join(store.Dir, "20261021T140312Z"), filepath.Join(store.Dir, "not-a-uuid", "20261021T140312Z"), store.Bundle("manual"), filepath.Join(store.WorktreeDir, "missing")} {
+			if err := os.MkdirAll(dir, 0o700); err != nil && !strings.HasSuffix(dir, "missing") {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(dir+".json", []byte(`{"version": 9}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			record, err := backupstore.Find(store.Home, dir)
+			if err != nil || record != (backupstore.Record{}) {
+				t.Errorf("%s: record = %+v, %v; want none", dir, record, err)
+			}
+		}
+	})
+
+	t.Run("finds the manifest of a bundle reached through a symbolic link", func(t *testing.T) {
+		store := newStore(t)
+		if err := os.Mkdir(store.Bundle("20261021T140312Z-02"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := backupstore.Write(store, "20261021T140312Z-02", backupstore.Manifest{WorktreeID: worktreeID, Slug: "x"}); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(registrytest.TempDir(t), "link")
+		if err := os.Symlink(store.Bundle("20261021T140312Z-02"), link); err != nil {
+			t.Fatal(err)
+		}
+		record, err := backupstore.Find(store.Home, link)
+		if err != nil || record.Problem != "" || record.Manifest.Slug != "x" || record.Path != store.Manifest("20261021T140312Z-02") {
+			t.Fatalf("record = %+v, %v", record, err)
+		}
+	})
+
+	t.Run("calls a manifest that is a symbolic link no record", func(t *testing.T) {
+		store := newStore(t)
+		if err := os.Mkdir(store.Bundle("20261021T140312Z"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := backupstore.Write(store, "20261021T140312Z", backupstore.Manifest{WorktreeID: worktreeID}); err != nil {
+			t.Fatal(err)
+		}
+		real := filepath.Join(registrytest.TempDir(t), "m.json")
+		if err := os.Rename(store.Manifest("20261021T140312Z"), real); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, store.Manifest("20261021T140312Z")); err != nil {
+			t.Fatal(err)
+		}
+		record, err := backupstore.Find(store.Home, store.Bundle("20261021T140312Z"))
+		if err != nil || record.Problem == "" {
+			t.Fatalf("record = %+v, %v; want no record", record, err)
 		}
 	})
 }

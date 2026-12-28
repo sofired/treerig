@@ -193,7 +193,7 @@ Runs the `backup` hook, in this registered worktree, which must have a running s
 treerig restore <dir> [--config <path>]
 ```
 
-Runs the `restore` hook on a bundle directory, in this registered worktree, which must have a running service. The directory must already exist; a bundle that a backup did not finish is refused.
+Runs the `restore` hook on a bundle directory, in this registered worktree, which must have a running service. The directory must already exist; a bundle that a backup did not finish is refused. For a bundle in the default backup store it also prints one notice from the bundle's manifest, or warns that the manifest is missing, unusable or another worktree's; a manifest from a newer treerig refuses the restore.
 
 - **Flags:** `--config` only.
 - **Stdout:** nothing.
