@@ -26,9 +26,10 @@ const (
 	// oldPinBinaryEnv names the v0.1.0 binary that
 	// `release-smoke.sh fetch-old` extracted and checked.
 	oldPinBinaryEnv = "TREERIG_TEST_V010_BINARY"
-	// oldPinRootEnv names the scratch directory the job gives the test, so
-	// that go.yml's last step knows where the test's treerig root is. Without
-	// it the test makes its own temporary directory.
+	// oldPinRootEnv names the scratch directory the job gives the tests: each
+	// keeps its treerig root in a directory named for it under this one
+	// (<root>/<test name>/treerig-home), so that go.yml's last step knows where
+	// to look. Without it a test makes its own temporary directory.
 	oldPinRootEnv = "TREERIG_TEST_V010_ROOT"
 	// oldPinNamespace is the Docker label namespace of the worktree the test
 	// brings up. It is fixed, not random, so that go.yml's last step can sweep

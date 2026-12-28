@@ -419,9 +419,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: avrea-ubuntu-latest-2-vcpu
-    # -timeout 20m stops a hung test; the rest is setup, the archive and the
-    # sweep.
-    timeout-minutes: 30
+    # Each test runs under its own -timeout 20m: one hung test (20m) still
+    # leaves time for the other, the setup, the archive and the sweep.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -476,7 +476,7 @@ jobs:
         env:
           TREERIG_TEST_V010_REQUIRED: '1'
         run: |
-          tests="TestRealV010PinRemovesARealWorktree"
+          tests="TestRealV010PinRemovesARealWorktree TestV010WorktreeUpgradesToThisBuild"
           export TREERIG_TEST_V010_BINARY="$OLD_RELEASE_DIR/bin/treerig"
           for name in $tests; do
             log="$RUNNER_TEMP/$name.log"
@@ -490,25 +490,34 @@ jobs:
 
       # What the tests' own t.Cleanup would sweep, for a run that never got to
       # it (a timeout panic, a cancelled job), by label and never by name: the
-      # tests' label namespace, and the containers of the router whose treerig
-      # root is the tests' (its router-home label, so only a router this job's
-      # tests started). The Compose project of those router containers, read
-      # from them before they go, is the only project whose networks and volumes
-      # are swept. A failure to remove something is a warning: the step never
-      # fails the job.
+      # tests' label namespaces, and the containers of the routers whose
+      # treerig roots are the tests' (the router-home label of
+      # $TREERIG_TEST_V010_ROOT/<test name>/treerig-home, so only a router this
+      # job's tests started). The Compose project of those router containers,
+      # read from them before they go, is the only project whose networks and
+      # volumes are swept. A failure to remove something is a warning: the step
+      # never fails the job.
       - name: Sweep what the tests started
         if: always()
         shell: bash
         run: |
           warn() { echo "::warning::sweep: $*"; }
-          namespace="label=dev.treerig-test-oldpin.managed"
+          namespaces=("label=dev.treerig-test-oldpin.managed" "label=dev.treerig-test-upgrade.managed")
           root=$(realpath "$TREERIG_TEST_V010_ROOT" 2>/dev/null) || root=$TREERIG_TEST_V010_ROOT
-          router="label=dev.treerig.router-home=$root/treerig-home"
-          projects=$(docker ps -aq --filter "$router" | xargs -r docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' | sort -u) || warn "could not read the router's Compose project"
-          for filter in "$namespace" "$router"; do
+          routers=()
+          for name in TestRealV010PinRemovesARealWorktree TestV010WorktreeUpgradesToThisBuild; do
+            routers+=("label=dev.treerig.router-home=$root/$name/treerig-home")
+          done
+          projects=""
+          for router in "${routers[@]}"; do
+            found=$(docker ps -aq --filter "$router" | xargs -r docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' | sort -u) || warn "could not read the Compose project of $router"
+            projects+="$found"$'\n'
+          done
+          projects=$(printf '%s\n' "$projects" | sort -u)
+          for filter in "${namespaces[@]}" "${routers[@]}"; do
             docker ps -aq --filter "$filter" | xargs -r docker rm --force || warn "could not remove the containers of $filter"
           done
-          filters=("$namespace")
+          filters=("${namespaces[@]}")
           for project in $projects; do
             filters+=("label=com.docker.compose.project=$project")
           done
