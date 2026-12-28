@@ -136,7 +136,7 @@ release may change commands, output and exit codes. [Upgrading to
 - `restore` of a bundle in the default backup store says what its manifest
   records, or warns that the manifest is missing, unusable or another worktree's,
   and refuses a manifest from a newer treerig
-  ([#PR](https://github.com/sofired/treerig/pull/PR);
+  ([#355](https://github.com/sofired/treerig/pull/355);
   [upgrading](docs/upgrading-to-1.0.md#backup-and-restore)).
 
 ### Fixed
