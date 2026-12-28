@@ -364,6 +364,7 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 			host, summarize(result), cctx.CommandName))
 	default:
 		cctx.Logger.Info(fmt.Sprintf("Removed %s: %s.", host, summarize(result)))
+		noteKeptBackups(cctx, target.WorktreeID)
 		hintSharedDown(ctx, cctx, target.RepositoryID, stackNamespace, local)
 	}
 	return result, nil
@@ -620,10 +621,11 @@ func countResources(resources []worktree.OwnedResource) string {
 	return strings.Join(parts, ", ")
 }
 
-// countBackups is how many bundles `backup` has left under dir, the
-// worktree's default backups directory. A directory that is missing or cannot
-// be read counts as none: the plan is a courtesy, and must never stand
-// between the user and a removal.
+// countBackups is how many bundles are under dir, the worktree's backups
+// directory inside its home: what `remove` deletes with the home, which is
+// none for a bundle in the backup store under the treerig root. A directory
+// that is missing or cannot be read counts as none: the plan is a courtesy,
+// and must never stand between the user and a removal.
 func countBackups(dir string) int {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -640,8 +642,7 @@ func DescribePlan(host string, planned []worktree.OwnedResource, hasHome bool, b
 	if hasHome {
 		home = "  its home directory under the control home"
 		if backups > 0 {
-			// `backup` without a directory writes here, and the bundles go
-			// with the home: say so at the point of loss.
+			// Bundles under the home go with it: say so at the point of loss.
 			home += fmt.Sprintf(", including %d backup bundle(s) in %s/", backups, layout.BackupsDirName)
 		}
 	}

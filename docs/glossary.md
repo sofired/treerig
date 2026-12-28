@@ -2,6 +2,10 @@
 
 What the terms in these docs mean, with a link to the page that explains each one.
 
+## Backup manifest
+
+The small JSON file `backup` writes beside a bundle in the default backup store (`backups/<worktree UUID>/<timestamp>.json` under the [treerig root](#treerig-root)): the worktree's slug, its repository and when the backup was taken. See [Backup and restore](hooks.md#the-bundle-directory).
+
 ## Bundle
 
 A directory that the `backup` hook fills and the `restore` hook reads. treerig marks it `.incomplete` until the hook exits zero. See [The bundle directory](hooks.md#the-bundle-directory).
@@ -12,7 +16,7 @@ The port an app listens on inside its container, which you `expose` in your Comp
 
 ## Control home
 
-The directory where treerig keeps what each worktree owns: its private directory, its locks and its backup bundles. It is `control-home/` under the [treerig root](#treerig-root) unless `TREERIG_CONTROL_HOME` moves it. See [Settings](settings.md).
+The directory where treerig keeps what each worktree owns: its private directory and its locks. It is `control-home/` under the [treerig root](#treerig-root) unless `TREERIG_CONTROL_HOME` moves it. See [Settings](settings.md).
 
 ## Development session
 
@@ -76,7 +80,7 @@ A treerig build that you install and verify once with `treerig teardown pin`, wh
 
 ## treerig root
 
-The directory where treerig keeps what belongs to the machine rather than to a project: `~/.treerig` by default, or whatever `TREERIG_HOME` names. It holds `settings.toml`, the router's state and, by default, the [control home](#control-home). See [Settings](settings.md).
+The directory where treerig keeps what belongs to the machine rather than to a project: `~/.treerig` by default, or whatever `TREERIG_HOME` names. It holds `settings.toml`, the router's state, the default backup bundles (`backups/<worktree UUID>/`, which `remove` leaves) and, by default, the [control home](#control-home). See [Settings](settings.md).
 
 ## Worktree home
 

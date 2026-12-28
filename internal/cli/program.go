@@ -1033,10 +1033,10 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		Long: fmt.Sprintf("Run the backup hook %s declares under [hooks], in this worktree, which must be registered and have a running service, "+
 			"with the worktree's TREERIG_* environment and the bundle directory as its first argument. "+
 			"The directory is created, or must be empty if it exists; without one the bundle goes to a timestamped "+
-			"directory under the worktree's home, which %s remove deletes along with it. "+
+			"directory under backups/<worktree UUID>/ in the treerig root, with a manifest beside it. "+
 			"The path is printed on stdout when the hook succeeds. "+
 			"The hook's exit code becomes %s backup's, and the worktree's lock is held while it runs. "+
-			"docs/hooks.md has the details.", brand.ConfigFile, commandName, commandName),
+			"docs/hooks.md has the details.", brand.ConfigFile, commandName),
 		Args: maxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := p.env(cmd)

@@ -164,14 +164,21 @@ func AssertSafeFilePathNamed(root, candidate, noun string) error {
 // making files a hook creates unreadable inside containers. Explicit modes
 // plus the chmod below are enough.
 func createSecureDirectories(controlHome string, directories []string, mode fs.FileMode) error {
+	return createSecureDirectoriesNamed(controlHome, directories, mode, "the control home")
+}
+
+// createSecureDirectoriesNamed is createSecureDirectories for a root that is
+// not the control home: noun names root in the refusal of a directory outside
+// it.
+func createSecureDirectoriesNamed(root string, directories []string, mode fs.FileMode, noun string) error {
 	for _, directory := range directories {
-		if err := AssertSafeDirectoryPath(controlHome, directory); err != nil {
+		if err := AssertSafeDirectoryPathNamed(root, directory, noun); err != nil {
 			return err
 		}
 		if err := os.MkdirAll(directory, mode); err != nil {
 			return err
 		}
-		if err := AssertSafeDirectoryPath(controlHome, directory); err != nil {
+		if err := AssertSafeDirectoryPathNamed(root, directory, noun); err != nil {
 			return err
 		}
 		// Unconditional, so an install created before a mode changed is brought up to date.
@@ -870,6 +877,17 @@ func SecureSharedDirectories(l layout.Shared, userHome string) error {
 		return err
 	}
 	return AssertSafeFilePath(l.ControlHome, l.LockPath)
+}
+
+// SecureBackupDirectories creates the backup store's two directories,
+// <treerig root>/backups and its worktree's directory under it, or tightens
+// them to 0700, refusing a symbolic link or non-directory anywhere between the
+// treerig root and them (the refusal names "the treerig root"). The control
+// home's checks do not reach this tree: it is a sibling of the control home,
+// or elsewhere. The treerig root itself is not changed, only checked: it is
+// already refused when it is the user's home, above it or `/` (AssertSafeHome).
+func SecureBackupDirectories(l layout.BackupStore) error {
+	return createSecureDirectoriesNamed(l.Home, []string{l.Dir, l.WorktreeDir}, 0o700, "the treerig root")
 }
 
 // SecureWorktreeDirectories are the directories a worktree needs to run.

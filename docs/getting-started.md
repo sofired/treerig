@@ -39,7 +39,7 @@ subdomain = "mail"                 # mail.<slug>.acme.localhost
 prepare = "./scripts/migrate.sh"   # services healthy, nothing seeded
 seed    = "./scripts/seed.py"      # only after prepare exits zero
 verify  = "./scripts/check.sh"     # run by doctor; exit 0 means healthy
-backup  = "./scripts/backup.sh"    # treerig backup: writes a bundle into the directory it is given
+backup  = "./scripts/backup.sh"    # treerig backup [dir]: writes a bundle into dir, or under the treerig root
 restore = "./scripts/restore.sh"   # treerig restore: loads one back
 
 [hooks.timeout]                    # optional: no entry, no limit
