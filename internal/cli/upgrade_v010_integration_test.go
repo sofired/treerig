@@ -329,6 +329,9 @@ func TestV010WorktreeUpgradesToThisBuild(t *testing.T) {
 	// holding what was written to them, after the next `up`.
 	upgradeExec(t, lister, login, "printf %s '"+upgradeSentinel+"' > "+upgradeSentinelPath)
 	volumes := upgradeVolumes(t, lister, login)
+	if len(volumes) == 0 {
+		t.Fatalf("%s owns no volume before down; there is no data to keep", login.name)
+	}
 	succeeds(thisBuild, built, loginDir, "down")
 	requireNoContainers(t, lister, login, "after this build's down")
 	if got := upgradeVolumes(t, lister, login); !slices.Equal(got, volumes) {
