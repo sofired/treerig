@@ -121,10 +121,11 @@ the overview read the same names from the worktree's index card, which `up`
 fills from the same Compose model. A service that is declared but not routed,
 and was never started, counts in all three. The card is a snapshot of the last
 `up`: a service added to the Compose file since then is in `status` and not in
-`list` until the next `up`. A card of the previous version lists only the
-routed services, so `list` and the overview miss such a service. 0.1.0 wrote
-that version, and `up` writes it too for a project that declares more than 256
-services or whose service names would make the card larger than 128 KiB.
+`list` until an `up` writes the card again. A card of the previous version
+lists only the routed services, so `list` and the overview miss such a service.
+0.1.0 wrote that version, and `up` writes it too for a project that declares
+more than 256 services or whose service names would make the card larger than
+128 KiB.
 
 ## A host route
 
