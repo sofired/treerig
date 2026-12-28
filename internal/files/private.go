@@ -155,18 +155,17 @@ func assertPrivateRoot(resolved string) error {
 }
 
 // foreignRootRefusal is the refusal of a root that only its owner, another
-// user, can write. Whoever could write it could have planted what it holds, a
-// teardown pin and its binary among them, and taking those over would make
-// them pass treerig's own ownership checks, so the way out it gives is a new
-// root. A root owned by root is what an earlier run through sudo leaves, and
-// can be taken back, but only once its history and its pin are checked, which
-// docs/troubleshooting.md walks through; the message names no chown to run
-// without them.
+// user, can write. Whoever could write it, or any directory inside it, could
+// have planted what it holds, a teardown pin and its binary among them, and
+// taking those over would make them pass treerig's own ownership checks. No
+// check of the root alone vouches for what is inside it, so the only way out
+// it gives is a new root, even for a root owned by root, which is what an
+// earlier run through sudo leaves.
 func foreignRootRefusal(resolved string, owner, uid int) error {
 	if owner == 0 {
 		return clierr.Newf("Refusing to use %s as %s: it is owned by uid 0, not by you (uid %d), so root could swap what %s keeps there. "+
 			"An earlier run through sudo leaves a root so. Point %s at a directory you own; a new root starts empty. "+
-			"Changing this one's owner back would make all it holds yours, a teardown pin among them: docs/troubleshooting.md says when that is safe.",
+			"Do not change this one's owner back: that would make all it holds yours, a teardown pin among them, without checking any of it.",
 			resolved, brand.HomeEnv, uid, brand.Name, brand.HomeEnv)
 	}
 	return clierr.Newf("Refusing to use %s as %s: it is owned by uid %d, not by you (uid %d), so its owner could swap or plant what %s keeps there. "+

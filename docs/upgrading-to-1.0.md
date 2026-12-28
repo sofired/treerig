@@ -252,13 +252,12 @@ is checked when treerig reads it.
   go-w ~/.treerig` (or the path you set), or point `TREERIG_HOME` elsewhere. A
   `settings.toml` you wrote under it is `0664`: check that it says only what you
   wrote, then run `chmod go-w` on it too.
-- A root owned by root, after an earlier `sudo treerig` run: point
-  `TREERIG_HOME` at a directory you own; a new root starts empty. To keep the
-  old root, follow [Troubleshooting](troubleshooting.md#a-treerig-root-or-settingstoml-is-not-private-to-you)
-  before you change its owner back: that makes all it holds yours, a teardown
-  pin among them. A root owned by another user is not yours to take over: point
-  `TREERIG_HOME` at a directory you own. Running treerig through `sudo` as root
-  with your `HOME` is refused the other way round: run it as yourself.
+- A root owned by root, after an earlier `sudo treerig` run, or by another
+  user: point `TREERIG_HOME` at a directory you own; a new root starts empty. Do
+  not change the old root's owner to yourself: that makes all it holds yours, a
+  teardown pin among them, without checking any of it. Running treerig through
+  `sudo` as root with your `HOME` is refused the other way round: run it as
+  yourself.
 - A shared directory such as `/tmp`, which anyone can write, is refused as a
   root: point `TREERIG_HOME` at a private directory of your own inside it, which
   treerig creates owner-only.

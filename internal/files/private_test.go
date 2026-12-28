@@ -132,9 +132,9 @@ func TestAssertSafeHomeRequiresAPrivateRoot(t *testing.T) {
 		err := files.ForeignRootRefusalForTest("/home/you/.treerig", 0, 1000)
 		requireErrorContains(t, err, "Refusing to use /home/you/.treerig as TREERIG_HOME: it is owned by uid 0, not by you (uid 1000), so root could swap what treerig keeps there. ")
 		requireErrorContains(t, err, "An earlier run through sudo leaves a root so. Point TREERIG_HOME at a directory you own; a new root starts empty. ")
-		requireErrorContains(t, err, "Changing this one's owner back would make all it holds yours, a teardown pin among them: docs/troubleshooting.md says when that is safe.")
+		requireErrorContains(t, err, "Do not change this one's owner back: that would make all it holds yours, a teardown pin among them, without checking any of it.")
 		if strings.Contains(err.Error(), "chown") {
-			t.Fatalf("a root-owned root gets no chown to run: what it holds may have been planted while others could write it: %v", err)
+			t.Fatalf("a root-owned root gets no chown to run: what it holds may have been planted by whoever could write into it: %v", err)
 		}
 	})
 
