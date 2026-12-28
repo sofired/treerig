@@ -26,9 +26,9 @@ func makeRootWithMode(t *testing.T, mode os.FileMode) string {
 }
 
 // shownMode is root's mode as it is on disk, permissions and the setuid,
-// setgid and sticky bits, in the form a refusal shows it. A file system may
-// drop a bit a test asked for: macOS clears setgid on a directory whose group
-// the user is not in.
+// setgid and sticky bits, in the form a refusal shows it, for a case where the
+// file system may drop a bit the test asked for: macOS clears setgid on a
+// directory whose group the user is not in.
 func shownMode(t *testing.T, root string) string {
 	t.Helper()
 	info, err := os.Stat(root)
@@ -69,19 +69,34 @@ func TestAssertSafeHomeRequiresAPrivateRoot(t *testing.T) {
 	})
 
 	t.Run("refuses a root its group or others can write, naming the full mode and the chmod that fixes it", func(t *testing.T) {
-		for _, mode := range []os.FileMode{0o770, 0o707, 0o777, 0o775, 0o775 | os.ModeSetgid} {
-			root := makeRootWithMode(t, mode)
+		// "" reads the mode back from disk: macOS may clear the setgid bit.
+		for _, tc := range []struct {
+			mode  os.FileMode
+			shown string
+		}{
+			{0o770, "0770"}, {0o707, "0707"}, {0o777, "0777"}, {0o775, "0775"}, {0o775 | os.ModeSetgid, ""},
+		} {
+			root := makeRootWithMode(t, tc.mode)
+			shown := tc.shown
+			if shown == "" {
+				shown = shownMode(t, root)
+			}
 			err := files.AssertSafeHome(root, userHome)
-			requireErrorContains(t, err, "Refusing to use "+root+" as TREERIG_HOME: it can be written by its group or others (mode "+shownMode(t, root)+")")
+			requireErrorContains(t, err, "Refusing to use "+root+" as TREERIG_HOME: it can be written by its group or others (mode "+shown+")")
 			requireErrorContains(t, err, "Run chmod go-w '"+root+"', or point TREERIG_HOME elsewhere.")
 		}
 	})
 
 	t.Run("refuses a sticky root its group or others can write as a shared directory, with no chmod", func(t *testing.T) {
-		for _, mode := range []os.FileMode{0o770 | os.ModeSticky, 0o777 | os.ModeSticky} {
-			root := makeRootWithMode(t, mode)
+		for _, tc := range []struct {
+			mode  os.FileMode
+			shown string
+		}{
+			{0o770 | os.ModeSticky, "1770"}, {0o777 | os.ModeSticky, "1777"},
+		} {
+			root := makeRootWithMode(t, tc.mode)
 			err := files.AssertSafeHome(root, userHome)
-			requireErrorContains(t, err, "Refusing to use "+root+" as TREERIG_HOME: it is a shared directory (mode "+shownMode(t, root)+")")
+			requireErrorContains(t, err, "Refusing to use "+root+" as TREERIG_HOME: it is a shared directory (mode "+tc.shown+")")
 			requireErrorContains(t, err, fmt.Sprintf("Point TREERIG_HOME at a private directory of your own inside it, such as %s.", filepath.Join(root, fmt.Sprintf("treerig-%d", os.Geteuid()))))
 			if strings.Contains(err.Error(), "chmod") {
 				t.Fatalf("a sticky root is shared, not fixed with a chmod, yet the refusal suggests one: %v", err)
