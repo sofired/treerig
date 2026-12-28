@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/sofired/treerig/internal/progress"
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/router"
+	"github.com/sofired/treerig/internal/stateformat"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -362,10 +364,11 @@ type upOutcome struct {
 // writes it under the control home. It records the services that have a route
 // URL (allRoutes.ServiceURLs()), each with its index label and purpose: Label
 // and Purpose are "" for a service that has no [service.<name>.index] block,
-// which keeps it off the page as a link. The card lists services only: a host
-// process is no container for the index to count (the index shows host routes
-// from the record).
-func writeIndexCard(cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, host, labelNamespace string, allRoutes worktreeRoutes) error {
+// which keeps it off the page as a link. declared is every service the Compose
+// model declares, routed or not, which the state words count. The card lists
+// services only: a host process is no container for the index to count (the
+// index shows host routes from the record).
+func writeIndexCard(cctx *CommandContext, registration *registry.WorktreeRegistration, ref worktree.Ref, host, labelNamespace string, allRoutes worktreeRoutes, declared []string) error {
 	cardURLs := allRoutes.ServiceURLs()
 	services := make([]card.IndexService, len(cardURLs))
 	for i, entry := range cardURLs {
@@ -378,11 +381,33 @@ func writeIndexCard(cctx *CommandContext, registration *registry.WorktreeRegistr
 		}
 		services[i] = card.IndexService{Name: entry.Service, URL: entry.URL, Label: label, Purpose: purpose}
 	}
-	return card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, card.IndexCard{
+	version := 0
+	if len(declared) > card.MaxServices {
+		// A list a card cannot hold is no reason to refuse `up`: the card is
+		// written as the previous version, which records the routed services
+		// only, and the state words count those until a project that fits.
+		cctx.Logger.Warn(fmt.Sprintf("%s declares %d services, more than the %d its index card records, so '%s status' and '%s list' may disagree about one that is not routed.",
+			host, len(declared), card.MaxServices, cctx.CommandName, cctx.CommandName))
+		version, declared = stateformat.IndexCardPrevious, nil
+	}
+	written := card.IndexCard{
 		Project: cctx.Loaded.Config.Project.Name, Domain: registration.Domain,
 		Slug: ref.Slug, Host: host, Root: registration.Root, Branch: registration.Branch,
-		LabelNamespace: labelNamespace, Services: services, UpdatedAt: card.Timestamp(time.Now()),
-	})
+		LabelNamespace: labelNamespace, Services: services, Declared: declared, UpdatedAt: card.Timestamp(time.Now()),
+		Version: version,
+	}
+	err := card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, written)
+	if errors.Is(err, card.ErrTooLarge) && written.Declared != nil {
+		// The declared names may be what makes the card too large, which
+		// shorter labels or URLs would not fix: as for a list too long, the
+		// card is written as the previous version, with the routed services
+		// only. If that is still too large, its refusal stands.
+		cctx.Logger.Warn(fmt.Sprintf("%s declares services whose names make its index card too large to record them all, so '%s status' and '%s list' may disagree about one that is not routed.",
+			host, cctx.CommandName, cctx.CommandName))
+		written.Version, written.Declared = stateformat.IndexCardPrevious, nil
+		err = card.WriteIndexCard(cctx.ControlHome, ref.RepositoryID, ref.WorktreeID, written)
+	}
+	return err
 }
 
 // upLocked is `up`'s mutation, for a caller that already holds the worktree's
@@ -491,7 +516,20 @@ func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.
 	hookRoutes := allRoutes.All()
 	urls := allRoutes.URLs()
 
-	if err := writeIndexCard(cctx, registration, ref, host, ownNamespace, allRoutes); err != nil {
+	// The names `status` lists, from the same model read, so the card and
+	// `status` agree on which services exist. A model that cannot be read
+	// fails `up` before any of the worktree's services start, as `status`
+	// fails on it; the router and the shared services, started before the
+	// worktree's lock was taken, stay.
+	declared, err := inspector.ServiceNames(ctx, ref)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		hint, _ := composeReadFailure(err)
+		return nil, clierr.New(hint)
+	}
+	if err := writeIndexCard(cctx, registration, ref, host, ownNamespace, allRoutes, declared); err != nil {
 		return nil, err
 	}
 

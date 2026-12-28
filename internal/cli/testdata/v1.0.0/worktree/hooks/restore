@@ -1,0 +1,4 @@
+#!/bin/sh
+# The restore hook of the corpus: it reads the bundle backup wrote.
+set -eu
+test -f "$1/dump.sql"

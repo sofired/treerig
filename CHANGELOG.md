@@ -157,6 +157,14 @@ release may change commands, output and exit codes. [Upgrading to
   [upgrading](docs/upgrading-to-1.0.md#output)).
 - `backup`'s help says the bundle's path is printed on stdout, where `backup`
   prints it ([#350](https://github.com/sofired/treerig/pull/350)).
+- `status` and `list` give the same state for a service that is declared but
+  not routed and was never started: `up` records every declared service in the
+  worktree's card, and a card written before is read until the next `up`
+  rewrites it; a project of more than 256 services, or whose service names
+  would make the card larger than 128 KiB, still gets a card of the routed
+  services only, with a warning
+  ([#352](https://github.com/sofired/treerig/pull/352);
+  [upgrading](docs/upgrading-to-1.0.md#stored-state)).
 
 ## [0.1.0] - 2026-10-21
 

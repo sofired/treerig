@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "mailpit",
+  "domain": "acme.localhost",
+  "ports": {
+    "1025": 30003,
+    "8025": 30004
+  },
+  "routed": 8025
+}

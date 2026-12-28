@@ -47,8 +47,12 @@ const (
 	RouterState = 1
 	// LockRecord is the version in a lock's .holder record.
 	LockRecord = 1
-	// IndexCard is the version in a worktree's index card.
-	IndexCard = 1
+	// IndexCard is the version in a worktree's index card. Version 2 adds the
+	// list of every declared service.
+	IndexCard = 2
+	// IndexCardPrevious is the previous version of the index card, which the
+	// card package still reads and writes back unchanged (docs/design/state.md).
+	IndexCardPrevious = 1
 	// DockerLabel is the value of the format label (brand.FormatLabel) on
 	// every container, network and image treerig creates for a worktree or a
 	// shared stack. Named volumes carry none (docs/design/state.md).

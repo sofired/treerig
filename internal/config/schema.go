@@ -52,7 +52,7 @@ const (
 	// maxServiceEntries bounds the [service.<name>] tables one config may
 	// declare, so a mistaken or runaway treerig.toml cannot make every command
 	// build and check an unbounded list of services and routes.
-	// internal/overview/card's maxServices must stay at least this large.
+	// internal/overview/card's MaxServices must stay at least this large.
 	maxServiceEntries = 64
 	// maxSharedPorts is how many ports one shared service may declare, its
 	// routed port and its raw ports together (docs/design/routing.md,

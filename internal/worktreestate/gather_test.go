@@ -792,6 +792,26 @@ func TestSubjectOf(t *testing.T) {
 		}
 	})
 
+	t.Run("declares every service the card records as declared, routed or not", func(t *testing.T) {
+		indexCard := &card.IndexCard{Root: "/work/app", Declared: []string{"db", "web"}, Services: []card.IndexService{
+			{Name: "web", URL: "http://app.acme.localhost"},
+		}}
+		subject := worktreestate.SubjectOf(record, indexCard, nil)
+		if !reflect.DeepEqual(subject.Declared, []string{"db", "web"}) {
+			t.Fatalf("declared = %v, want the declared list, db included", subject.Declared)
+		}
+	})
+
+	t.Run("declares the services of a card that records no declared list, as it did", func(t *testing.T) {
+		indexCard := &card.IndexCard{Root: "/work/app", Services: []card.IndexService{
+			{Name: "web", URL: "http://app.acme.localhost"}, {Name: "worker", URL: "http://worker.app.acme.localhost"},
+		}}
+		subject := worktreestate.SubjectOf(record, indexCard, nil)
+		if !reflect.DeepEqual(subject.Declared, []string{"web", "worker"}) {
+			t.Fatalf("declared = %v, want the routed services", subject.Declared)
+		}
+	})
+
 	t.Run("says the card could not be read, and declares nothing", func(t *testing.T) {
 		subject := worktreestate.SubjectOf(record, nil, errors.New("too many open files"))
 		if subject.Unreadable != "Its index card couldn't be read: too many open files." || subject.Declared != nil {

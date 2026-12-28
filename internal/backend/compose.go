@@ -422,12 +422,30 @@ func (c *Compose) HasContainers(ctx context.Context, ref worktree.Ref) (bool, er
 	return strings.TrimSpace(result.Stdout) != "", nil
 }
 
+// ServiceNames is every service the Compose model declares, in service-name
+// order, read the way `status` reads it (default profiles). `status` lists them
+// and `up` records them in the worktree's card, so the two never disagree about
+// which services exist.
+func (c *Compose) ServiceNames(ctx context.Context, ref worktree.Ref) ([]string, error) {
+	config, err := c.readModel(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(config.Services))
+	for name := range config.Services {
+		names = append(names, name)
+	}
+	// JavaScript's default sort: treerig lists service names in this order.
+	slices.SortFunc(names, text.CompareUTF16)
+	return names, nil
+}
+
 // Status lists the containers of every declared service, in service-name
 // order, one entry per container (a scaled service appears once per replica),
 // and a NotCreated entry for a declared service that has none, the state after
 // `down`. worktree.Summarize collapses replicas for a display.
 func (c *Compose) Status(ctx context.Context, ref worktree.Ref) ([]worktree.ServiceStatus, error) {
-	config, err := c.readModel(ctx, ref)
+	names, err := c.ServiceNames(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -457,12 +475,6 @@ func (c *Compose) Status(ctx context.Context, ref worktree.Ref) ([]worktree.Serv
 		status.Detail = text.Printable(status.Detail)
 		seen[record.Service] = append(seen[record.Service], status)
 	}
-	names := make([]string, 0, len(config.Services))
-	for name := range config.Services {
-		names = append(names, name)
-	}
-	// JavaScript's default sort: treerig lists service names in this order.
-	slices.SortFunc(names, text.CompareUTF16)
 	statuses := make([]worktree.ServiceStatus, 0, len(names))
 	for _, name := range names {
 		if containers, ok := seen[name]; ok {

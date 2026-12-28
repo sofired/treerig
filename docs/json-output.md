@@ -250,10 +250,9 @@ in `services`, and each has a `label`; `purpose` is absent when there is none.
   the router serves this root's URLs, as in `status --json`. It is `[]`
   otherwise, for a stopped worktree or a stopped router (look at `state` and
   at `router`), and for a service that is not routed. Host routes are not in it
-  (nothing asks whether their process listens), and neither is a service the
-  last `up` did not record: the card holds only the services it routed. A
-  service's `url` in `services` is the address it is routed at whether it runs
-  or not.
+  (nothing asks whether their process listens), and neither is a service that
+  is not routed. A service's `url` in `services` is the address it is routed at
+  whether it runs or not.
 - `branch` is `""` for a detached HEAD and absent when nothing knows it;
   `root` is absent when unknown. `project` is the project name `up` last
   recorded, and the domain when nothing was recorded.

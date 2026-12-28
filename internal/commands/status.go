@@ -192,13 +192,7 @@ func StatusWithContext(ctx context.Context, cctx *CommandContext, options Status
 	// this worktree is another.
 	servicesHint, dockerError := "", ""
 	if statusErr != nil {
-		var unavailable *docker.UnavailableError
-		if errors.As(statusErr, &unavailable) {
-			servicesHint = worktreestate.DockerHint(unavailable.Error())
-			dockerError = text.OneLine(unavailable.Error(), 300)
-		} else {
-			servicesHint = "Compose couldn't read this worktree: " + text.OneLine(statusErr.Error(), 250)
-		}
+		servicesHint, dockerError = composeReadFailure(statusErr)
 	}
 	state := gatherer.Current(record, containers, worktree.DirectoryPresent, servicesHint)
 	statuses := worktree.Summarize(containers)
@@ -250,6 +244,18 @@ func StatusWithContext(ctx context.Context, cctx *CommandContext, options Status
 		cctx.Logger.Info(text.Printable(fmt.Sprintf("%s is unknown. %s", host, state.Hint)))
 	}
 	return statuses, statusErr
+}
+
+// composeReadFailure is what to say about a failed read of a worktree's Compose
+// services: the hint, and for Docker not answering also Docker's own error. A
+// Docker that is not there is one thing, a Compose file or a Compose that
+// cannot read this worktree is another.
+func composeReadFailure(err error) (hint, dockerError string) {
+	var unavailable *docker.UnavailableError
+	if errors.As(err, &unavailable) {
+		return worktreestate.DockerHint(unavailable.Error()), text.OneLine(unavailable.Error(), 300)
+	}
+	return "Compose couldn't read this worktree: " + text.OneLine(err.Error(), 250), ""
 }
 
 // routerServesURLs reports whether the router that runs serves the URLs this

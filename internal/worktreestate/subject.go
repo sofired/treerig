@@ -2,6 +2,7 @@ package worktreestate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sofired/treerig/internal/brand"
@@ -50,8 +51,10 @@ func Namespaces(controlHome string, registrations []registry.RegisteredWorktree,
 // be read (readErr, not a card that was never written), that the state cannot
 // be told. Every service the card names counts, whether or not it is routed to
 // a link: the state is about containers, and does not depend on the router's
-// port. The card only holds the services `up` routed, so a service that is not
-// routed and was never started is not known here (see docs/state-words.md).
+// port. A card records every service the Compose model declares; one of the
+// previous version records only the routed ones, so a service of it that is not
+// routed and was never started is not known here until the next `up`
+// (docs/state-words.md).
 func SubjectOf(record registry.RegisteredWorktree, indexCard *card.IndexCard, readErr error) Subject {
 	subject := Subject{Registration: record}
 	if readErr != nil {
@@ -62,6 +65,10 @@ func SubjectOf(record registry.RegisteredWorktree, indexCard *card.IndexCard, re
 		return subject
 	}
 	subject.RecordedRoot = indexCard.Root
+	if indexCard.Declared != nil {
+		subject.Declared = slices.Clone(indexCard.Declared)
+		return subject
+	}
 	for _, service := range indexCard.Services {
 		subject.Declared = append(subject.Declared, service.Name)
 	}

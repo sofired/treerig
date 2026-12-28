@@ -244,7 +244,21 @@ Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal
 marker while `remove` runs; a 0.1.x pin writes none, which is harmless
 ([Older builds](state-words.md#older-builds)).
 
+The index card records every service the Compose file declares, not only the
+routed ones, as of the last `up`. A card 0.1.0 wrote is read as it is until the
+next `up` rewrites it. Once `up` has written a card in the new format, `status`
+and `list` agree on such a service as of that `up`: the card is a snapshot, so a
+service added to the Compose file since then is in `status` and not yet in
+`list`. A project that declares more than 256 services, or whose service names
+would make the card larger than 128 KiB, gets a card in 0.1.0's format instead,
+with the routed services only, and a warning from `up`, so `list` keeps missing
+such a service. A card still larger than 128 KiB without its service names is
+refused, and `up` fails with the cause.
+
 Going back to 0.1.x: on a worktree 0.1.0 brought up and a build from `main`
-then brought up, 0.1.0's `status`, `down` and `worktree remove` run. 0.1.0's
-`worktree remove` does its own removal unless a teardown pin is set (see
-[Teardown pin](#teardown-pin)).
+then brought up, 0.1.0 does not read a card in the new format, so its
+`treerig index` lists the worktree without its service links until 0.1.0's own
+next `up`, and a `worktree rename` it runs leaves the card's URLs on the old
+host. Its `status`,
+`down` and `worktree remove` run. 0.1.0's `worktree remove` does its own
+removal unless a teardown pin is set (see [Teardown pin](#teardown-pin)).
