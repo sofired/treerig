@@ -812,6 +812,7 @@ Run these steps from a checkout of the branch with Docker Desktop running. Use a
    go build -o /tmp/treerig-mac ./cmd/treerig
    export TREERIG_HOME=$(mktemp -d)
    printf '[ports]\nrange = "30000-30999"\n[router]\nport = 30080\n' > $TREERIG_HOME/settings.toml
+   chmod 600 $TREERIG_HOME/settings.toml
    (docker ps -a --format '{{.Names}}'; docker network ls --format '{{.Name}}'; docker volume ls -q) | sort > /tmp/mac-before.txt
    ```
 

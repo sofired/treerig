@@ -124,6 +124,9 @@ thome=$work/treerig-home
 wt=$work/worktree
 state=$work/state
 mkdir -p "$home" "$thome" "$wt" "$state" "$work/bin"
+# The treerig root and its settings.toml must be private to you, and a umask of
+# 002 would leave them group-writable.
+chmod 700 "$thome"
 cp "$fakedocker" "$work/bin/docker"
 chmod 755 "$work/bin/docker"
 
@@ -138,6 +141,7 @@ unset TREERIG_CONTROL_HOME TREERIG_ROUTER_PORT
 git -C "$wt" init -q --initial-branch=feature/login .
 # A port range of its own: a run never takes one a real worktree holds.
 printf '[ports]\nrange = "30000-30999"\n' > "$thome/settings.toml"
+chmod 600 "$thome/settings.toml"
 
 cd "$wt"
 echo "== up"

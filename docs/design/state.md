@@ -216,8 +216,8 @@ the same discipline as `createSecureDirectories`: no symbolic link or
 non-directory anywhere between the treerig root and the directory (the refusal
 names "the treerig root", not "the control home"), created 0700, and chmod
 0700 unconditionally. The treerig root is already refused when it is the user's
-home, above it, or `/` (`files.AssertSafeHome`). The bundle directory is created
-by `os.Mkdir` at 0700, as a bundle is today. `remove` never reaches the tree:
+home, above it, or `/`, or is not private to the user (`files.AssertSafeHome`).
+The bundle directory is created by `os.Mkdir` at 0700, as a bundle is today. `remove` never reaches the tree:
 it deletes the worktree's home, and nothing else deletes under `backups/`
 (listing, pruning and deleting a bundle are a later change). That holds only
 while the store is outside the worktree homes: `backup` resolves both paths

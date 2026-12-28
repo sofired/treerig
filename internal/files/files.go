@@ -261,6 +261,15 @@ func homeRefusalReasonAgainst(resolved, userHome string) (string, error) {
 // this package does not read the environment itself for it, only the
 // entry point does.
 //
+// It also refuses a root that exists and is not private to the user: owned by
+// someone else, or writable by its group or others, sticky bit or not
+// (NotPrivate says why the bit is no excuse). The settings, the router's state,
+// the control home and the backup store all live under it, and a user who can
+// write it can swap any of them, or a backup hook's output, after treerig has
+// checked a path. A root that does not exist yet is accepted; treerig creates
+// it owner-only. Only the root is checked, not the directories above it
+// (assertPrivateRoot says why).
+//
 // Unlike AssertAdoptableControlHome, home is never itself chmod'd, emptied,
 // or recursively deleted — router.SecureState and AssertAdoptableControlHome
 // each check what they create underneath it on their own terms — so this
@@ -275,10 +284,10 @@ func AssertSafeHome(home, userHome string) error {
 	if err != nil {
 		return err
 	}
-	if reason == "" {
-		return nil
+	if reason != "" {
+		return clierr.Newf("Refusing to use %s as %s: %s. Point %s elsewhere.", resolved, brand.HomeEnv, reason, brand.HomeEnv)
 	}
-	return clierr.Newf("Refusing to use %s as %s: %s. Point %s elsewhere.", resolved, brand.HomeEnv, reason, brand.HomeEnv)
+	return assertPrivateRoot(resolved)
 }
 
 // AssertAdoptableControlHome checks that controlHome is safe to adopt.
@@ -885,7 +894,8 @@ func SecureSharedDirectories(l layout.Shared, userHome string) error {
 // treerig root and them (the refusal names "the treerig root"). The control
 // home's checks do not reach this tree: it is a sibling of the control home,
 // or elsewhere. The treerig root itself is not changed, only checked: it is
-// already refused when it is the user's home, above it or `/` (AssertSafeHome).
+// already refused when it is the user's home, above it or `/`, or is not
+// private to the user (AssertSafeHome).
 func SecureBackupDirectories(l layout.BackupStore) error {
 	return createSecureDirectoriesNamed(l.Home, []string{l.Dir, l.WorktreeDir}, 0o700, "the treerig root")
 }

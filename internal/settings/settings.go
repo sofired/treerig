@@ -9,7 +9,10 @@
 // against a schema that rejects unknown keys, so a typo or a stray table
 // is reported clearly rather than silently ignored. A missing file is not
 // an error — settings.toml is optional — but a malformed one, or one with
-// an unrecognized key, is.
+// an unrecognized key, is. So is one that is not private to the user: it
+// sets the router's port and the range ports are allocated from, and a file
+// another user created or can write could set them for you
+// (files.ReadPrivateFile).
 package settings
 
 import (
@@ -20,9 +23,14 @@ import (
 
 	"github.com/sofired/treerig/internal/clierr"
 	"github.com/sofired/treerig/internal/config"
+	"github.com/sofired/treerig/internal/files"
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/shape"
 )
+
+// euid is the effective user id the settings file's owner is compared with; a
+// variable only so a test can stand in for another user.
+var euid = os.Geteuid
 
 // Settings is a validated settings.toml with defaults applied. The zero
 // value is what a missing file resolves to.
@@ -136,17 +144,21 @@ func decode(obj *shape.Obj) Settings {
 
 // Load reads and validates the settings file at path. A missing file
 // resolves to the zero value (every default applies) rather than an error:
-// unlike treerig.toml, settings.toml is optional.
+// unlike treerig.toml, settings.toml is optional. One that exists must be a
+// regular file of the user's, not writable by its group or others, or Load
+// refuses it, naming the file and what to do (files.ReadPrivateFile): it is
+// read on trust, and the treerig root's own check does not vouch for a file
+// another user left in it.
 func Load(path string) (Settings, error) {
-	contents, err := os.ReadFile(path)
+	contents, err := files.ReadPrivateFile(path, euid(), config.MaxFileSize)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Settings{}, nil
 		}
-		// Present but unreadable is a problem with the file, named as such,
-		// not a bare path error: the file is optional, but not one to skip
-		// silently once it exists.
-		return Settings{}, clierr.Newf("Could not read %s: %s", path, err.Error())
+		// Present but unreadable or refused is a problem with the file, named
+		// as such: the file is optional, but not one to skip silently once it
+		// exists.
+		return Settings{}, err
 	}
 	return Parse(contents, path)
 }

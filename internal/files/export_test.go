@@ -35,3 +35,15 @@ func SetAfterMarkerReadForTest(hook func(controlHome string)) (restore func()) {
 func CreateNewForTest(destination string, mode fs.FileMode, fill func(*os.File) error) error {
 	return createNew(destination, mode, fill)
 }
+
+// SetEuidForTest makes AssertSafeHome believe the effective user is uid, and
+// returns a func that restores the real one.
+func SetEuidForTest(uid int) (restore func()) {
+	previous := euid
+	euid = func() int { return uid }
+	return func() { euid = previous }
+}
+
+// ForeignRootRefusalForTest is foreignRootRefusal, for a test that cannot make
+// a directory another user owns.
+var ForeignRootRefusalForTest = foreignRootRefusal
