@@ -167,6 +167,86 @@ func upgradeRouter(t *testing.T, lister dockerLister, treerigHome string) map[st
 	return protocols
 }
 
+// upgradeSentinel is what the test writes into the worktree's volume before
+// `down`, to show after the next `up` that the volume kept its data.
+const upgradeSentinel = "kept across down and up"
+
+// upgradeSentinelPath is where the sentinel goes: the fixture's api service
+// mounts its volume at /data.
+const upgradeSentinelPath = "/data/upgrade-sentinel"
+
+// upgradeContainer is the ID of the one running container the worktree owns.
+func upgradeContainer(t *testing.T, lister dockerLister, worktree upgradeWorktree) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), sweepTimeout)
+	defer cancel()
+	ids, err := lister.List(ctx, kindContainer, worktree.ownership)
+	if err != nil {
+		t.Fatalf("containers of %s: %v", worktree.name, err)
+	}
+	if len(ids) != 1 {
+		t.Fatalf("%s owns %d containers %v, want the api service's one", worktree.name, len(ids), ids)
+	}
+	return ids[0]
+}
+
+// upgradeExec runs script with sh in the worktree's container and returns its
+// standard output, failing the test on any error.
+func upgradeExec(t *testing.T, lister dockerLister, worktree upgradeWorktree, script string) string {
+	t.Helper()
+	id := upgradeContainer(t, lister, worktree)
+	ctx, cancel := context.WithTimeout(context.Background(), sweepTimeout)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, "docker", "exec", id, "sh", "-c", script).Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			t.Fatalf("docker exec %s in %s (%s): %v\n%s", script, worktree.name, id, err, exit.Stderr)
+		}
+		t.Fatalf("docker exec %s in %s (%s): %v", script, worktree.name, id, err)
+	}
+	return string(output)
+}
+
+// upgradeVolumes is the sorted names of the volumes the worktree owns.
+func upgradeVolumes(t *testing.T, lister dockerLister, worktree upgradeWorktree) []string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), sweepTimeout)
+	defer cancel()
+	names, err := lister.List(ctx, kindVolume, worktree.ownership)
+	if err != nil {
+		t.Fatalf("volumes of %s: %v", worktree.name, err)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// upgradeStatusService is the part of a `status --json` service the test reads.
+type upgradeStatusService struct {
+	Service string `json:"service"`
+	State   string `json:"state"`
+}
+
+// requireStatusFinds fails the test unless the output of `status --json` says
+// the worktree is registered and lists its api service with a state: `status`
+// exits 0 for a directory it cannot find a registration for, too.
+func requireStatusFinds(t *testing.T, worktree upgradeWorktree, result invocation) {
+	t.Helper()
+	var report struct {
+		Registered bool                   `json:"registered"`
+		Services   []upgradeStatusService `json:"services"`
+	}
+	if err := json.Unmarshal([]byte(result.Stdout), &report); err != nil {
+		t.Fatalf("this build's status --json in %s: %v\n%s", worktree.name, err, result.Stdout)
+	}
+	if !report.Registered {
+		t.Fatalf("this build's status --json in %s says it is not registered:\n%s", worktree.name, result.Stdout)
+	}
+	if !slices.ContainsFunc(report.Services, func(s upgradeStatusService) bool { return s.Service == "api" && s.State != "" }) {
+		t.Fatalf("this build's status --json in %s lists no api service with a state:\n%s", worktree.name, result.Stdout)
+	}
+}
+
 // requireRemoved fails the test unless nothing the worktree owned is left in
 // Docker, by its ownership labels and by its Compose project, and its
 // registration is gone. The messages name the worktree.
@@ -303,9 +383,10 @@ func TestV010WorktreeUpgradesToThisBuild(t *testing.T) {
 	}
 
 	// The build under test reads the old labels and registration (`status`
-	// exits 0), and its `up` keeps the worktree's containers and volumes and
-	// adopts the router, which keeps its containers and their protocol label.
-	succeeds(thisBuild, built, loginDir, "status")
+	// finds the worktree and its service), and its `up` keeps the worktree's
+	// containers and volumes and adopts the router, which keeps its
+	// containers and their protocol label.
+	requireStatusFinds(t, login, succeeds(thisBuild, built, loginDir, "status", "--json"))
 	// The card v0.1.0 wrote is read as a card until this build's `up` rewrites
 	// it: `status` and `list` show the worktree's URLs, as v0.1.0's own
 	// `index` gives the worktree its service link.
@@ -323,20 +404,23 @@ func TestV010WorktreeUpgradesToThisBuild(t *testing.T) {
 		t.Errorf("up changed the router's containers or their protocol label:\nbefore %v\nafter  %v", routerByOld, got)
 	}
 
-	// `down` stops the services and keeps the data.
+	// `down` stops the services and keeps the data: the same volumes, still
+	// holding what was written to them, after the next `up`.
+	upgradeExec(t, lister, login, "printf %s '"+upgradeSentinel+"' > "+upgradeSentinelPath)
+	volumes := upgradeVolumes(t, lister, login)
 	succeeds(thisBuild, built, loginDir, "down")
 	requireNoContainers(t, lister, login, "after this build's down")
-	volumesCtx, cancelVolumes := context.WithTimeout(context.Background(), sweepTimeout)
-	volumes, err := lister.List(volumesCtx, kindVolume, login.ownership)
-	cancelVolumes()
-	if err != nil {
-		t.Fatalf("volumes of %s: %v", login.name, err)
-	}
-	if len(volumes) == 0 {
-		t.Fatalf("down removed the volumes of %s; it keeps data", login.name)
+	if got := upgradeVolumes(t, lister, login); !slices.Equal(got, volumes) {
+		t.Fatalf("down changed the volumes of %s:\nbefore %v\nafter  %v", login.name, volumes, got)
 	}
 	succeeds(thisBuild, built, loginDir, "up")
 	requireEachKind(t, login, "after down and up", upgradeOwned(t, lister, login))
+	if got := upgradeVolumes(t, lister, login); !slices.Equal(got, volumes) {
+		t.Errorf("down and up changed the volumes of %s:\nbefore %v\nafter  %v", login.name, volumes, got)
+	}
+	if got := upgradeExec(t, lister, login, "cat "+upgradeSentinelPath); got != upgradeSentinel {
+		t.Errorf("after down and up, %s in %s holds %q, want %q", upgradeSentinelPath, login.name, got, upgradeSentinel)
+	}
 
 	// A second worktree that only this build brings up.
 	succeeds(thisBuild, built, accountDir, "up")
