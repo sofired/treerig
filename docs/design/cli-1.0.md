@@ -438,10 +438,12 @@ with a short budget.
   for links. `Compose.ServiceNames` is the one function that reads the names, for
   `status` and for `up`, so the two cannot differ about which services exist; it
   is one more `compose config` in every `up`, and when it fails `up` stops before
-  anything starts, with `status`'s wording ("Compose couldn't read this
-  worktree: …"). The card holds at most 256 names; a larger project gets a card
-  of the previous version, with no list, and a warning, rather than a failed
-  `up`. The state words read `declared`, or the routed services of a card
+  any of the worktree's services start, with `status`'s wording ("Compose
+  couldn't read this worktree: …"); the router and shared services, which start
+  before the worktree's lock is taken, are left as they are. The card holds at
+  most 256 names; a larger project, or one whose names would make the card
+  larger than 128 KiB, gets a card of the previous version, with no list, and a
+  warning, rather than a failed `up`. The state words read `declared`, or the routed services of a card
   without one. The card is a snapshot of the last `up`.
 - **`list` as built** (#204) gives Docker about five seconds a label namespace,
   prints the cause once, and exits 1 when Docker did not answer, as `status`

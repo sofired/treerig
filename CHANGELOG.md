@@ -159,7 +159,8 @@ release may change commands, output and exit codes. [Upgrading to
   prints it ([#350](https://github.com/sofired/treerig/pull/350)).
 - `status` and `list` give the same state for a service that is declared but
   not routed and was never started: `up` records every declared service in the
-  worktree's card, and a card written before is read until the next `up`
+  worktree's card (up to 256 services), and a card written before is read until
+  the next `up`
   ([#352](https://github.com/sofired/treerig/pull/352);
   [upgrading](docs/upgrading-to-1.0.md#stored-state)).
 

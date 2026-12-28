@@ -24,6 +24,7 @@ import (
 	"github.com/sofired/treerig/internal/files"
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/stateformat"
+	"github.com/sofired/treerig/internal/text"
 )
 
 // IndexCardFile is the card's filename inside a worktree's home.
@@ -187,23 +188,32 @@ func WriteIndexCard(controlHome, repositoryID, worktreeID string, card IndexCard
 		Declared:       declared,
 		UpdatedAt:      card.UpdatedAt,
 	}
-	// The file is encoded as files.AtomicJSON encodes it, so what is measured
-	// is what would be written (HTML escaping off, indented): a card past what
-	// the reader accepts would read as no card.
+	encoded, err := encodeCard(document)
+	if err != nil {
+		return err
+	}
+	if len(encoded) > maxCardBytes {
+		tooLarge := clierr.Newf("The index card for %s would be %d bytes, past the %d it may hold. Shorten the service labels, purposes or URLs, or route fewer services, then run this again.",
+			card.Host, len(encoded), maxCardBytes)
+		tooLarge.Kind = ErrTooLarge
+		return tooLarge
+	}
+	return files.AtomicJSON(IndexCardPath(controlHome, repositoryID, worktreeID), document)
+}
+
+// encodeCard is document encoded as files.AtomicJSON encodes it (HTML escaping
+// off, indented, then line separators unescaped), so what WriteIndexCard
+// measures is what would be written: a card past what the reader accepts would
+// read as no card.
+func encodeCard(document any) ([]byte, error) {
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(document); err != nil {
-		return fmt.Errorf("card: %w", err)
+		return nil, fmt.Errorf("card: %w", err)
 	}
-	if encoded.Len() > maxCardBytes {
-		tooLarge := clierr.Newf("The index card for %s would be %d bytes, past the %d it may hold. Shorten the service labels, purposes or URLs, or route fewer services, then run this again.",
-			card.Host, encoded.Len(), maxCardBytes)
-		tooLarge.Kind = ErrTooLarge
-		return tooLarge
-	}
-	return files.AtomicJSON(IndexCardPath(controlHome, repositoryID, worktreeID), document)
+	return text.FixJSONLineSeparators(encoded.Bytes()), nil
 }
 
 // cardBounds is the one definition of every bound a card must satisfy —

@@ -147,7 +147,7 @@ func TestUpRecordsEveryDeclaredServiceInTheCard(t *testing.T) {
 		}
 	})
 
-	t.Run("fails before it starts anything, and leaves the card, when Compose cannot list the services", func(t *testing.T) {
+	t.Run("fails before it starts the worktree's services, and leaves the card, when Compose cannot list the services", func(t *testing.T) {
 		// The model is read by several steps before the card's; fail only the
 		// last of them, which an `up` of the same project makes visible in the
 		// calls it makes.

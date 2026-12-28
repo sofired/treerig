@@ -907,3 +907,49 @@ func TestDeclaredServices(t *testing.T) {
 		}
 	})
 }
+
+func TestWriteIndexCardMeasuresWhatItWrites(t *testing.T) {
+	const repositoryID, worktreeID = "a08b4892-5111-49f1-a47a-5ab988c7f676", "2b41d9d4-ed88-49c1-be9c-5439bdf6a431"
+	// The card may hold 128 KiB, the reader's limit.
+	const limit = 128 * 1024
+	// A root of U+2028 line separators: the JSON encoder escapes each to six
+	// bytes, and the file holds their three.
+	c := declaredCardFixture(nil, []string{"api"})
+	c.Root = "/" + strings.Repeat("\u2028", 1300)
+	for i := 0; i < 120; i++ {
+		c.Services = append(c.Services, card.IndexService{
+			Name: fmt.Sprintf("s%03d", i), URL: fmt.Sprintf("http://feature-login.acme.localhost/s%03d", i),
+			Label: strings.Repeat("l", 512), Purpose: "p",
+		})
+	}
+	_, file := storeCard(t, repositoryID, worktreeID, c)
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pad purposes with ASCII, a byte each, to just under the limit as written;
+	// escaped, the separators would put it past.
+	room := limit - 10 - int(info.Size())
+	if room < 0 || room > 511*len(c.Services) {
+		t.Fatalf("the fixture is %d bytes; it needs room for %d bytes of padding", info.Size(), room)
+	}
+	for i := range c.Services {
+		if room == 0 {
+			break
+		}
+		add := min(room, 511)
+		c.Services[i].Purpose += strings.Repeat("p", add)
+		room -= add
+	}
+	controlHome, file := storeCard(t, repositoryID, worktreeID, c)
+	info, err = os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != limit-10 {
+		t.Fatalf("the card is %d bytes, want %d", info.Size(), limit-10)
+	}
+	if got := mustReadIndexCard(t, controlHome, repositoryID, worktreeID); got.Root != c.Root {
+		t.Fatalf("read back a different root")
+	}
+}

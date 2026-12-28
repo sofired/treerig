@@ -518,7 +518,9 @@ func upLocked(ctx context.Context, cctx *CommandContext, registration *registry.
 
 	// The names `status` lists, from the same model read, so the card and
 	// `status` agree on which services exist. A model that cannot be read
-	// fails `up` before anything starts, as `status` fails on it.
+	// fails `up` before any of the worktree's services start, as `status`
+	// fails on it; the router and the shared services, started before the
+	// worktree's lock was taken, stay.
 	declared, err := inspector.ServiceNames(ctx, ref)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
