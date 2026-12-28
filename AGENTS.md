@@ -128,7 +128,8 @@ break them are not merged.
 - A scratch `TREERIG_HOME` has its own registry, which cannot see the pinned
   loopback ports (#119) of the real worktrees. Before the first `up` there,
   write `[ports]` / `range = "30000-30999"` into its `settings.toml`, so the
-  trial never takes a port a real worktree holds.
+  trial never takes a port a real worktree holds, and `chmod 600` the file (a
+  umask of 002 makes it `0664`, which treerig refuses).
 
 ## Commits and pull requests
 

@@ -102,8 +102,8 @@ func issuesError(file string, issues []shape.Issue) error {
 	return clierr.Newf("%s is not a valid %s:\n%s", file, brand.ConfigFile, strings.Join(lines, "\n"))
 }
 
-// MaxFileSize is the most a treerig.toml, or the Compose file `status` hands to
-// Compose for another worktree, may hold. It is far more than any real file,
+// MaxFileSize is the most a treerig.toml, a settings.toml, or the Compose file
+// `status` hands to Compose for another worktree, may hold. It is far more than any real file,
 // so only something that is not a configuration file at all reaches it. It is
 // a guard against a hang or a flood, not against a hostile file.
 const MaxFileSize = 1 << 20

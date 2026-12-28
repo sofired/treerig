@@ -136,3 +136,137 @@ func TestTreerigHomeRefusesUnsafeRoots(t *testing.T) {
 		})
 	}
 }
+
+// writeProjectConfig writes a minimal treerig.toml into a fresh directory and
+// returns the directory and the file.
+func writeProjectConfig(t *testing.T) (dir, config string) {
+	t.Helper()
+	dir = registrytest.TempDir(t)
+	config = filepath.Join(dir, "treerig.toml")
+	toml := "[project]\nname = \"acme\"\ndomain = \"acme.localhost\"\n[compose]\nfile = \"compose.yaml\"\n"
+	if err := os.WriteFile(config, []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, config
+}
+
+// TestTreerigHomeMustBePrivateToYou pins files.AssertSafeHome's check of the
+// root's owner and mode through the commands that reach it: a root its group
+// or others can write, sticky bit or not, is refused by `up` and `backup`
+// before they write anything, with the fix named, while the default root and a
+// private root under a sticky, world-writable directory such as /tmp keep
+// working.
+func TestTreerigHomeMustBePrivateToYou(t *testing.T) {
+	fakeHome := registrytest.TempDir(t)
+	getenvFor := func(root string) func(string) (string, bool) {
+		return func(key string) (string, bool) {
+			switch {
+			case key == "HOME":
+				return fakeHome, true
+			case key == "TREERIG_HOME" && root != "":
+				return root, true
+			}
+			return "", false
+		}
+	}
+
+	// A sticky root is refused too: other users could still create a
+	// settings.toml in it, which treerig reads.
+	for _, tc := range []struct {
+		mode os.FileMode
+		want []string
+	}{
+		{0o770, []string{"it can be written by its group or others (mode 0770)", "Run chmod go-w "}},
+		{0o777 | os.ModeSticky, []string{"it is a shared directory (mode 1777)", "Point TREERIG_HOME at a private directory of your own inside it"}},
+	} {
+		t.Run("up and backup refuse a root of mode "+tc.mode.String()+", before writing anything", func(t *testing.T) {
+			root := registrytest.TempDir(t)
+			if err := os.Chmod(root, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			dir, config := writeProjectConfig(t)
+			env := &commands.Env{
+				CommandName: "treerig", Invocation: "treerig", Logger: &logger.Recording{},
+				Getenv: getenvFor(root), Cwd: dir, ConfigPath: config, Runner: noRunner{t},
+			}
+			for name, run := range map[string]func() error{
+				"up":     func() error { return commands.Up(context.Background(), env, commands.UpOptions{}) },
+				"backup": func() error { return commands.Backup(context.Background(), env, commands.BackupOptions{}) },
+			} {
+				t.Run(name, func(t *testing.T) {
+					err := run()
+					requireTreerigHomeRefusal(t, err)
+					for _, want := range tc.want {
+						if !strings.Contains(err.Error(), want) {
+							t.Fatalf("the refusal should say %q, got: %v", want, err)
+						}
+					}
+					entries, readErr := os.ReadDir(root)
+					if readErr != nil {
+						t.Fatal(readErr)
+					}
+					if len(entries) != 0 {
+						t.Fatalf("%s wrote %d entries into the refused root", name, len(entries))
+					}
+				})
+			}
+		})
+	}
+
+	t.Run("up refuses a settings.toml its group can write, before using any of it", func(t *testing.T) {
+		root := registrytest.TempDir(t)
+		if err := os.Chmod(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		settingsFile := filepath.Join(root, "settings.toml")
+		if err := os.WriteFile(settingsFile, []byte("[router]\nport = 8080\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(settingsFile, 0o660); err != nil {
+			t.Fatal(err)
+		}
+		dir, config := writeProjectConfig(t)
+		env := &commands.Env{
+			CommandName: "treerig", Invocation: "treerig", Logger: &logger.Recording{},
+			Getenv: getenvFor(root), Cwd: dir, ConfigPath: config, Runner: noRunner{t},
+		}
+		err := commands.Up(context.Background(), env, commands.UpOptions{})
+		if err == nil || !strings.Contains(err.Error(), "Refusing to read "+settingsFile+": it can be written by its group or others (mode 0660)") {
+			t.Fatalf("expected the settings file to be refused, got: %v", err)
+		}
+	})
+
+	accepted := map[string]func(t *testing.T) string{
+		"the default ~/.treerig, which does not exist yet": func(*testing.T) string { return "" },
+		"a root that does not exist yet under a sticky, world-writable directory": func(t *testing.T) string {
+			shared := registrytest.TempDir(t)
+			if err := os.Chmod(shared, 0o777|os.ModeSticky); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(shared, "x")
+		},
+		"a private root under a sticky, world-writable directory": func(t *testing.T) string {
+			shared := registrytest.TempDir(t)
+			if err := os.Chmod(shared, 0o777|os.ModeSticky); err != nil {
+				t.Fatal(err)
+			}
+			root := filepath.Join(shared, "x")
+			if err := os.Mkdir(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			return root
+		},
+	}
+	for name, makeRoot := range accepted {
+		t.Run("accepts "+name, func(t *testing.T) {
+			dir, config := writeProjectConfig(t)
+			env := &commands.Env{
+				CommandName: "treerig", Logger: &logger.Recording{}, Getenv: getenvFor(makeRoot(t)),
+				Cwd: dir, ConfigPath: config, Runner: noRunner{t},
+			}
+			if err := commands.ConfigValidate(context.Background(), env); err != nil {
+				t.Fatalf("expected the root to be accepted, got: %v", err)
+			}
+		})
+	}
+}

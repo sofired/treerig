@@ -74,6 +74,19 @@ that say where that configuration lives (`GIT_CONFIG_GLOBAL`,
 repository (`GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM`).
 None of them can point Git at another repository or make it run anything.
 
+Other users on this machine: the treerig root (`TREERIG_HOME`, `~/.treerig` by
+default) and the `settings.toml` in it must be private to you. The root must be
+owned by you and not writable by its group or others, with or without the sticky
+bit, and `settings.toml` must be a regular file you own that they cannot write,
+not a symbolic link. A user who can write either can swap what treerig reads
+after it has checked a path (the settings, the router's state, the control home,
+the backups, and what a backup hook writes into its bundle), or plant a
+`settings.toml` before treerig reads one, so treerig refuses a root or a
+settings file that is not. It checks the root itself, not the directories above
+it: those should be ones other users cannot write, or sticky ones, since a user
+who can write a directory above it that is not sticky can replace the root
+([Settings](settings.md)).
+
 What the tool does guarantee is ownership: every resource it creates carries
 its [ownership labels](concepts.md#ownership-labels), and it refuses to touch
 anything whose full ownership tuple does not match. That is what keeps

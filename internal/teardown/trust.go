@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 
+	"github.com/sofired/treerig/internal/files"
 	"github.com/sofired/treerig/internal/layout"
 )
 
@@ -129,11 +129,8 @@ func CheckOwnership(l layout.Control, binary *Binary) error {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return &UntrustedError{Path: path, Problem: "is a symbolic link"}
 		}
-		if stat, ok := info.Sys().(*syscall.Stat_t); ok && int(stat.Uid) != euid() {
-			return &UntrustedError{Path: path, Problem: fmt.Sprintf("is owned by uid %d, not by you (uid %d)", stat.Uid, euid())}
-		}
-		if mode := info.Mode().Perm(); mode&0o022 != 0 {
-			return &UntrustedError{Path: path, Problem: fmt.Sprintf("can be written by its group or others (mode %04o)", mode)}
+		if problem := files.NotPrivate(info, euid()); problem != "" {
+			return &UntrustedError{Path: path, Problem: problem}
 		}
 		return nil
 	}

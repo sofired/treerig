@@ -87,6 +87,13 @@ release may change commands, output and exit codes. [Upgrading to
 - `worktree remove` is a stub that names `remove` and exits 1
   ([#338](https://github.com/sofired/treerig/pull/338);
   [upgrading](docs/upgrading-to-1.0.md#if-you-ran-x-run-y)).
+- A treerig root (`TREERIG_HOME`) that another user owns or that its group or
+  others can write, with or without the sticky bit, is refused, and so is a
+  `settings.toml` in it that another user owns, that its group or others can
+  write, or that is a symbolic link or not a regular file; the refusal says what
+  is wrong and what to do
+  ([#356](https://github.com/sofired/treerig/pull/356);
+  [upgrading](docs/upgrading-to-1.0.md#the-treerig-root)).
 
 ### Added
 

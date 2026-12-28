@@ -14,6 +14,7 @@ Jump to:
 - [A route is stale](#a-route-is-stale)
 - [A lock is held](#a-lock-is-held)
 - [Refusing to use state from a newer treerig](#refusing-to-use-state-from-a-newer-treerig)
+- [A treerig root or `settings.toml` is not private to you](#a-treerig-root-or-settingstoml-is-not-private-to-you)
 - [No treerig.toml in this repository](#no-treerigtoml-in-this-repository)
 - [`remove` refuses to run](#remove-refuses-to-run)
 - [`remove` cannot delete a directory](#remove-cannot-delete-a-directory)
@@ -163,6 +164,32 @@ The same sentence follows `Refusing to touch the container …` and similar open
 **Fix:** upgrade the treerig you are running, or run the newer one. Do not delete the state to get past the message. See [Stored-state format](settings.md#stored-state-format).
 
 **Why:** something on this machine, a stored file or a Docker resource, was written by a newer treerig than the one you ran, perhaps from another checkout or a different install. This build does not read, repair, rewrite or delete it.
+
+## A treerig root or `settings.toml` is not private to you
+
+A command stops with one of:
+
+```text
+Refusing to use /srv/shared/treerig as TREERIG_HOME: it can be written by its group or others (mode 0775), so another user could swap or plant what treerig keeps there. Run chmod go-w '/srv/shared/treerig', or point TREERIG_HOME elsewhere.
+Refusing to use /home/you/.treerig as TREERIG_HOME: it is owned by uid 0, not by you (uid 1000), so its owner could swap what treerig keeps there. If it is yours, change its owner back with sudo chown -R "$USER" '/home/you/.treerig', or point TREERIG_HOME at a directory you own; a new root starts empty.
+Refusing to use /home/you/.treerig as TREERIG_HOME: it is owned by uid 1000, not by you (uid 0), so its owner could swap what treerig keeps there. If you are running treerig through sudo, run it as yourself, or point TREERIG_HOME at a directory you own.
+Refusing to use /srv/shared/treerig as TREERIG_HOME: it can be written by its group or others (mode 0775, owned by uid 1001), so another user could swap or plant what treerig keeps there. Point TREERIG_HOME at a directory you own.
+Refusing to use /tmp as TREERIG_HOME: it is a shared directory (mode 1777, owned by uid 0), so another user could plant files in it that treerig reads. Point TREERIG_HOME at a private directory of your own inside it, such as /tmp/treerig-1000.
+Refusing to read /home/you/.treerig/settings.toml: it can be written by its group or others (mode 0664), so another user could have changed what treerig would act on. Run chmod go-w '/home/you/.treerig/settings.toml' if you wrote it, or delete it if you did not.
+```
+
+**Fix:** What to do depends on the message.
+
+- A mode with no owner shown, on the root (the first line): run the `chmod go-w` command it gives. A root you made by hand under a umask of 002 is `0775`, and this fixes it. If the same mode shows after the chmod, the file system does not keep modes (some network and shared-folder mounts report every file as `0777`): point `TREERIG_HOME` at a directory on a local disk.
+- An owner, as yourself (the second line): an earlier run through `sudo` probably left the root owned by root. If it is yours, change its owner back with the `sudo chown` command it gives, or point `TREERIG_HOME` at a directory you own. A new root starts empty: the worktrees registered in the old one are not seen from it.
+- An owner, as uid 0 (the third line): you are running treerig through `sudo`. Run it as yourself, or, where that is not possible (in a container, say), point `TREERIG_HOME` at a directory you own.
+- A mode and an owner (the fourth line): another user's directory that others can write. Do not chmod it; point `TREERIG_HOME` at a directory you own.
+- A shared directory (the fifth line, a directory anyone can write, as `/tmp` is): do not chown or chmod it. Point `TREERIG_HOME` at a private directory of your own inside it, as the message says; treerig creates it owner-only when it is missing.
+- A `settings.toml` written under a umask of 002 is `0664`: run `chmod go-w` on it.
+- A `settings.toml` owned by another user: delete it if you did not write it, or change its owner back to you with `sudo chown "$USER"` if you did.
+- A `settings.toml` that is a symbolic link or not a regular file: replace it with a regular file of your own. Delete one you did not write; treerig then uses its defaults.
+
+**Why:** a user who can write the treerig root, or a file in it, can change what treerig reads from it after treerig has checked a path: the settings, the router's state, the control home, the backups and what a backup hook writes into its bundle. The sticky bit, as `/tmp` has it, stops other users removing your entries but not creating new ones, such as a `settings.toml` that sets the router's port. A file another user made while the root was writable stays theirs after you fix the root, so `settings.toml` is checked too. See [Settings](settings.md) and [Trust model](trust-model.md).
 
 ## No treerig.toml in this repository
 

@@ -14,6 +14,26 @@ settings: the config file is committed and shared, and a path that is only
 correct on one machine has no business in it — one developer pointing it at
 a synced folder would put the whole team's state on iCloud Drive.
 
+The treerig root must be private to you, and so must the `settings.toml` in it.
+The root has to be owned by you and not writable by its group or others, with
+or without the sticky bit; `settings.toml` has to be a regular file you own that
+its group and others cannot write, not a symbolic link. When treerig refuses
+one, the message says what is wrong and what to do, and
+[Troubleshooting](troubleshooting.md#a-treerig-root-or-settingstoml-is-not-private-to-you)
+has the fix for each case.
+
+A user who can write the root can swap anything under it after treerig has
+checked a path (`settings.toml`, the router's state, the control home, the
+backups and what a backup hook writes into its bundle), or plant a
+`settings.toml` before treerig reads one. The sticky bit, as `/tmp` has it,
+stops other users removing your entries, not creating new ones, and a file
+another user made while the root was writable stays theirs after you fix the
+root. A root that does not exist yet is created owner-only, and a private root
+inside a shared directory such as `/tmp` is accepted. Only the root is checked,
+not the directories above it: they should be ones other users cannot write, or
+sticky ones, since a user who can write a directory above it that is not sticky
+can replace the root.
+
 `settings.toml` is the machine's own file, never committed, for what is true
 of this machine rather than of a project. Today that is the router's
 loopback port and network mode and the range routed services' loopback ports

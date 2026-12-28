@@ -238,6 +238,33 @@ is deleted with it by `remove`). Nothing deletes a bundle in the default store,
 `backups/<worktree UUID>/`: remove its `backups/<worktree UUID>/<timestamp>`
 directory and its manifest ([Hooks](hooks.md#the-bundle-directory)).
 
+## The treerig root
+
+treerig refuses a treerig root (`TREERIG_HOME`, `~/.treerig` by default) that
+exists and is owned by another user, or that its group or others can write,
+whether or not it has the sticky bit. It refuses the root's `settings.toml` too
+when another user owns it, its group or others can write it, or it is a symbolic
+link or not a regular file. The refusal says what is wrong and what to do, and
+comes before treerig reads or writes anything under the root.
+
+- A root you created under a umask of 002 is `0775` and is refused: run `chmod
+  go-w ~/.treerig` (or the path you set), or point `TREERIG_HOME` elsewhere. A
+  `settings.toml` you wrote under it is `0664`: run `chmod go-w` on it too.
+- A root owned by another user, usually uid 0 after an earlier `sudo treerig`
+  run: if it is yours, change its owner back with `sudo chown -R "$USER"
+  ~/.treerig` (or the path you set), or point `TREERIG_HOME` at a directory you
+  own; a new root starts empty. Running treerig through `sudo` as root with your
+  `HOME` is refused the other way round: run it as yourself.
+- A shared directory such as `/tmp`, which anyone can write, is refused as a
+  root: point `TREERIG_HOME` at a private directory of your own inside it, which
+  treerig creates owner-only.
+- A `settings.toml` that is a symbolic link, such as one a dotfiles tool
+  manages, is refused: keep a regular copy in the root instead.
+- A root that does not exist yet is accepted, and treerig creates it owner-only.
+
+See [Settings](settings.md), [Troubleshooting](troubleshooting.md#a-treerig-root-or-settingstoml-is-not-private-to-you)
+and [Trust model](trust-model.md).
+
 ## Stored state
 
 Nothing 0.1.0 stored needs migrating. Builds from `main` also write a removal

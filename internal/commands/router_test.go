@@ -344,6 +344,11 @@ func TestRouterUp(t *testing.T) {
 		target := registrytest.TempDir(t)
 		fakeHome := registrytest.TempDir(t)
 		treerigHome := registrytest.TempDir(t)
+		// A temporary directory is group-writable under a umask of 002, which
+		// the treerig root's own check refuses (files.AssertSafeHome).
+		if err := os.Chmod(treerigHome, 0o700); err != nil {
+			t.Fatal(err)
+		}
 		getenv := routerEnvGetenv(map[string]string{"HOME": fakeHome, "TREERIG_HOME": treerigHome})
 		plantedStateDir, err := layout.RouterStateDir(getenv)
 		if err != nil {

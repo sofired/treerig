@@ -108,13 +108,30 @@ func TestLoad(t *testing.T) {
 	})
 
 	t.Run("names the file when it exists but cannot be read", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads a file whatever its mode")
+		}
 		dir := registrytest.TempDir(t)
 		path := filepath.Join(dir, "settings.toml")
-		if err := os.Mkdir(path, 0o700); err != nil { // a directory where the file belongs: readable as neither
+		if err := os.WriteFile(path, []byte("[router]\nport = 9090\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0); err != nil {
 			t.Fatal(err)
 		}
 		_, err := Load(path)
 		if err == nil || !strings.HasPrefix(err.Error(), "Could not read "+path+": ") {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("refuses a directory where the file belongs", func(t *testing.T) {
+		path := filepath.Join(registrytest.TempDir(t), "settings.toml")
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(path)
+		if err == nil || !strings.HasPrefix(err.Error(), "Refusing to read "+path+": it is not a regular file.") {
 			t.Fatalf("got %v", err)
 		}
 	})
@@ -374,5 +391,83 @@ func TestResolveRouterMode(t *testing.T) {
 		if _, err := ResolveRouterMode(home); err == nil {
 			t.Fatal("expected an error")
 		}
+	})
+}
+
+// TestLoadRequiresAFilePrivateToYou pins that settings.toml, which sets the
+// router's port and the range ports are allocated from, is read only when it
+// is a regular file of the user's that its group and others cannot write: one
+// another user created in the treerig root while it was writable stays theirs
+// after the root is fixed.
+func TestLoadRequiresAFilePrivateToYou(t *testing.T) {
+	const contents = "[router]\nport = 9090\n"
+	write := func(t *testing.T, mode os.FileMode) string {
+		t.Helper()
+		path := filepath.Join(registrytest.TempDir(t), "settings.toml")
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	t.Run("accepts a file only its owner can write", func(t *testing.T) {
+		for _, mode := range []os.FileMode{0o600, 0o644} {
+			got, err := Load(write(t, mode))
+			if err != nil {
+				t.Fatalf("mode %04o: %v", mode, err)
+			}
+			if got.Router.Port == nil || *got.Router.Port != 9090 {
+				t.Fatalf("mode %04o: Router.Port = %v, want 9090", mode, got.Router.Port)
+			}
+		}
+	})
+
+	t.Run("refuses a file its group or others can write, without applying it", func(t *testing.T) {
+		path := write(t, 0o664)
+		got, err := Load(path)
+		requireErrorContains(t, err, "Refusing to read "+path+": it can be written by its group or others (mode 0664)")
+		requireErrorContains(t, err, "Run chmod go-w '"+path+"' if you wrote it, or delete it if you did not.")
+		if got.Router.Port != nil {
+			t.Fatalf("a refused file set the port to %d", *got.Router.Port)
+		}
+	})
+
+	t.Run("refuses a file another user owns", func(t *testing.T) {
+		path := write(t, 0o600)
+		previous := euid
+		euid = func() int { return os.Geteuid() + 1 }
+		t.Cleanup(func() { euid = previous })
+		_, err := Load(path)
+		requireErrorContains(t, err, "Refusing to read "+path+": it is owned by uid ")
+		requireErrorContains(t, err, "Delete it if you did not write it, or change its owner back to you with chown if you did.")
+	})
+
+	t.Run("refuses a symbolic link, even to a file that would pass", func(t *testing.T) {
+		link := filepath.Join(registrytest.TempDir(t), "settings.toml")
+		if err := os.Symlink(write(t, 0o600), link); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(link)
+		requireErrorContains(t, err, "Refusing to read "+link+": it is a symbolic link.")
+	})
+
+	t.Run("the resolvers refuse it too, before using any of it", func(t *testing.T) {
+		home := registrytest.TempDir(t)
+		path := filepath.Join(home, "settings.toml")
+		if err := os.WriteFile(path, []byte("[ports]\nrange = \"31000-31099\"\n[router]\nmode = \"bridge\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		_, err := ResolvePortRange(home)
+		requireErrorContains(t, err, "Refusing to read "+path)
+		_, err = ResolveRouterMode(home)
+		requireErrorContains(t, err, "Refusing to read "+path)
+		_, err = ResolveRouterPort(mapGetenv(nil), home)
+		requireErrorContains(t, err, "Refusing to read "+path)
 	})
 }
