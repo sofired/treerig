@@ -91,8 +91,6 @@ func TestRemoveNextSteps(t *testing.T) {
 		{"by slug, elsewhere", RemoveOptions{Identifier: "feature-login"}, false, nextSteps{finish: "treerig remove feature-login"}},
 		{"by slug in a domain", RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost"}, false,
 			nextSteps{finish: "treerig remove feature-login --domain acme.localhost"}},
-		{"with a label namespace", RemoveOptions{Identifier: "feature-login", LabelNamespace: "dev.acme"}, false,
-			nextSteps{finish: "treerig remove feature-login --label-namespace dev.acme"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := removeNextSteps("treerig", tc.options, tc.here); got != tc.want {

@@ -277,27 +277,20 @@ func TestTeardownProbe(t *testing.T) {
 		}
 	})
 
-	t.Run("a contract-1 pin refuses --domain and --label-namespace before the exec", func(t *testing.T) {
-		for _, tc := range []struct {
-			options commands.RemoveOptions
-			detail  string
-		}{
-			{commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost"}, "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead."},
-			{commands.RemoveOptions{Identifier: "feature-login", LabelNamespace: "dev.example"}, "the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it."},
-		} {
-			f := newGateFixture(t)
-			f.pinnedFile(t)
-			wantRefusal(t, f.remove(tc.options), teardownRefusal("the worktree feature-login", tc.detail))
-			if len(f.calls) != 0 {
-				t.Fatalf("exec calls %v", f.calls)
-			}
+	t.Run("a contract-1 pin refuses --domain before the exec", func(t *testing.T) {
+		f := newGateFixture(t)
+		f.pinnedFile(t)
+		wantRefusal(t, f.remove(commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost"}),
+			teardownRefusal("the worktree feature-login", "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead."))
+		if len(f.calls) != 0 {
+			t.Fatalf("exec calls %v", f.calls)
 		}
 	})
 
-	t.Run("a release build with no pin and the relocated --dev-teardown build still accept both flags, and never probe", func(t *testing.T) {
+	t.Run("a release build with no pin and the relocated --dev-teardown build still accept --domain, and never probe", func(t *testing.T) {
 		f := newGateFixture(t)
 		f.execErr = nil
-		_ = f.remove(commands.RemoveOptions{Identifier: "x", Domain: "acme.localhost", LabelNamespace: "dev.example", Yes: true, Version: "0.1.0-rc.3"})
+		_ = f.remove(commands.RemoveOptions{Identifier: "x", Domain: "acme.localhost", Yes: true, Version: "0.1.0-rc.3"})
 		if len(f.probes) != 0 || len(f.calls) != 1 || !slices.Equal(f.calls[0].argv[1:], f.env.Args[1:]) {
 			t.Fatalf("probes %d, exec calls %+v; want the relocation, with the caller's argv, and no probe", len(f.probes), f.calls)
 		}
@@ -376,17 +369,17 @@ func TestTeardownGateOldPin(t *testing.T) {
 		f.probe = run.Result{ExitCode: 1, Stderr: "Error: unknown flag: --contract\n"}
 	}
 
-	t.Run("resolves a registered worktree to its UUID, runs from its main worktree with --config, and keeps only --yes and --label-namespace", func(t *testing.T) {
+	t.Run("resolves a registered worktree to its UUID, runs from its main worktree with --config, and keeps only --yes", func(t *testing.T) {
 		f := newGateFixture(t)
 		oldPin(f)
 		uuid, _, main := f.registerWorktree(t, "feature-login", "acme.localhost", true)
 		f.env.Args = []string{"trig", "worktree", "remove", "--domain", "acme.localhost", "-v", "feature-login"}
 		f.env.Verbose = true
-		err := f.remove(commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost", LabelNamespace: "dev.example", Yes: true})
+		err := f.remove(commands.RemoveOptions{Identifier: "feature-login", Domain: "acme.localhost", Yes: true})
 		if !errors.Is(err, errExecStopped) || len(f.calls) != 1 {
 			t.Fatalf("err = %v, exec calls %d", err, len(f.calls))
 		}
-		want := "trig worktree remove --yes --label-namespace dev.example --config " + filepath.Join(main, "treerig.toml") + " " + uuid
+		want := "trig worktree remove --yes --config " + filepath.Join(main, "treerig.toml") + " " + uuid
 		if got := strings.Join(f.calls[0].argv, " "); got != want {
 			t.Fatalf("argv = %q\nwant   %q", got, want)
 		}

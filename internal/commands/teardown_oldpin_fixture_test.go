@@ -81,7 +81,7 @@ func TestOldPinFixtures(t *testing.T) {
 			if remove.ExitCode != 0 || !strings.Contains(remove.Stdout, "treerig worktree remove [identifier] [flags]") {
 				t.Fatalf("`worktree remove --help` = %+v", remove)
 			}
-			for _, flag := range []string{"--yes", "--label-namespace", "--config", "--domain"} {
+			for _, flag := range []string{"--yes", "--config", "--domain"} {
 				if !strings.Contains(remove.Stdout, flag) {
 					t.Errorf("the gate hands a 0.1.x pin %s, which its `worktree remove --help` does not list", flag)
 				}

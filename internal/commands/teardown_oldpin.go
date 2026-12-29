@@ -44,6 +44,11 @@ type oldPinPlan struct {
 // directory to the old pin, which joins them to its working directory: the
 // plan sets both (when the environment has them) to the absolute values the
 // gate resolved, and PWD to the new directory.
+//
+// No label namespace is handed over: the old binary finds it itself, from the
+// registration, then the index card, then the treerig.toml of the --config it
+// is given, which is the main worktree's unless the user gave one. That is the
+// order `remove` uses.
 func planOldPin(ctx context.Context, env *Env, options RemoveOptions, home, controlHome, userHome, target, pinCommand string) (oldPinPlan, error) {
 	// A bare `worktree remove` acts on the worktree of the repository its
 	// --config names, as the removal does (ContextWithoutConfig), not on the
@@ -66,9 +71,6 @@ func planOldPin(ctx context.Context, env *Env, options RemoveOptions, home, cont
 	flags := []string{}
 	if options.Yes {
 		flags = append(flags, "--yes")
-	}
-	if options.LabelNamespace != "" {
-		flags = append(flags, "--label-namespace", options.LabelNamespace)
 	}
 	if !found {
 		// As typed: the old binary reads --domain and --config itself.

@@ -23,7 +23,7 @@ line for each pull request that changed what you see.
 | `treerig worktree list` | `treerig list` |
 | `treerig worktree list --all` | `treerig list --all` |
 | `treerig worktree list --json` | `treerig list --json` |
-| `treerig worktree remove` | `treerig remove` (alias `rm`), with the same flags and exit codes, and a `[y/N]` question in place of the typed hostname ([Confirmations](#confirmations); a 0.1.x teardown pin still asks for the hostname); it keeps the worktree's directory |
+| `treerig worktree remove` | `treerig remove` (alias `rm`), with the same exit codes and flags, except that `--label-namespace` is gone ([Flags](#flags)), and a `[y/N]` question in place of the typed hostname ([Confirmations](#confirmations); a 0.1.x teardown pin still asks for the hostname); it keeps the worktree's directory |
 | `treerig index` | `treerig list --all`; add `--refresh` to rebuild the overview page (0.1.0's index page) |
 | `treerig index --json` | `treerig list --all --json`; add `--refresh` to rebuild the overview page, as `index --json` did |
 | `treerig urls` | `treerig status` |
@@ -166,6 +166,15 @@ no, such as `Remove feature-login.acme.localhost? [y/N]`.
   in. See [Where `treerig.toml` is found](#where-treerigtoml-is-found).
 - `-V` and `--version` work before a command (`treerig -V`, `treerig -vV`);
   after a command they are an error.
+- `remove` takes no `--label-namespace`. It reads the Docker label namespace
+  from the worktree's registration, then from its index card, then, when you
+  run it from inside the repository that created the worktree, from its
+  `treerig.toml`, and never from the resources it is about to delete; the
+  namespace only picks the label key, and the identity labels must still match
+  in full. When none of them has it, nothing is removed and the error says to
+  run `treerig remove <slug>` from inside that repository. A script that passed
+  `--label-namespace` gets `unknown flag: --label-namespace` and exit 1.
+  `shared down` keeps its flag.
 
 ## Where `treerig.toml` is found
 
@@ -217,11 +226,9 @@ release once there is one.
 before it runs it, and refuses, removing nothing, a pin that answers a newer
 contract than this treerig knows (update treerig, or pin an older release), one
 that does not answer within 30 seconds and one whose answer treerig does not
-recognise (pin it again). A pin that speaks the contract takes neither
-`--domain` nor `--label-namespace`: with one of them `remove` refuses
-before running it. Name the worktree by its UUID or host instead of using
-`--domain`, and leave `--label-namespace` out, since the pin reads the label
-namespace from the registration. For a pin newer than treerig, update treerig or
+recognise (pin it again). A pin that speaks the contract takes no `--domain`:
+with it `remove` refuses before running the pin. Name the worktree by its UUID
+or host instead. For a pin newer than treerig, update treerig or
 pin a release this build knows: `treerig teardown pin --release <version>`.
 
 A 0.1.x pin, which cannot answer, is no longer given your arguments as they
@@ -229,15 +236,16 @@ stand. `remove` finds the worktree itself (the one you named by slug,
 UUID, host or path, or the one you are in), changes into its repository's main
 worktree, and runs the pin there as `worktree remove <uuid>` with
 `--config <that worktree's treerig.toml>` (or the `--config` you gave), `--yes`
-only if you passed it (otherwise the pin asks as before), and
-`--label-namespace` if you gave one. `-v` and `--progress` are never passed;
+only if you passed it (otherwise the pin asks as before). The pin finds the
+label namespace itself, from the registration, the index card and that
+`treerig.toml`. `-v` and `--progress` are never passed;
 `--domain` is used to find a registered worktree and passed on only for an
 unregistered one. It refuses, removing nothing, when the name is ambiguous or
 the registry cannot be read, or when it cannot find the main worktree or a
 `treerig.toml` there and you gave no `--config`: pass `--config <file>`, or pin
 a newer release. A worktree this machine has not registered is named to the pin
-by the text you gave, with your `--domain`, `--config`, `--yes` and
-`--label-namespace`, from where you ran it; the pin reports its own error,
+by the text you gave, with your `--domain`, `--config` and `--yes`, from where
+you ran it; the pin reports its own error,
 `not registered` or `No treerig.toml found`, and removes nothing. The old "may
 need a `treerig.toml`" sentence is gone.
 

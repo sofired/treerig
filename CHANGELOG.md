@@ -49,7 +49,7 @@ release may change commands, output and exit codes. [Upgrading to
   speaks before it runs it: a pin that answers a newer contract, does not answer
   within 30 seconds, or answers something treerig does not recognise is refused
   with nothing removed, and a pin that speaks the contract is not given
-  `--domain` or `--label-namespace`, which are refused
+  `--domain`, which is refused
   ([#297](https://github.com/sofired/treerig/pull/297);
   [upgrading](docs/upgrading-to-1.0.md#teardown-pin)).
 - `worktree remove` through a 0.1.x teardown pin finds the worktree itself and
@@ -102,6 +102,12 @@ release may change commands, output and exit codes. [Upgrading to
   `CI` unset, or the command says to pass `--yes`, which now prints the plan too
   ([#358](https://github.com/sofired/treerig/pull/358);
   [upgrading](docs/upgrading-to-1.0.md#confirmations)).
+- `remove` takes no `--label-namespace`: it reads the Docker label namespace
+  from the worktree's registration, then its index card, then, when you run it
+  from inside the repository that created the worktree, its `treerig.toml`, and
+  when none has it says to run `treerig remove` from inside that repository
+  ([#360](https://github.com/sofired/treerig/pull/360);
+  [upgrading](docs/upgrading-to-1.0.md#flags)).
 
 ### Added
 

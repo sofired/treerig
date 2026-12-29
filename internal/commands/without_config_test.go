@@ -328,13 +328,16 @@ func TestWorktreeRemoveWithoutConfig(t *testing.T) {
 
 		_, err := remove(t, w.ContextWithoutConfig(""), approved(commands.RemoveOptions{Identifier: "main"}))
 		wantErr(t, err, `^Cannot remove main\.widgets\.localhost from here: nothing on disk records which Docker labels its resources carry\. `+
-			`Run 'treerig remove main' from inside the repository that created it, or pass --label-namespace \(dev\.treerig unless that project set project\.label-namespace\)\.$`)
+			`Run 'treerig remove main' from inside the repository that created it\.$`)
 		if left := w.Docker.Owned(ref, "dev.oldns"); len(left) != 2 {
 			t.Fatalf("something was removed: %v", left)
 		}
-		// --label-namespace is still the way out, until it is retired.
-		if result, err := remove(t, w.ContextWithoutConfig(""), approved(commands.RemoveOptions{Identifier: "main", LabelNamespace: "dev.oldns"})); err != nil || !result.Registration {
+		// Run from inside that repository, its treerig.toml says.
+		if result, err := remove(t, w.Context(widgets, "widgets.localhost", ns("dev.oldns")), approved(commands.RemoveOptions{Identifier: "main"})); err != nil || !result.Registration {
 			t.Fatalf("result = %+v, %v", result, err)
+		}
+		if left := w.Docker.Owned(ref, "dev.oldns"); len(left) != 0 {
+			t.Fatalf("left behind: %v", left)
 		}
 	})
 
@@ -373,7 +376,7 @@ func TestWorktreeRemoveWithoutConfig(t *testing.T) {
 
 		_, err := remove(t, tc, approved(commands.RemoveOptions{}))
 		wantErr(t, err, `^Cannot remove feature-login\.acme\.localhost from this directory: its treerig\.toml could not be used to find out, and nothing on disk records which Docker labels its resources carry\. `+
-			`Fix treerig\.toml, or pass --label-namespace \(dev\.treerig unless that project set project\.label-namespace\)\.$`)
+			`Fix treerig\.toml\.$`)
 	})
 
 	t.Run("in a worktree with no treerig.toml refuses, saying there is none to fix, when nothing else records the namespace", func(t *testing.T) {
@@ -382,7 +385,7 @@ func TestWorktreeRemoveWithoutConfig(t *testing.T) {
 
 		_, err := remove(t, w.ContextWithoutConfig(w.Root), approved(commands.RemoveOptions{}))
 		wantErr(t, err, `^Cannot remove feature-login\.acme\.localhost from this directory: it has no treerig\.toml to find out from, and nothing on disk records which Docker labels its resources carry\. `+
-			`Run it from a worktree of a branch that has treerig\.toml, or pass --label-namespace \(dev\.treerig unless that project set project\.label-namespace\)\.$`)
+			`Run it from a worktree of a branch that has treerig\.toml\.$`)
 	})
 }
 
@@ -421,7 +424,7 @@ func TestNamedTargetsDoNotDependOnWhereTheyRunFrom(t *testing.T) {
 		// Git's refusal is the trouble, not where the command ran: the target may
 		// be this repository's own.
 		wantErr(t, err, `^Cannot remove feature-login\.acme\.localhost from here: Git could not tell which repository this is \(see the warning above\), and nothing on disk records which Docker labels its resources carry\. `+
-			`Fix what Git reported and run it again, or pass --label-namespace \(dev\.treerig unless that project set project\.label-namespace\)\.$`)
+			`Fix what Git reported and run it again\.$`)
 		if left := w.Docker.Owned(ref, "dev.oldns"); len(left) != 2 {
 			t.Fatalf("something was removed: %v", left)
 		}

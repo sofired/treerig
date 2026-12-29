@@ -686,7 +686,7 @@ func TestWorktreeRemove(t *testing.T) {
 		}
 	})
 
-	t.Run("refuses a foreign worktree that nothing on disk describes, and accepts --label-namespace for it", func(t *testing.T) {
+	t.Run("refuses a foreign worktree that nothing on disk describes, and removes it from inside its own repository under that project's namespace", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		widgets := w.Worktree("widgets", "main", filepath.Join(w.Base, "widgets-common"))
 		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
@@ -701,11 +701,15 @@ func TestWorktreeRemove(t *testing.T) {
 		w.Docker.Up(oldRef, "dev.oldns", "api")
 
 		_, err = remove(t, w.Context("", acme, nil), approved(commands.RemoveOptions{Identifier: identity.WorktreeID}))
-		wantErr(t, err, `(?s)Cannot remove main\.widgets\.localhost from this repository: it belongs to a different one.*--label-namespace \(dev\.treerig unless`)
-		_, err = remove(t, w.Context("", acme, nil), approved(commands.RemoveOptions{Identifier: identity.WorktreeID, LabelNamespace: "not a namespace"}))
-		wantErr(t, err, "--label-namespace must look like a reverse domain")
+		wantErr(t, err, `^Cannot remove main\.widgets\.localhost from this repository: it belongs to a different one, and nothing on disk records which Docker labels its resources carry\. `+
+			`Run 'treerig remove main' from inside the repository that created it\.$`)
+		if left := w.Docker.Owned(oldRef, "dev.oldns"); len(left) != 2 {
+			t.Fatalf("something was removed: %v", left)
+		}
 
-		result, err := remove(t, w.Context("", acme, nil), approved(commands.RemoveOptions{Identifier: identity.WorktreeID, LabelNamespace: "dev.oldns"}))
+		// From inside the repository, its own treerig.toml says what the
+		// registration and the card do not.
+		result, err := remove(t, w.Context(widgets, "widgets.localhost", ns("dev.oldns")), approved(commands.RemoveOptions{Identifier: identity.WorktreeID}))
 		if err != nil || !result.Registration {
 			t.Fatalf("result = %+v, %v", result, err)
 		}
@@ -714,19 +718,20 @@ func TestWorktreeRemove(t *testing.T) {
 		}
 	})
 
-	t.Run("refuses --label-namespace when the registration records a different one, rather than orphaning the data", func(t *testing.T) {
+	t.Run("takes the namespace from the index card before the treerig.toml it runs under, when the registration records none", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
-		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		widgets := w.Worktree("widgets", "main", filepath.Join(w.Base, "widgets-common"))
+		ref := registerRecordingNothing(t, w, widgets, "widgets.localhost", "main", brand.LabelNamespace)
+		w.WriteIndexCard(ref.RepositoryID, ref.WorktreeID, "widgets", "widgets.localhost", "main", "main.widgets.localhost", widgets, "main")
 
-		_, err := remove(t, w.Context("", acme, nil), approved(commands.RemoveOptions{LabelNamespace: "dev.wrong"}))
-		wantErr(t, err, regexp.QuoteMeta("feature-login.acme.localhost records its resources as labelled under dev.treerig, not dev.wrong. Drop --label-namespace, or pass the recorded one."))
-		if left := w.Docker.Owned(ref, brand.LabelNamespace); len(left) != 2 {
-			t.Fatalf("owned = %v", left)
-		}
-		// The recorded one, spelled out, is fine.
-		result, err := remove(t, w.Context("", acme, nil), approved(commands.RemoveOptions{LabelNamespace: "dev.treerig"}))
+		// Local: run from inside the worktree's repository, whose treerig.toml
+		// names another namespace than the one the card and the resources carry.
+		result, err := remove(t, w.Context(widgets, "widgets.localhost", ns("dev.config")), approved(commands.RemoveOptions{Identifier: "main"}))
 		if err != nil || !result.Registration {
 			t.Fatalf("result = %+v, %v", result, err)
+		}
+		if left := w.Docker.Owned(ref, brand.LabelNamespace); len(left) != 0 {
+			t.Fatalf("its resources survived: %v", left)
 		}
 	})
 

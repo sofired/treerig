@@ -419,13 +419,10 @@ func teardownGate(ctx context.Context, env *Env, options RemoveOptions) error {
 	var plan oldPinPlan
 	switch outcome.kind {
 	case probeStable:
-		// Contract 1 declares neither of the flags #211 removes, so a removal
-		// that used one cannot be handed to it.
+		// Contract 1 declares no --domain, so a removal that used it cannot be
+		// handed to it.
 		if options.Domain != "" {
 			return refuseRemove(target, "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead.", nil)
-		}
-		if options.LabelNamespace != "" {
-			return refuseRemove(target, "the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it.", nil)
 		}
 		argv = stableChildArgs(env, options)
 	default:

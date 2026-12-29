@@ -129,7 +129,7 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 	}
 	paths := layout.WorktreeLayout(cctx.ControlHome, target.RepositoryID, target.WorktreeID)
 	local := present && repositoryID == target.RepositoryID
-	namespace, err := targetNamespace(cctx, target, local, gitFailed, options)
+	namespace, err := targetNamespace(cctx, target, local, gitFailed)
 	if err != nil {
 		return nil, err
 	}
@@ -426,27 +426,17 @@ func targetIdentity(ctx context.Context, cctx *CommandContext, worktreeID string
 // the index card, wherever the home currently is; then, for a worktree of
 // this repository whose treerig.toml loaded, that config. Never the resources
 // about to be deleted: inventorying under the wrong namespace finds nothing
-// and would delete the registration that points at the data.
-// --label-namespace is for a worktree none of those describe, and never an
-// override of one they do.
-func targetNamespace(cctx *CommandContext, target *registry.RegisteredWorktree, local, gitFailed bool, options RemoveOptions) (string, error) {
-	flag := options.LabelNamespace
-	if flag != "" && !brand.LabelNamespacePattern.MatchString(flag) {
-		return "", clierr.Newf("--label-namespace must look like a reverse domain, e.g. dev.example, not \"%s\".", flag)
-	}
+// and would delete the registration that points at the data. The namespace
+// only selects the label key: the identity labels must still match in full.
+// When none of those has it, nothing is touched and the error says where to
+// run the removal from.
+func targetNamespace(cctx *CommandContext, target *registry.RegisteredWorktree, local, gitFailed bool) (string, error) {
 	host := layout.WorktreeHost(target.Slug, target.Domain)
 	recorded := card.RecordedLabelNamespace(cctx.ControlHome, card.Registration{
 		RepositoryID: target.RepositoryID, WorktreeID: target.WorktreeID, LabelNamespace: target.LabelNamespace,
 	})
 	if recorded != nil {
-		if flag != "" && flag != *recorded {
-			return "", clierr.Newf("%s records its resources as labelled under %s, not %s. "+
-				"Drop --label-namespace, or pass the recorded one.", host, *recorded, flag)
-		}
 		return *recorded, nil
-	}
-	if flag != "" {
-		return flag, nil
 	}
 	if local && cctx.Loaded != nil {
 		return cctx.Loaded.Config.LabelNamespace(), nil
@@ -457,9 +447,7 @@ func targetNamespace(cctx *CommandContext, target *registry.RegisteredWorktree, 
 	// could not say which repository this is, the target was only taken for
 	// another's (local is false), so Git's trouble is what to fix. Any other
 	// needs the command run from inside its repository, naming the target,
-	// since a bare 'remove' there would remove the worktree they are
-	// in.
-	// TODO(#211): --label-namespace goes with the flag; this then asks for nothing but the repository.
+	// since a bare 'remove' there would remove the worktree they are in.
 	where, remedy := "from here:", fmt.Sprintf("Run '%s remove %s' from inside the repository that created it", cctx.CommandName, target.Slug)
 	switch {
 	case local && cctx.SetAsideConfig != "":
@@ -473,8 +461,7 @@ func targetNamespace(cctx *CommandContext, target *registry.RegisteredWorktree, 
 	case cctx.Loaded != nil:
 		where = "from this repository: it belongs to a different one, and"
 	}
-	return "", clierr.Newf("Cannot remove %s %s nothing on disk records which Docker labels its resources carry. %s, or pass "+
-		"--label-namespace (%s unless that project set project.label-namespace).", host, where, remedy, brand.LabelNamespace)
+	return "", clierr.Newf("Cannot remove %s %s nothing on disk records which Docker labels its resources carry. %s.", host, where, remedy)
 }
 
 // removeHome is rename-then-delete. The rename is atomic, so a crash leaves
@@ -663,20 +650,15 @@ func DescribePlan(host string, planned []worktree.OwnedResource, hasHome bool, b
 // command, and the one that starts the worktree again, which only runs from
 // the target's own worktree (empty otherwise).
 func removeNextSteps(commandName string, options RemoveOptions, here bool) nextSteps {
-	// The values are echoed as typed, unquoted: slugs, UUIDs, domains and label
-	// namespaces are plain tokens, and the whole notice goes through
-	// text.Printable before it is shown.
+	// The values are echoed as typed, unquoted: slugs, UUIDs and domains are
+	// plain tokens, and the whole notice goes through text.Printable before it
+	// is shown.
 	finish := commandName + " remove"
 	if options.Identifier != "" {
 		finish += " " + options.Identifier
 		if options.Domain != "" {
 			finish += " --domain " + options.Domain
 		}
-	}
-	// A namespace given on the command line is one the registration may not
-	// record, so finishing needs it again.
-	if options.LabelNamespace != "" {
-		finish += " --label-namespace " + options.LabelNamespace
 	}
 	steps := nextSteps{finish: finish}
 	if here {

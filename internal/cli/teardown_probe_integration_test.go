@@ -218,20 +218,15 @@ func TestTeardownProbe(t *testing.T) {
 		}
 	})
 
-	t.Run("a build pinned to a real build takes the stable form: its flags the contract does not declare are refused", func(t *testing.T) {
+	t.Run("a build pinned to a real build takes the stable form: a flag the contract does not declare is refused", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		if pin := runTreerig(t, pinned, dir, []string{"teardown", "pin", "--file", pinned, "--sha256", fileSHA256(t, pinned), "--release", "pinned-label", "--yes"}, treerigOptions{}); pin.Code != 0 {
 			t.Fatalf("pin = %+v", pin)
 		}
-		for _, c := range []struct{ flag, reason string }{
-			{"--domain", "the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead."},
-			{"--label-namespace", "the pinned teardown binary does not take `--label-namespace`; it reads the label namespace from the registration. Run the removal without it."},
-		} {
-			result := runTreerig(t, invoked, dir, []string{"remove", c.flag, "dev.example", "--yes", "feature-login"}, treerigOptions{})
-			want := "[treerig] ERROR: Refusing to remove the worktree feature-login: " + c.reason + " Nothing was removed.\n"
-			if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
-				t.Errorf("%s = %+v\nwant stderr %q", c.flag, result, want)
-			}
+		result := runTreerig(t, invoked, dir, []string{"remove", "--domain", "dev.example", "--yes", "feature-login"}, treerigOptions{})
+		want := "[treerig] ERROR: Refusing to remove the worktree feature-login: the pinned teardown binary does not take `--domain`. Name the worktree by its UUID or host instead. Nothing was removed.\n"
+		if result.Code != 1 || result.Stdout != "" || result.Stderr != want {
+			t.Errorf("--domain = %+v\nwant stderr %q", result, want)
 		}
 	})
 }
