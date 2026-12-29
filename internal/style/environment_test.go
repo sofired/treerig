@@ -444,7 +444,8 @@ func untaggedTestMainRunsTestenv(file *ast.File) bool {
 	return false
 }
 
-// TestUntaggedTestMainDetector proves the rule below sees what it looks for.
+// TestBuildsOnEveryPlatform proves a file name's platform suffix counts as a
+// build constraint.
 func TestBuildsOnEveryPlatform(t *testing.T) {
 	const src = "package x\n"
 	dir := t.TempDir()
@@ -472,6 +473,7 @@ func TestBuildsOnEveryPlatform(t *testing.T) {
 	}
 }
 
+// TestUntaggedTestMainDetector proves the rule below sees what it looks for.
 func TestUntaggedTestMainDetector(t *testing.T) {
 	const header = "package x\nimport (\"os\"; \"testing\"; \"github.com/sofired/treerig/internal/testenv\")\n"
 	const body = "func TestMain(m *testing.M) { os.Exit(testenv.Run(m)) }\n"
