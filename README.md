@@ -50,10 +50,10 @@ its URL lines; `-v` adds Docker Compose's own progress.*
   and ports. Migrations, seeding and health checks are small scripts in
   whatever language you already use.
 
-> **Status: 0.1.0, the first stable release.** Linux and macOS. treerig needs Git,
-> Docker and Docker Compose 2.24.6 or newer; the Docker integration tests run on
-> Linux in CI. [Status and roadmap](#status-and-roadmap) lists what is not
-> built yet.
+> **Status: 0.1.0, the first stable release.** Linux and macOS. treerig needs
+> Git 2.36 or newer, Docker, and Docker Compose 2.24.6 or newer; the Docker
+> integration tests run on Linux in CI. [Status and roadmap](#status-and-roadmap)
+> lists what is not built yet.
 
 ## Install
 

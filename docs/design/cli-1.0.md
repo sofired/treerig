@@ -405,8 +405,8 @@ with a short budget.
   elsewhere: it might be this worktree, moved. A verdict carries whether it came
   from the entry with the worktree's own UUID or from the recorded directory
   alone, so `remove --gone` (#211) can require the first. `Git does not call it
-  prunable (Git 2.31 or newer says so).` is the hint for an absent directory Git
-  lists but does not call prunable. A mount table with a line treerig cannot
+  prunable.` is the hint for an absent directory Git lists but does not call
+  prunable. A mount table with a line treerig cannot
   read is treated as unreadable, not skipped. The looks at the disk (is the directory there, is its parent empty) share one
   5-second budget per `Gather` (and one per `Entries` call for the stats of the
   listed directories), not 5 seconds each: once it is spent, the rest read as

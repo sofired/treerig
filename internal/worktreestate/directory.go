@@ -21,7 +21,7 @@ const (
 	hintParent        = "Its parent directory is missing or empty: is the volume mounted?"
 	hintDamaged       = "Git's records for it are damaged: 'git worktree repair' may fix them."
 	hintLocked        = "Git has it locked, so its directory may be on a drive that is not connected: connect it, or run 'git worktree unlock'."
-	hintNotPrunable   = "Git does not call it prunable (Git 2.31 or newer says so)."
+	hintNotPrunable   = "Git does not call it prunable."
 	hintUnidentified  = "Git lists a worktree treerig has no identity for, which might be this one moved."
 	hintCouldNotCheck = "treerig couldn't check it: "
 )

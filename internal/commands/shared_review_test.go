@@ -756,7 +756,7 @@ func TestDoctorSaysWhereToRunUnlockWhenNothingIsRegistered(t *testing.T) {
 	}
 	mutateRecord(t, scope, func(rec map[string]any) {
 		rec["pid"] = deadPID
-		rec["machineId"] = "elsewhere"
+		rec["machineId"], rec["bootId"] = "elsewhere", "another-boot"
 		delete(rec, "releasedAt")
 	})
 	if _, err := remove(t, tc, approved(commands.RemoveOptions{})); err != nil {

@@ -107,6 +107,12 @@ release may change commands, output and exit codes. [Upgrading to
 
 ### Changed
 
+- The docs state the minimum Git, 2.36, which 0.1.0's `doctor` already
+  required, and how to get a newer one on Ubuntu 22.04, whose Git is 2.34; the
+  hint for a worktree whose directory is missing and that Git does not call
+  prunable no longer says "Git 2.31 or newer says so"
+  ([#357](https://github.com/sofired/treerig/pull/357);
+  [upgrading](docs/upgrading-to-1.0.md#git)).
 - `doctor` requires Docker Compose 2.24.6 or newer, up from 2.21: older
   versions drop one of the router's two loopback entries and routes answer 502
   ([#344](https://github.com/sofired/treerig/pull/344);

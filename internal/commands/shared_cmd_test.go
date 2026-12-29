@@ -956,7 +956,7 @@ func TestUnlockShared(t *testing.T) {
 		_ = lk.Release()
 		mutateRecord(t, scope, func(rec map[string]any) {
 			rec["pid"] = deadPID
-			rec["machineId"] = "another-machine"
+			rec["machineId"], rec["bootId"] = "another-machine", "another-boot"
 			delete(rec, "releasedAt")
 		})
 		if _, err := unlockShared(tc, commands.UnlockOptions{}); err == nil {

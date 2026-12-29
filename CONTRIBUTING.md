@@ -297,15 +297,28 @@ Docker or Compose is missing. `go.yml` has the details: the pinned checksum
 (bump `COMPOSE_VERSION` and `COMPOSE_SHA256` together) and the allowed skips.
 `docs/platforms.md` says what CI covers; no Engine version is required.
 
+Another, `git-2-36`, runs the tests that use a real Git on Git 2.36, the oldest
+treerig supports, on every code change: `internal/registry`,
+`internal/worktreestate`, `internal/commands` and `internal/cli`, with the
+integration build, without cgo and with `TREERIG_TEST_SKIP_DOCKER=1`. They run
+in a container from the `alpine/git` 2.36.3 image, pinned by digest, with the
+runner's Go mounted in, and the job fails unless `git --version` there says
+2.36. A package whose tests run a real Git joins the job's list. Updating the
+image is an edit to `GIT_IMAGE`, tag and digest together. A test that needs a
+newer Git fails the job: raise the floor first, or do without. Raising it
+moves `gitMinimum`, the docs that state it, and the job: `GIT_IMAGE`, the
+version its test step checks for, and its name and id, which `ci` and this
+section name.
+
 ## CI
 
 `go.yml` runs on pull requests, on the merge queue, on pushes to `main` and
 nightly, and runs less where a full run would repeat itself:
 
 - **A pull request** runs Linux in full (format, vet, staticcheck, the build,
-  the tests with `-race` and without cgo, the Docker shards, the Compose 2.24.6
-  leg, `docker-old-pin` and the release snapshot) and, on macOS, the tests without
-  cgo, the build that ships. A new
+  the tests with `-race` and without cgo, the Git 2.36 leg, the Docker shards,
+  the Compose 2.24.6 leg, `docker-old-pin` and the release snapshot) and, on
+  macOS, the tests without cgo, the build that ships. A new
   push cancels the pull request's run in progress.
 - **The merge queue** runs everything for a code change, the macOS `-race`
   run included, on the pull request merged with `main`, before it merges (a
@@ -328,7 +341,7 @@ nightly, and runs less where a full run would repeat itself:
 Format, vet, staticcheck and the build check run on Linux only, vet and
 staticcheck a second time with `GOOS=darwin`; the macOS minutes go to the
 tests. The ruleset on `main` requires one check, `ci`. It passes only when
-every job the change calls for succeeded: `go`, `docker`,
+every job the change calls for succeeded: `go`, `git-2-36`, `docker`,
 `docker-compose-2-24`, `docker-old-pin` and `release snapshot` for a code change,
 `docs` for a Markdown-only one. The other set is
 skipped.
