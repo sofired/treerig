@@ -11,8 +11,9 @@ That page also covers [updating](install.md#updating) and
 
 ## Write a `treerig.toml`
 
-The tool is tested with Docker Compose 2.24.6 and newer (`treerig doctor` checks,
-as does `docker compose version`). From the root of your repository,
+treerig needs Git 2.36 or newer and Docker Compose 2.24.6 or newer. `treerig
+doctor` checks both; `git --version` and `docker compose version` show what you
+have. From the root of your repository,
 `treerig init` writes a starter `treerig.toml` there (the file is commented, names
 your Compose file, and opens with the schema directive described under
 [Editor support](configuration.md#editor-support)); it refuses to replace one that exists.

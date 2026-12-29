@@ -20,6 +20,32 @@ their data directory to their own uid as root before dropping privileges, and
 of. When that happens it stops and prints a one-off `docker run … chown` that
 hands them back to you; run it, then run the removal again and it finishes.
 
+## Git version
+
+treerig needs Git 2.36 or newer. It finds a repository's worktrees with `git
+worktree list --porcelain -z`, and Git added `-z` in 2.36; an older Git refuses
+it. `treerig doctor` reports such a Git as too old. CI runs the tests that use
+a real Git on Git 2.36 as well as on its runner's newer Git.
+
+Ubuntu 22.04's own Git is 2.34, and Debian 11's is 2.30. To get a newer one on
+Ubuntu, add the Git maintainers' PPA and install from it:
+
+```bash
+sudo add-apt-repository ppa:git-core/ppa
+sudo apt update
+sudo apt install git
+```
+
+Or install Git with Homebrew.
+
+One protection needs Git 2.38. treerig runs Git with
+`safe.bareRepository=explicit`, so Git does not open a bare repository it finds
+in the directory or one of its parents, such as one committed inside another
+repository. Git 2.36 and 2.37 ignore the setting, so there that protection is
+absent; Git 2.38 or newer has it. The settings that keep a repository's own
+configuration from running a file system monitor or hooks work on every Git
+treerig supports.
+
 ## Docker and Compose versions CI covers
 
 No Docker Engine version is required. CI runs the Docker tests against the

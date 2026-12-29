@@ -8,9 +8,12 @@ completion, update or uninstall it, and rename the binary.
 > archives, a build from source and pre-releases are below.
 
 treerig is a single static binary for Linux and macOS, on amd64 and arm64
-(Windows is not supported). It needs Git, Docker and Docker Compose at run
-time; `treerig doctor` checks all three once it is on PATH. Homebrew and the
-install script install the latest release, which is never a pre-release (see
+(Windows is not supported). It needs Git 2.36 or newer, Docker, and Docker
+Compose 2.24.6 or newer at run time; `treerig doctor` checks all three once it
+is on PATH. Git 2.36 is the first with the `git worktree list --porcelain -z`
+treerig reads, and Ubuntu 22.04's own Git is 2.34: [Git version](platforms.md#git-version)
+says how to get a newer one. Homebrew and the install script install the latest
+release, which is never a pre-release (see
 [Pre-releases](#pre-releases)); the packages and archives are per release.
 Moving from 0.1.x to a build from `main`? [Upgrading to 1.0](upgrading-to-1.0.md)
 says what changes and what to do instead.

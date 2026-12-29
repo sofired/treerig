@@ -60,8 +60,8 @@ type ListedWorktree struct {
 	Root   string
 	Branch string
 	// Prunable is Git's own verdict that the entry points at nothing it can
-	// use (its directory is gone, or its administrative files are); Git older
-	// than 2.31 never says so. PrunableReason is Git's words for it.
+	// use (its directory is gone, or its administrative files are).
+	// PrunableReason is Git's words for it.
 	Prunable       bool
 	PrunableReason string
 	// Locked is an entry `git worktree lock` protects from pruning.

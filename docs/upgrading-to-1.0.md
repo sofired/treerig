@@ -214,6 +214,10 @@ need a `treerig.toml`" sentence is gone.
 
 ## Git
 
+treerig needs Git 2.36 or newer, as 0.1.0 did, and `doctor` checks it: treerig
+reads `git worktree list --porcelain -z`, and Git added `-z` in 2.36. Ubuntu 22.04's own Git is 2.34:
+[Git version](platforms.md#git-version) says how to get a newer one.
+
 treerig's own Git reads no longer inherit `GIT_DIR`, `GIT_WORK_TREE` or the
 other `GIT_*` variables, except those that say where your Git configuration
 lives (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM`) and how

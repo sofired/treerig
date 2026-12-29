@@ -63,7 +63,17 @@ import (
 	"github.com/sofired/treerig/internal/worktreestate"
 )
 
-// gitMinimum is the oldest Git `git worktree list --porcelain -z` needs.
+// gitMinimum is the oldest Git treerig supports, and the Git that go.yml's
+// git-2-36 job runs the real-Git tests on. treerig finds a repository's
+// worktrees with `git worktree list --porcelain -z`
+// (registry.IdentityService.List), and Git added -z in 2.36; from 2.36 too,
+// Git reads `core.fsmonitor=false` (registry.HardenedGitArgs) as a boolean,
+// where an older one takes it for a hook's path. The rest of what treerig asks
+// of Git is older: the `locked` and `prunable` lines of that list and
+// `rev-parse --path-format=absolute` came in 2.31, and `branch --show-current`
+// in 2.22. One setting it passes needs a newer Git and is ignored by an older
+// one, which loses only that hardening: `safe.bareRepository=explicit`
+// (registry.HardenedGitArgs), from 2.38.
 const gitMinimum = "2.36"
 
 // composeMinimum is the oldest Compose docs/getting-started.md promises to work with.
