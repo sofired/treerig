@@ -7,5 +7,5 @@ import (
 	"github.com/sofired/treerig/internal/testenv"
 )
 
-// TestMain strips the caller's Git, treerig, Compose and Docker variables from the test process (testenv.Run).
+// TestMain runs the tests through testenv.Run, so the caller's environment cannot steer what they start.
 func TestMain(m *testing.M) { os.Exit(testenv.Run(m)) }
