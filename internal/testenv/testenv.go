@@ -4,51 +4,22 @@
 // ran `go test` cannot change what a test does.
 //
 // A child that inherits the whole environment inherits a hook's GIT_DIR, which
-// points Git at another repository; GIT_CONFIG_COUNT and its KEY and VALUE
-// entries, which switch on commit.gpgsign; a real TREERIG_HOME or
-// TREERIG_CONTROL_HOME, which points a built treerig at the machine's own
-// worktrees; COMPOSE_FILE and COMPOSE_PROFILES, which change what Compose
+// points Git at another repository; GIT_CONFIG_COUNT and its entries, which can
+// switch on commit.gpgsign; a real TREERIG_HOME, which points a built treerig
+// at the machine's own worktrees; COMPOSE_FILE, which changes what Compose
 // runs; and CDPATH, which makes `cd` print. So a test builds a child's
-// environment here, from an allow-list, and adds what the test itself needs:
+// environment from an allow-list here ([Environ], [DockerEnviron],
+// [GitEnviron], [GoEnviron]) and adds what it needs.
 //
-//   - [Environ]: PATH, HOME, TMPDIR and the locale.
-//   - [DockerEnviron]: Environ, and the variables that say which Docker daemon
-//     to talk to and how to reach it.
-//   - [GitEnviron]: Environ, with the developer's own Git configuration and
-//     Git's prompt turned off.
-//   - [GoEnviron]: Environ, and the variables the go command reads.
+// A process started with no environment of its own inherits the test
+// process's. [Run], the last line of a TestMain, makes that safe: it unsets the
+// names in scrubbed, except the CI switches and the daemon's location. A
+// helper process dispatches in an init function, before Run, because its own
+// variables are TREERIG_* and Run would strip them.
 //
-// A process started with no environment of its own (an exec.Cmd whose Env is
-// nil, a `docker` call) inherits the test process's. [Run], the last line of a
-// TestMain, makes that safe: it unsets in the test process
-//
-//   - CDPATH;
-//   - GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, GIT_INDEX_FILE,
-//     GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_NAMESPACE,
-//     GIT_PREFIX, GIT_IMPLICIT_WORK_TREE, GIT_CEILING_DIRECTORIES,
-//     GIT_DISCOVERY_ACROSS_FILESYSTEM, GIT_QUARANTINE_PATH, GIT_GRAFT_FILE,
-//     GIT_SHALLOW_FILE, GIT_NO_REPLACE_OBJECTS, GIT_REPLACE_REF_BASE,
-//     GIT_EXEC_PATH and GIT_TEMPLATE_DIR, which locate a repository or Git's
-//     own files;
-//   - every GIT_CONFIG* variable;
-//   - every TREERIG_* variable except the TREERIG_TEST_*, TREERIG_SNAPSHOT_*
-//     and TREERIG_REQUIRE_COSIGN switches, which tests and CI jobs read;
-//   - every COMPOSE_* variable, and every DOCKER_* variable except the daemon
-//     ones DockerEnviron passes (DOCKER_HOST, DOCKER_CONTEXT, DOCKER_CONFIG,
-//     DOCKER_CERT_PATH, DOCKER_TLS_VERIFY and DOCKER_API_VERSION).
-//
-// A test binary that re-executes itself as a helper process dispatches to the
-// helper in an init function, before Run, because a helper's own variables are
-// TREERIG_* and Run would strip them. A switch a test reads is named
-// TREERIG_TEST_*.
-//
-// The allow-list and the scrub here are written out in full, and
 // registry.GitEnvironment, the filter treerig runs Git with, is not reused:
-// tests feed that filter hostile values to prove it, and the helper that
-// isolates them must not depend on the code under test.
-//
-// This package is for tests. Library code is handed its environment by the
-// entry point (AGENTS.md).
+// tests feed that filter hostile values, and the helper that isolates them must
+// not depend on the code under test.
 package testenv
 
 import (
@@ -133,12 +104,10 @@ func Environ(extra ...string) []string {
 	return build(base, extra)
 }
 
-// DockerEnviron is Environ with the variables that say which Docker daemon to
-// use and how to reach it (DOCKER_HOST, DOCKER_CONTEXT, DOCKER_CONFIG,
-// DOCKER_CERT_PATH, DOCKER_TLS_VERIFY, DOCKER_API_VERSION and SSH_AUTH_SOCK),
-// for a process that talks to a real daemon: docker and docker compose
-// themselves, and any treerig that runs them. CI's docker-compose-2-24 job
-// finds its Compose plugin through DOCKER_CONFIG, so that one must stay.
+// DockerEnviron is Environ with the daemon's location (daemon), for a process
+// that talks to a real daemon: docker, docker compose, or a treerig that runs
+// them. CI's docker-compose-2-24 job finds its Compose plugin through
+// DOCKER_CONFIG, so that one must stay.
 func DockerEnviron(extra ...string) []string {
 	return build(dockerList, extra)
 }
@@ -221,7 +190,7 @@ func stripped(name string) bool {
 // Run is a TestMain's last line: os.Exit(testenv.Run(m)). It removes from this
 // process's environment what would point Git at another repository, change its
 // configuration, point treerig at a real home, change what Compose runs or
-// what `cd` prints (the package documentation lists the names), then runs the
+// what `cd` prints (the names in scrubbed), then runs the
 // package's tests and returns the exit code. A process the test starts with an
 // environment of its own is not touched by it; this is for what starts without
 // one.
