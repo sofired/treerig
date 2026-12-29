@@ -415,6 +415,12 @@ you rename or remove it in the schema.
   the treerig root and the control home are one directory, claim it first with
   `registrytest.ClaimControlHome`, since treerig adopts only a directory it
   created.
+- A test builds the environment of a process it starts with `testenv.Environ`
+  (or `DockerEnviron`, `GitEnviron`, `GoEnviron`) from `internal/testenv`,
+  never from `os.Environ()`. Every package whose tests start processes has an
+  untagged `TestMain` ending with `os.Exit(testenv.Run(m))`, and a helper
+  process dispatches from an `init` function, before it. A CI switch a test
+  reads is named `TREERIG_TEST_*`.
 - A helper process that must stay alive parks with a `for { time.Sleep(...) }`
   loop, never `select {}` — with nothing else runnable, Go's deadlock
   detector exits a process blocked in `select {}` unless cgo is linked, which

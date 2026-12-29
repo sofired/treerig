@@ -39,6 +39,7 @@ import (
 	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // routerTestRange is where these tests' router allocates the index and ping
@@ -266,8 +267,8 @@ func (w *liveRouter) router(port int, mode string, configure func(*router.Option
 	w.t.Helper()
 	rec := &logger.Recording{}
 	options := router.Options{
-		State: w.state, Port: port, Runner: osrun.NewWithEnviron(os.Environ()), Logger: rec,
-		ProjectName: w.project, LabelNamespace: w.ns, Environ: os.Environ(),
+		State: w.state, Port: port, Runner: osrun.NewWithEnviron(testenv.DockerEnviron()), Logger: rec,
+		ProjectName: w.project, LabelNamespace: w.ns, Environ: testenv.DockerEnviron(),
 		CommandName: "treerig", Home: w.home, ControlHome: w.controlHome,
 		PortRange: routerTestRange, ModeOverride: mode, ClientOS: runtime.GOOS,
 	}
@@ -993,7 +994,7 @@ func TestRouterUpTimesOutOnAHungDocker(t *testing.T) {
 
 	home := registrytest.TempDir(t)
 	svc, err := router.New(router.Options{
-		State: layout.RouterStateFrom(home), Port: freePortForTest(t), Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
+		State: layout.RouterStateFrom(home), Port: freePortForTest(t), Runner: osrun.NewWithEnviron(testenv.Environ()), Logger: logger.Silent{},
 		ProjectName: "treerig-router-test-" + id, ControlHome: filepath.Join(home, "control-home"),
 		Environ:  []string{"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH")},
 		Timeouts: router.Timeouts{Probe: 300 * time.Millisecond, Start: 300 * time.Millisecond},

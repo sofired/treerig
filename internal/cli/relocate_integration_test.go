@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // TestRemoveRelocatesToAStandaloneBinary proves #7 through the real
@@ -52,7 +54,7 @@ func TestRemoveRelocatesToAStandaloneBinary(t *testing.T) {
 
 	cmd := exec.Command(binary, "remove", "--yes", "--dev-teardown")
 	cmd.Dir = checkout
-	cmd.Env = append(os.Environ(), "HOME="+home, "TREERIG_HOME="+treerigHome)
+	cmd.Env = testenv.Environ("HOME="+home, "TREERIG_HOME="+treerigHome)
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()

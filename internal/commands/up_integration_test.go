@@ -38,6 +38,7 @@ import (
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -180,7 +181,7 @@ func (w *upWorld) context(t *testing.T, runner *fakeDockerRunner) (*commands.Com
 	registrytest.WriteScratchSettings(t, root, "")
 	cctx, err := commands.Context(&commands.Env{
 		CommandName: "treerig", Invocation: "treerig up", Logger: log, Getenv: getenv,
-		Environ: os.Environ(), Cwd: w.root, Runner: runner,
+		Environ: testenv.Environ(), Cwd: w.root, Runner: runner,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +192,7 @@ func (w *upWorld) context(t *testing.T, runner *fakeDockerRunner) (*commands.Com
 // runner is a fresh fakeDockerRunner over a real process runner and the
 // world's fake daemon.
 func (w *upWorld) runner() *fakeDockerRunner {
-	return &fakeDockerRunner{Runner: osrun.NewWithEnviron(os.Environ()), docker: w.docker}
+	return &fakeDockerRunner{Runner: osrun.NewWithEnviron(testenv.Environ()), docker: w.docker}
 }
 
 // up runs `up` against a background context, with a fake router and index.

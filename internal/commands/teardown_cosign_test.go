@@ -32,6 +32,7 @@ import (
 	"github.com/sofired/treerig/internal/run/osrun"
 	"github.com/sofired/treerig/internal/semver"
 	"github.com/sofired/treerig/internal/teardown"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // keyPolicy is the test-only policy: verify-blob against a public key, with the
@@ -154,7 +155,7 @@ func (s signer) sign(t *testing.T, checksums []byte) []byte {
 
 // useRealCosign wires f's Env to a real runner and a PATH of just cosign's directory.
 func (f *releaseFixture) useRealCosign(tool cosignTool) {
-	f.env.Runner = osrun.NewWithEnviron(os.Environ())
+	f.env.Runner = osrun.NewWithEnviron(testenv.Environ())
 	f.env.Environ = []string{"PATH=" + filepath.Dir(tool.path), "HOME=" + tool.home}
 	f.cosign = tool.path
 }
@@ -249,7 +250,7 @@ func TestTeardownPinSnapshot(t *testing.T) {
 	release := releasetest.FromDir(t, version, dist)
 	key := newSigner(t, tool)
 	release.Set("checksums.txt.sigstore.json", key.sign(t, release.File("checksums.txt")))
-	f.env.Runner = osrun.NewWithEnviron(os.Environ())
+	f.env.Runner = osrun.NewWithEnviron(testenv.Environ())
 	f.env.Environ = []string{"PATH=" + filepath.Dir(tool.path), "HOME=" + tool.home}
 	f.env.Releases = release.Fetcher()
 	f.env.OS, f.env.Arch = runtime.GOOS, runtime.GOARCH
@@ -310,7 +311,7 @@ func TestTeardownPinSnapshotTampering(t *testing.T) {
 		key := newSigner(t, tool)
 		release.Set("checksums.txt.sigstore.json", key.sign(t, release.File("checksums.txt")))
 		tamper(release)
-		f.env.Runner = osrun.NewWithEnviron(os.Environ())
+		f.env.Runner = osrun.NewWithEnviron(testenv.Environ())
 		f.env.Environ = []string{"PATH=" + filepath.Dir(tool.path), "HOME=" + tool.home}
 		f.env.Releases = release.Fetcher()
 		f.env.OS, f.env.Arch = runtime.GOOS, runtime.GOARCH

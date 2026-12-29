@@ -14,6 +14,7 @@ import (
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run/osrun"
 	"github.com/sofired/treerig/internal/shared"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/text"
 )
 
@@ -42,8 +43,8 @@ func realCheckout(t *testing.T, volume string, log logger.Logger, envFile string
 	stack := shared.New(shared.Options{
 		RepositoryID: repository, LabelNamespace: ns, ControlHome: filepath.Join(parent, "control"),
 		ComposeFile: filepath.Join(dir, "compose.shared.yaml"), ProjectName: "acme",
-		WorktreeRoots: []string{filepath.Join(parent, "acme")}, Environ: os.Environ(),
-		Runner: osrun.NewWithEnviron(os.Environ()), Logger: log,
+		WorktreeRoots: []string{filepath.Join(parent, "acme")}, Environ: testenv.DockerEnviron(),
+		Runner: osrun.NewWithEnviron(testenv.DockerEnviron()), Logger: log,
 	})
 	return stack, parent
 }
@@ -122,7 +123,7 @@ func TestSharedDefinitionIgnoresWorktreeURLVariablesWithRealCompose(t *testing.T
 			RepositoryID: repository, LabelNamespace: ns, ControlHome: filepath.Join(parent, "control"),
 			ComposeFile: filepath.Join(dir, "compose.shared.yaml"), ProjectName: "acme",
 			WorktreeRoots: []string{filepath.Join(parent, "acme")},
-			Environ:       append(os.Environ(), inherited...), Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
+			Environ:       testenv.DockerEnviron(inherited...), Runner: osrun.NewWithEnviron(testenv.DockerEnviron()), Logger: logger.Silent{},
 		})
 		definition, err := stack.ReadDefinition(context.Background())
 		if err != nil {

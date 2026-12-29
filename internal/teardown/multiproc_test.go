@@ -14,6 +14,7 @@ import (
 	"github.com/sofired/treerig/internal/files"
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/teardown"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // helperExitCode is what a writer process exits with when Save fails.
@@ -63,7 +64,7 @@ func TestKilledWriters(t *testing.T) {
 		const writers = 6
 		start := func(id int) *exec.Cmd {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestMultiProcessHelper$")
-			cmd.Env = append(os.Environ(), "MP_CONTROL="+l.ControlHome, "MP_HOME="+home, "MP_ID="+strconv.Itoa(id))
+			cmd.Env = testenv.Environ("MP_CONTROL="+l.ControlHome, "MP_HOME="+home, "MP_ID="+strconv.Itoa(id))
 			cmd.Stderr = os.Stderr
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)

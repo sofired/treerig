@@ -289,7 +289,9 @@ jobs:
   # job). It lives in its own DOCKER_CONFIG directory, exported to the test
   # step, so a test that changes HOME cannot fall back to the runner's Compose;
   # the runner's other plugins (buildx) are still found in the system
-  # directories. No selected test sets DOCKER_CONFIG; backend's
+  # directories. testenv.DockerEnviron (internal/testenv) must keep passing
+  # DOCKER_CONFIG, or the children a test starts fall back to the runner's
+  # Compose. No selected test sets DOCKER_CONFIG; backend's
   # timeout_integration_test.go puts a fake `docker` first on PATH for its own
   # processes only, and that test needs no Compose. Updating Compose is an edit
   # to COMPOSE_VERSION and COMPOSE_SHA256 together.

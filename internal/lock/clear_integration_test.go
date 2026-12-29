@@ -21,6 +21,7 @@ import (
 
 	"github.com/sofired/treerig/internal/lock"
 	"github.com/sofired/treerig/internal/procid"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // startMarkedSurvivor starts a real, long-lived process (`sleep`) carrying
@@ -32,7 +33,7 @@ import (
 func startMarkedSurvivor(t *testing.T, project string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command("sleep", "30")
-	cmd.Env = append(os.Environ(), "COMPOSE_PROJECT_NAME="+project)
+	cmd.Env = testenv.Environ("COMPOSE_PROJECT_NAME=" + project)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

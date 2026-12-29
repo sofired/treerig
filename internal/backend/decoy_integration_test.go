@@ -17,6 +17,7 @@ import (
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -94,7 +95,7 @@ func TestDecoysOnARealDaemon(t *testing.T) {
 	runtime := NewCompose(Options{
 		ComposeFile: "/nonexistent/compose.yaml", ProjectRoot: "/nonexistent", ConfigFile: "/nonexistent/treerig.toml",
 		ProjectName: "decoy", Domain: "decoy.localhost", ControlHome: t.TempDir(),
-		LabelNamespace: decoyNamespace, Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{}, Environ: os.Environ(),
+		LabelNamespace: decoyNamespace, Runner: osrun.NewWithEnviron(testenv.DockerEnviron()), Logger: logger.Silent{}, Environ: testenv.DockerEnviron(),
 	})
 	volume := func(t *testing.T, labels map[string]string) string {
 		name := "treerig-decoy-" + uuid(t)[:8]
@@ -149,7 +150,7 @@ func TestDecoysOnARealDaemon(t *testing.T) {
 		labels[brand.FormatLabel(decoyNamespace)] = "2"
 		newer := container(t, labels)
 		current := container(t, ownership())
-		found, err := docker.FindNewerFormats(ctx, osrun.NewWithEnviron(os.Environ()), []string{
+		found, err := docker.FindNewerFormats(ctx, osrun.NewWithEnviron(testenv.DockerEnviron()), []string{
 			brand.ManagedLabel(decoyNamespace) + "=true", brand.WorktreeLabel(decoyNamespace) + "=" + ref.WorktreeID,
 		}, brand.FormatLabel(decoyNamespace), 1, true, time.Minute)
 		if err != nil || len(found) != 1 || found[0].Kind != "container" || found[0].Found != "2" || !strings.HasPrefix(newer, found[0].ID) {
@@ -167,7 +168,7 @@ func TestDecoysOnARealDaemon(t *testing.T) {
 		}
 		dockerRun(t, append(args, base, name)...)
 		t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", "--force", name).Run() })
-		found, err := docker.FindNewerFormats(ctx, osrun.NewWithEnviron(os.Environ()), []string{
+		found, err := docker.FindNewerFormats(ctx, osrun.NewWithEnviron(testenv.DockerEnviron()), []string{
 			brand.ManagedLabel(decoyNamespace) + "=true", brand.WorktreeLabel(decoyNamespace) + "=" + ref.WorktreeID,
 		}, brand.FormatLabel(decoyNamespace), 1, true, time.Minute)
 		if err != nil || len(found) != 1 || found[0].Kind != "image" || found[0].Found != "2" {

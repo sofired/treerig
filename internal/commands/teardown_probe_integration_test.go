@@ -17,6 +17,7 @@ import (
 	"github.com/sofired/treerig/internal/commands"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // hangStub is a program that records its pid and then never answers.
@@ -72,7 +73,7 @@ func TestTeardownProbeTimesOut(t *testing.T) {
 	if err := f.pin(options); err != nil {
 		t.Fatal(err)
 	}
-	f.env.Runner = osrun.NewWithEnviron(os.Environ())
+	f.env.Runner = osrun.NewWithEnviron(testenv.Environ())
 	defer commands.SetProbeTimeoutForTest(time.Second)()
 
 	start := time.Now()

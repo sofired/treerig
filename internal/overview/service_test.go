@@ -29,6 +29,7 @@ import (
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/worktree"
 	"github.com/sofired/treerig/internal/worktreestate"
 )
@@ -943,7 +944,7 @@ func TestServiceRefreshTimesOutOnAHungDocker(t *testing.T) {
 		Lock:        lock.Scope{Target: filepath.Join(t.TempDir(), "lock"), Description: "shared router"},
 		Registry:    &fakeRegistry{registrations: []registry.RegisteredWorktree{regs[0]}},
 		Identities:  &fakeIdentities{},
-		Runner:      osrun.NewWithEnviron(os.Environ()),
+		Runner:      osrun.NewWithEnviron(testenv.Environ()),
 		Logger:      log,
 		// Well short of osrun's own default kill grace, so this test does
 		// not wait long, and well short of the 10s ceiling below it is

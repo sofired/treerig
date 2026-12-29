@@ -6,10 +6,10 @@ package osrun
 // under a real pty, exactly as issue #104 asks. Since fd 0's terminal-ness
 // and foreground group are properties of *this process*, not something a
 // mock can stand in for, the "treerig" side of each scenario is this same
-// test binary, re-executed under TREERIG_PTY_HELPER=1 (a package-scoped
-// TestMain, the same pattern os/exec's own tests use for a helper process)
-// so it runs with the pty as its own real fd 0 and reports what
-// osrun.NewWithEnviron(os.Environ()).Run() did to a result file, since the pty's own stream is
+// test binary, re-executed under TREERIG_PTY_HELPER=1 (dispatched from an
+// init function, the same pattern os/exec's own tests use for a helper
+// process) so it runs with the pty as its own real fd 0 and reports what
+// osrun.NewWithEnviron(testenv.Environ()).Run() did to a result file, since the pty's own stream is
 // busy carrying the interactive child's own terminal session.
 
 import (
@@ -34,21 +34,22 @@ import (
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/run/ptytest"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // argSep joins TREERIG_PTY_ARGS entries: a unit separator, so an argument
 // containing a space or comma still round-trips exactly.
 const argSep = "\x1f"
 
-// TestMain lets this test binary also serve as the "treerig" stand-in these
-// tests run under a pty: with TREERIG_PTY_HELPER=1 it runs one
-// osrun.NewWithEnviron(os.Environ()).Run(Output: Interactive) call and exits, never entering the
-// normal test machinery.
-func TestMain(m *testing.M) {
+// init lets this test binary also serve as the "treerig" stand-in these tests
+// run under a pty: with TREERIG_PTY_HELPER=1 it runs one
+// osrun.NewWithEnviron(testenv.Environ()).Run(Output: Interactive) call and
+// exits, never entering the normal test machinery. It runs before TestMain and
+// testenv.Run, which would strip the helper's TREERIG_* variables.
+func init() {
 	if os.Getenv("TREERIG_PTY_HELPER") == "1" {
 		os.Exit(ptyHelperMain())
 	}
-	os.Exit(m.Run())
 }
 
 // ptyResult is what a helper process reports about its one Run call, read
@@ -89,7 +90,7 @@ func ptyHelperMain() int {
 	lc.Start()
 	ctx := run.WithRepeated(lc.Context(), lc.Repeated())
 
-	result, runErr := NewWithEnviron(os.Environ()).Run(ctx, run.Spec{
+	result, runErr := NewWithEnviron(testenv.Environ()).Run(ctx, run.Spec{
 		// AllowFailure: an interactive session's own exit code or death by
 		// signal is not treerig's failure to report — Failure's "Command
 		// failed (…)" wrapping is for a command whose success or failure
@@ -119,7 +120,7 @@ func ptyHelperMain() int {
 // binary needs: which command to run interactively, and where to leave its
 // result.
 func helperEnv(resultPath, command string, args []string, killAfter time.Duration) []string {
-	env := append(os.Environ(),
+	env := testenv.Environ(
 		"TREERIG_PTY_HELPER=1",
 		"TREERIG_PTY_RESULT="+resultPath,
 		"TREERIG_PTY_CMD="+command,

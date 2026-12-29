@@ -34,6 +34,7 @@ import (
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 const walkCompose = `services:
@@ -185,7 +186,7 @@ func newWalkFixture(t *testing.T, namePrefix, branch, tomlBody, compose string) 
 	w.state = state
 	w.env = &commands.Env{
 		CommandName: "treerig", Invocation: "treerig up", Logger: logger.Silent{}, Getenv: getenv,
-		Environ: os.Environ(), Cwd: w.checkout, Runner: osrun.NewWithEnviron(os.Environ()), OS: runtime.GOOS,
+		Environ: testenv.DockerEnviron(), Cwd: w.checkout, Runner: osrun.NewWithEnviron(testenv.DockerEnviron()), OS: runtime.GOOS,
 		// `up` waits for the test router to load its routes. A service that
 		// never answers does not hold a test: the router answers 502 once the
 		// route is loaded, and that ends the wait.
@@ -204,7 +205,7 @@ func newWalkFixture(t *testing.T, namePrefix, branch, tomlBody, compose string) 
 	registrytest.WriteScratchSettings(t, home, "")
 	w.svc, err = router.New(router.Options{
 		State: state, Port: w.port, Runner: w.env.Runner, Logger: logger.Silent{},
-		ProjectName: project, LabelNamespace: w.namespace, Environ: os.Environ(),
+		ProjectName: project, LabelNamespace: w.namespace, Environ: testenv.DockerEnviron(),
 		CommandName: "treerig", Home: home, ControlHome: w.controlHome,
 		Registrations: commands.Registrations(w.controlHome), SharedRegistrations: commands.SharedRegistrations(w.controlHome), PortRange: walkRouterRange,
 		ClientOS: runtime.GOOS,

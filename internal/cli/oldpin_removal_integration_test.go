@@ -34,6 +34,7 @@ import (
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/registry/registrytest"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // oldPinCompose is a Compose project of one service, with a volume. Compose
@@ -70,7 +71,7 @@ func oldPinGitOutput(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = testenv.GitEnviron()
 	output, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -171,15 +172,15 @@ func oldPinRepository(t *testing.T, mainDir, config string) {
 }
 
 // oldPinEnvironment is the environment every run of the test gets: its own
-// treerig root, control home and HOME, and the Docker variables of the
-// process, so that a run reaches the daemon the test checked.
+// treerig root, control home and HOME, and the rest of testenv.DockerEnviron,
+// so that a run reaches the daemon the test checked.
 func oldPinEnvironment(treerigHome, controlHome, home string) map[string]string {
-	env := map[string]string{"TREERIG_HOME": treerigHome, "TREERIG_CONTROL_HOME": controlHome, "HOME": home}
-	for _, name := range []string{"DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"} {
-		if value, ok := os.LookupEnv(name); ok {
-			env[name] = value
-		}
+	env := map[string]string{}
+	for _, entry := range testenv.DockerEnviron() {
+		name, value, _ := strings.Cut(entry, "=")
+		env[name] = value
 	}
+	env["TREERIG_HOME"], env["TREERIG_CONTROL_HOME"], env["HOME"] = treerigHome, controlHome, home
 	return env
 }
 

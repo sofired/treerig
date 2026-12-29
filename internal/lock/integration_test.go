@@ -35,6 +35,7 @@ import (
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/run/osrun"
 	"github.com/sofired/treerig/internal/stateformat"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 const (
@@ -55,11 +56,13 @@ const (
 	markerWorktreeEnv = "TREERIG_LOCK_HELPER_MARKER_WORKTREE"
 )
 
-func TestMain(m *testing.M) {
+// init runs this test binary as a helper role, if one is named, and exits,
+// before TestMain and testenv.Run, which would strip the helper's TREERIG_*
+// variables.
+func init() {
 	if role := os.Getenv(roleEnv); role != "" {
 		os.Exit(runHelper(role))
 	}
-	os.Exit(m.Run())
 }
 
 // parkTimeout bounds park, well above the longest test's own needs, so a
@@ -174,7 +177,7 @@ func runHolderWithGrandchild(grandchildRole string) int {
 			}
 			childEnv := buildChildEnv(grandchildRole, os.Getenv(nextReadyFileEnv), os.Getenv(markerWorktreeEnv))
 			go func() {
-				_, _ = osrun.NewWithEnviron(os.Environ()).Run(ctx, run.Spec{
+				_, _ = osrun.NewWithEnviron(testenv.Environ()).Run(ctx, run.Spec{
 					Command: self, Env: childEnv, InheritLocks: true, AllowFailure: true,
 				})
 			}()
@@ -187,31 +190,15 @@ func runHolderWithGrandchild(grandchildRole string) int {
 	return 1
 }
 
-// buildChildEnv is a fresh environment for a helper this process spawns:
-// this process's own environment, with every helper-protocol variable
-// stripped and replaced, so a child never inherits a stale role or target.
+// buildChildEnv is a fresh environment for a helper this process spawns: the
+// test allow-list and the child's own helper-protocol variables, so a child
+// never inherits a stale role or target.
 func buildChildEnv(role, readyFile, markerWorktreeID string) []string {
-	env := filterEnv(os.Environ(), roleEnv, targetEnv, readyFileEnv, nextReadyFileEnv, grandchildReadyFileEnv, markerWorktreeEnv)
-	env = append(env, roleEnv+"="+role, readyFileEnv+"="+readyFile)
+	env := []string{roleEnv + "=" + role, readyFileEnv + "=" + readyFile}
 	if markerWorktreeID != "" {
 		env = append(env, "TREERIG_WORKTREE_ID="+markerWorktreeID)
 	}
-	return env
-}
-
-// filterEnv drops every entry of env whose key matches one of keys.
-func filterEnv(env []string, keys ...string) []string {
-	out := make([]string, 0, len(env))
-next:
-	for _, entry := range env {
-		for _, key := range keys {
-			if strings.HasPrefix(entry, key+"=") {
-				continue next
-			}
-		}
-		out = append(out, entry)
-	}
-	return out
+	return testenv.Environ(env...)
 }
 
 // reportReadyFile writes this process's PID to path atomically (temp file,
@@ -245,14 +232,13 @@ func runChainHolder() int {
 		return 2
 	}
 	heldCtx := lock.WithHeld(ctx, lk)
-	middleEnv := filterEnv(os.Environ(), roleEnv, targetEnv, readyFileEnv, nextReadyFileEnv, grandchildReadyFileEnv)
-	middleEnv = append(middleEnv,
+	middleEnv := testenv.Environ(
 		roleEnv+"=chain-middle",
 		readyFileEnv+"="+os.Getenv(nextReadyFileEnv),
 		grandchildReadyFileEnv+"="+os.Getenv(grandchildReadyFileEnv),
 	)
 	go func() {
-		_, _ = osrun.NewWithEnviron(os.Environ()).Run(heldCtx, run.Spec{
+		_, _ = osrun.NewWithEnviron(testenv.Environ()).Run(heldCtx, run.Spec{
 			Command: self, Env: middleEnv, InheritLocks: true, AllowFailure: true,
 		})
 	}()
@@ -278,8 +264,7 @@ func runChainMiddle() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	grandchildEnv := filterEnv(os.Environ(), roleEnv, readyFileEnv, targetEnv, nextReadyFileEnv, grandchildReadyFileEnv)
-	grandchildEnv = append(grandchildEnv, roleEnv+"=chain-grandchild", readyFileEnv+"="+os.Getenv(grandchildReadyFileEnv))
+	grandchildEnv := testenv.Environ(roleEnv+"=chain-grandchild", readyFileEnv+"="+os.Getenv(grandchildReadyFileEnv))
 	cmd := exec.Command(self)
 	cmd.Env = grandchildEnv
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -381,7 +366,7 @@ func startHelper(t *testing.T, target, role string, extraEnv ...string) (*exec.C
 		t.Fatal(err)
 	}
 	cmd := exec.Command(self)
-	cmd.Env = append(append(os.Environ(), roleEnv+"="+role, targetEnv+"="+target), extraEnv...)
+	cmd.Env = testenv.Environ(append([]string{roleEnv + "=" + role, targetEnv + "=" + target}, extraEnv...)...)
 	cmd.ExtraFiles = []*os.File{readW}
 	cmd.Stderr = os.Stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

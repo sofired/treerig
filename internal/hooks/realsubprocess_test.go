@@ -17,6 +17,7 @@ import (
 	"github.com/sofired/treerig/internal/hooks"
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -38,7 +39,7 @@ func TestRunHookOverARealSubprocess(t *testing.T) {
 			Ref:    worktree.Ref{RepositoryID: "repo-a", WorktreeID: "wt-1", Slug: "feature-login"},
 			Hooks:  config.Hooks{Prepare: &script},
 			Logger: logger.Silent{},
-			Runner: osrun.NewWithEnviron(os.Environ()),
+			Runner: osrun.NewWithEnviron(testenv.Environ()),
 		}
 		ran, err := hooks.RunHook(context.Background(), config.Prepare, hctx, hooks.RunOptions{})
 		if ran {

@@ -9,9 +9,9 @@ import (
 
 // RequireIsolatedRouterState fails t immediately if getenv would resolve
 // the same router state directory (internal/layout.RouterState) as the
-// real, unmodified process environment does — the treerig root a real
-// `treerig router up` on this account uses (`$TREERIG_HOME/router`, or
-// `~/.treerig/router` when `TREERIG_HOME` is unset).
+// test process's own environment does: the treerig root a `treerig router
+// up` with no override uses, `~/.treerig/router`, since testenv.Run has
+// already removed a TREERIG_HOME of the shell that ran the tests.
 //
 // Every integration test that builds a CommandContext or spawns the real
 // binary for a verb that can reach the shared router (up, down, worktree
