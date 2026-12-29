@@ -503,8 +503,8 @@ uses an in-repo renderer.
   a pseudo-terminal pass `--progress=plain`.
 - **Prompts** need stdin and stderr to be terminals and `CI` to be unset;
   otherwise the command says why and to pass `--yes` (`Cannot ask for
-  confirmation: CI is set. Pass --yes to remove feature-x.`, or `... without a
-  terminal ...`).
+  confirmation: CI is set. Pass --yes to remove feature-x.myapp.localhost.`, or
+  `... without a terminal ...`).
 - **Cooked mode only.** Nothing puts the terminal in raw mode, so Ctrl-C stays a
   SIGINT to the foreground process group and the signal handling and exit
   codes in [output-and-exit-codes.md](../output-and-exit-codes.md) hold.
@@ -1151,8 +1151,9 @@ command, since one exec can't loop over several worktrees.
   `doctor` don't treat the leftover lock files as orphans; a test crashes
   between the two steps and checks both.
 - **Without a terminal and without `--yes`**: `[treerig] ERROR: Cannot ask for
-  confirmation without a terminal. Pass --yes to remove feature-x.` With
-  `--yes`, the plan is still printed to stderr, as a record.
+  confirmation without a terminal. Pass --yes to remove
+  feature-x.myapp.localhost.` With `--yes`, the plan is still printed to stderr,
+  as a record.
 - **With a pin**, one line says so: `Removing with the pinned treerig 0.1.0.`
   The digest path and the second pinned-binary line go to `-v`.
 - **The worktree you are in**: the last line is `You were in it. Run: cd

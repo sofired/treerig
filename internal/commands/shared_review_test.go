@@ -48,13 +48,19 @@ func (w *sharedWorld) volumesOf() []string {
 	return w.Docker.Find("volume", map[string]string{})
 }
 
-// confirming is an Env whose terminal answers phrase, writing the question to
+// confirming is an Env whose terminal types answer, writing the question to
 // the buffer it returns; before, when set, runs as the answer is read.
-func confirming(phrase string, before func()) (*commands.Env, *bytes.Buffer) {
+func confirming(answer string, before func()) (*commands.Env, *bytes.Buffer) {
 	question := &bytes.Buffer{}
 	return &commands.Env{
-		CommandName: "treerig", StdinIsTTY: true, Stderr: question,
-		Stdin: &answerReader{answer: phrase + "\n", before: before},
+		CommandName: "treerig", StdinIsTTY: true, StderrIsTTY: true, Stderr: question,
+		Getenv: func(name string) (string, bool) {
+			if name == "NO_COLOR" {
+				return "1", true
+			}
+			return "", false
+		},
+		Stdin: &answerReader{answer: answer + "\n", before: before},
 	}, question
 }
 
@@ -256,14 +262,14 @@ func TestSharedDownVolumesScope(t *testing.T) {
 		if anonymous == "" {
 			t.Fatal("the cache has no anonymous volume")
 		}
-		env, question := confirming("remove acme shared services", nil)
+		env, question := confirming("y", nil)
 		if err := commands.SharedDownWithContext(context.Background(), tc.CommandContext, env, commands.SharedDownOptions{Volumes: true}); err != nil {
 			t.Fatalf("shared down --volumes: %v", err)
 		}
 		if w.Docker.Exists("volume", anonymous) {
 			t.Error("the anonymous volume survived")
 		}
-		for _, want := range []string{"containers:", "networks:", "volumes:", "_mailbox", "_cachevol", anonymous + " (anonymous)", "pinned loopback ports (", "Type this exact phrase"} {
+		for _, want := range []string{"containers:", "networks:", "volumes:", "_mailbox", "_cachevol", anonymous + " (anonymous)", "pinned loopback ports (", "Delete the data of acme's shared services? [y/N] "} {
 			if !strings.Contains(question.String(), want) {
 				t.Errorf("the prompt lacks %q:\n%s", want, question)
 			}
@@ -271,6 +277,22 @@ func TestSharedDownVolumesScope(t *testing.T) {
 		// Names, not counts.
 		if strings.Contains(question.String(), "3 volume") {
 			t.Errorf("the prompt counts volumes:\n%s", question)
+		}
+	})
+
+	t.Run("an answer that is not y or yes removes nothing, and the plan names the project", func(t *testing.T) {
+		w, tc, _ := setup(t)
+		before, containers := w.volumesOf(), len(w.sharedResources()["container"])
+		env, question := confirming("no", nil)
+		err := commands.SharedDownWithContext(context.Background(), tc.CommandContext, env, commands.SharedDownOptions{Volumes: true})
+		if err == nil || err.Error() != "Cancelled; nothing changed." {
+			t.Fatalf("err = %v, want the cancellation", err)
+		}
+		if got := w.volumesOf(); !slices.Equal(got, before) || len(w.sharedResources()["container"]) != containers {
+			t.Fatalf("something was removed: volumes %v, were %v", got, before)
+		}
+		if got := question.String(); !strings.HasPrefix(got, "This will permanently remove acme shared services, including their data:\n") || !strings.HasSuffix(got, "\nDelete the data of acme's shared services? [y/N] ") {
+			t.Fatalf("shown %q", got)
 		}
 	})
 
@@ -291,7 +313,7 @@ func TestSharedDownRefusesWhenThePlanGrewWhileYouDecided(t *testing.T) {
 	tc := w.context("")
 	result := w.mustUp(t, tc)
 	var extra string
-	env, question := confirming("remove acme shared services", func() {
+	env, question := confirming("y", func() {
 		// Another shared volume appears while the prompt is up.
 		labels := map[string]string{
 			brand.ManagedLabel(brand.LabelNamespace): "true", brand.RepositoryLabel(brand.LabelNamespace): result.Registration.RepositoryID,

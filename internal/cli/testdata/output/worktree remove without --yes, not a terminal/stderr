@@ -1,3 +1,3 @@
 Running the pinned teardown binary FIXTURE/control/teardown/DIGEST (release golden-pin) to remove this worktree.
 Running as the pinned teardown binary (version 0.0.0-dev).
-[treerig] ERROR: Interactive confirmation required: "feature-login.acme.localhost".
+[treerig] ERROR: Cannot ask for confirmation without a terminal. Pass --yes to remove feature-login.acme.localhost.

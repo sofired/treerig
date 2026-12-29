@@ -570,9 +570,9 @@ func (blockingFetcher) Get(ctx context.Context, _ string, _ int64) ([]byte, erro
 func portOf(url string) string { return url[strings.LastIndex(url, ":")+1:] }
 
 func TestTeardownPinReleasePlan(t *testing.T) {
-	t.Run("shows the plan after verification, and pins on the phrase", func(t *testing.T) {
+	t.Run("shows the plan after verification, and pins on y", func(t *testing.T) {
 		f := newReleaseFixture(t, "1.2.3")
-		f.terminal("pin teardown binary\n")
+		f.terminal("y\n")
 		options := f.options()
 		options.Yes = false
 		if err := f.pin(options); err != nil {
@@ -585,8 +585,8 @@ func TestTeardownPinReleasePlan(t *testing.T) {
 			"  signer    https://github.com/sofired/treerig/.github/workflows/release.yml@refs/tags/v1.2.3  (cosign verified)\n" +
 			"  cosign    " + f.cosign + "  (3.0.6)\n" +
 			"  platform  linux_amd64  sha256 " + binary + "\n" +
-			"  `treerig remove` will run this binary instead of the build you invoke.\n\n" +
-			"Type this exact phrase to continue:\n\n  pin teardown binary\n\n> "
+			"  `treerig remove` will run this binary instead of the build you invoke.\n" +
+			"Pin this build for worktree removal? [y/N] "
 		if f.stderr.String() != want {
 			t.Fatalf("plan:\n%s\nwant:\n%s", f.stderr.String(), want)
 		}
@@ -605,7 +605,7 @@ func TestTeardownPinReleasePlan(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.env.Environ = []string{"PATH=" + shims}
-		f.terminal("pin teardown binary\n")
+		f.terminal("y\n")
 		options := f.options()
 		options.Yes = false
 		if err := f.pin(options); err != nil {
@@ -620,12 +620,12 @@ func TestTeardownPinReleasePlan(t *testing.T) {
 		}
 	})
 
-	t.Run("a wrong phrase cancels after the download, and nothing is written", func(t *testing.T) {
+	t.Run("an answer that is not y or yes cancels after the download, and nothing is written", func(t *testing.T) {
 		f := newReleaseFixture(t, "1.2.3")
-		f.terminal("yes\n")
+		f.terminal("\n")
 		options := f.options()
 		options.Yes = false
-		wantRefusal(t, f.pin(options), "Confirmation did not match; operation cancelled.")
+		wantRefusal(t, f.pin(options), "Cancelled; nothing changed.")
 		f.wantNothingPinned(t)
 	})
 
@@ -633,14 +633,14 @@ func TestTeardownPinReleasePlan(t *testing.T) {
 		f := newReleaseFixture(t, "1.2.3")
 		options := f.options()
 		options.Yes = false
-		wantRefusal(t, f.pin(options), `Interactive confirmation required: "pin teardown binary".`)
+		wantRefusal(t, f.pin(options), "Cannot ask for confirmation without a terminal. Pass --yes to pin this build for worktree removal.")
 		f.wantNothingPinned(t)
 	})
 
 	t.Run("names the release it replaces, and a downgrade", func(t *testing.T) {
 		f := newReleaseFixture(t, "1.2.3")
 		f.releasePin(t, "1.3.0", "a newer release")
-		f.terminal("pin teardown binary\n")
+		f.terminal("y\n")
 		options := f.options()
 		options.Yes = false
 		if err := f.pin(options); err != nil {

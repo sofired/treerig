@@ -94,6 +94,14 @@ release may change commands, output and exit codes. [Upgrading to
   is wrong and what to do
   ([#356](https://github.com/sofired/treerig/pull/356);
   [upgrading](docs/upgrading-to-1.0.md#the-treerig-root)).
+- `remove`, `shared down --volumes` and `teardown pin` ask a `[y/N]` question
+  (`Remove feature-login.acme.localhost? [y/N]`) where they asked for a typed
+  hostname or phrase: only `y` or `yes` followed by Enter goes ahead, anything else
+  prints `Cancelled; nothing changed.` and exits 1, and what was typed before
+  the question is discarded. A prompt needs stdin and stderr to be terminals and
+  `CI` unset, or the command says to pass `--yes`, which now prints the plan too
+  ([#358](https://github.com/sofired/treerig/pull/358);
+  [upgrading](docs/upgrading-to-1.0.md#confirmations)).
 
 ### Added
 

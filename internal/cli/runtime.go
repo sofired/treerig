@@ -16,6 +16,7 @@ import (
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/releasefetch"
 	"github.com/sofired/treerig/internal/run"
+	"github.com/sofired/treerig/internal/run/osrun"
 )
 
 // newRunner builds the runner every leaf action gets as commands.Env.Runner.
@@ -96,11 +97,36 @@ func envBuilder(commandName, invocation string, console *logger.Console, getenv 
 			Releases:    releases,
 			PasswdHome:  passwdHome,
 		}
+		// Nil unless stdin is a file, and then on its descriptor, which is the
+		// one the prompt reads from.
+		env.DiscardInput = discardInputOf(stdin)
 		// Set apart: a nil *http.Client in the interface field is not nil.
 		if routeClient != nil {
 			env.RouteClient = routeClient
 		}
 		return env, nil
+	}
+}
+
+// discardInputOf is commands.Env.DiscardInput for stdin: the terminal flush
+// on the descriptor the prompt reads from, when stdin is a file, and nil for
+// any other reader, which has no terminal queue to flush. cli.Main's in-process
+// tests hand it strings.Readers, so only cmd/treerig's os.Stdin gets one.
+func discardInputOf(stdin io.Reader) func() error {
+	file, ok := stdin.(*os.File)
+	if !ok || file == nil {
+		return nil
+	}
+	return func() error {
+		conn, err := file.SyscallConn()
+		if err != nil {
+			return err
+		}
+		var flushErr error
+		if err := conn.Control(func(fd uintptr) { flushErr = osrun.DiscardInput(int(fd)) }); err != nil {
+			return err
+		}
+		return flushErr
 	}
 }
 

@@ -158,6 +158,13 @@ ends with the status of the signal that ended it: 130 for Ctrl-C, 143 for
 SIGTERM, 129 for SIGHUP. A `dev` whose output closes exits 0 ([Closed
 output](#closed-output)).
 
+The exception is a `[y/N]` confirmation answered with anything but `y` or `yes`,
+or with the end of input. It prints the notice
+`Cancelled; nothing changed.` with no `[treerig] ERROR:` prefix, and exits 1.
+Ctrl-C at the question ends the command by SIGINT (130 in a shell) and prints no
+notice. A command that cannot ask, for want of a terminal or with `CI` set, is
+an ordinary failure that says to pass `--yes`.
+
 ## Closed output
 
 A stream is closed when its reader has exited or closed the descriptor, as

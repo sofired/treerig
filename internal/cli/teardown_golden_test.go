@@ -9,8 +9,8 @@ package cli_test
 // platform and the clock scrubbed from what they print, so the same fixture
 // holds on Linux and macOS.
 //
-//	pin-file-plan                  the confirmation screen and the success line, typed on a terminal
-//	pin-file-yes                   --yes: no plan, the success line only
+//	pin-file-plan                  the plan, the [y/N] question and the success line, answered on a terminal
+//	pin-file-yes                   --yes: the plan as a record, no question, the success line
 //	pin-file-sha-mismatch          the digest given is not the file's
 //	pin-file-not-executable        the digest matches, but the file is empty, not an executable
 //	status-no-pin[-json]           nothing pinned: empty stdout (or {"pinned": false}), exit 1
@@ -87,6 +87,15 @@ func (g teardownGolden) getenv(key string) (string, bool) {
 		return g.treerigHome, true
 	}
 	return "", false
+}
+
+// getenvWithoutColour is getenv with NO_COLOR set, so a question written to a
+// terminal that is only pretended carries no escape codes.
+func (g teardownGolden) getenvWithoutColour(key string) (string, bool) {
+	if key == "NO_COLOR" {
+		return "1", true
+	}
+	return g.getenv(key)
 }
 
 // control is the scratch control home's layout.
@@ -189,16 +198,16 @@ type teardownPinCase struct {
 // teardownPinCases lists every TestTeardownPinGolden case.
 func teardownPinCases() []teardownPinCase {
 	return []teardownPinCase{
-		// The plan is shown only on a terminal, which cli.Main cannot give a
-		// test: the command runs in process with an Env that has one, writing
+		// The question is asked only on a terminal, which cli.Main cannot give
+		// a test: the command runs in process with an Env that has one, writing
 		// to the same logger the CLI would. Nothing echoes the typed answer
-		// here, so the success line follows the "> " prompt on one line.
+		// here, so the success line follows the "[y/N] " question on one line.
 		{"pin-file-plan", func(t *testing.T, g teardownGolden) (string, string, int) {
 			var stdout, stderr bytes.Buffer
 			env := &commands.Env{
-				CommandName: "treerig", Logger: logger.NewConsole("treerig", &stdout, &stderr), Getenv: g.getenv,
+				CommandName: "treerig", Logger: logger.NewConsole("treerig", &stdout, &stderr), Getenv: g.getenvWithoutColour,
 				OS: runtime.GOOS, Arch: runtime.GOARCH, Cwd: g.base,
-				Stdin: strings.NewReader("pin teardown binary\n"), StdinIsTTY: true, Stderr: &stderr,
+				Stdin: strings.NewReader("y\n"), StdinIsTTY: true, Stderr: &stderr, StderrIsTTY: true,
 			}
 			err := commands.TeardownPin(context.Background(), env, commands.TeardownPinOptions{
 				File: g.file, SHA256: g.digest, Release: "my-build",

@@ -66,6 +66,9 @@ type treerigOptions struct {
 	// timeout, when set, kills a run that takes longer; a gate that exec-ed
 	// itself in a loop would otherwise hang the suite.
 	timeout time.Duration
+	// stdin, when set, is what the process reads on its standard input, which
+	// is a pipe, not a terminal; empty gives it /dev/null.
+	stdin string
 }
 
 // runTreerig runs binary with args in cwd, giving it TREERIG_HOME under cwd and
@@ -101,6 +104,9 @@ func runTreerig(t *testing.T, binary, cwd string, args []string, opts treerigOpt
 	}
 	cmd.Dir = cwd
 	cmd.Env = env
+	if opts.stdin != "" {
+		cmd.Stdin = strings.NewReader(opts.stdin)
+	}
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	code := 0

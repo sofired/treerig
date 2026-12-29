@@ -9,8 +9,8 @@
 // written down once.
 //
 // The process under test is always the pty's session leader, started with
-// pty.Start, so its pid is also its process group id: every function taking
-// a helperPid means that.
+// pty.Start or StartQueued, so its pid is also its process group id: every
+// function taking a helperPid means that.
 package ptytest
 
 import (
@@ -18,13 +18,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"weak"
 
+	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 )
 
@@ -101,6 +104,42 @@ func (o *output) read(ptmx *os.File) {
 			return
 		}
 	}
+}
+
+// StartQueued starts cmd as the session leader of a new pty, as pty.Start does
+// (the terminal becomes only the streams cmd leaves nil), but first types
+// queued on the master side: the terminal already holds it when the process
+// begins, so it is waiting in the input queue before the process could have
+// asked for anything. A program that discards unread input before it asks a
+// question never sees it. It returns the master side, which the caller closes.
+func StartQueued(cmd *exec.Cmd, queued string) (*os.File, error) {
+	ptmx, tty, err := pty.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tty.Close() }()
+	if _, err := ptmx.WriteString(queued); err != nil {
+		_ = ptmx.Close()
+		return nil, err
+	}
+	if cmd.Stdin == nil {
+		cmd.Stdin = tty
+	}
+	if cmd.Stdout == nil {
+		cmd.Stdout = tty
+	}
+	if cmd.Stderr == nil {
+		cmd.Stderr = tty
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setsid, cmd.SysProcAttr.Setctty = true, true
+	if err := cmd.Start(); err != nil {
+		_ = ptmx.Close()
+		return nil, err
+	}
+	return ptmx, nil
 }
 
 // ReadUntil waits up to 10s for want to appear in ptmx's output after

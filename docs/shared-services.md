@@ -223,8 +223,9 @@ sets its own), re-verifies each resource before it removes it, and never goes
 through any worktree's Compose file. It does not ask whether worktrees are
 using the service: it is the explicit stop, and says how many were left
 without one. It is the only way a shared service's data is deleted; `--volumes`
-asks for a typed confirmation (the phrase it prints, as `remove` does)
-that lists the volumes by name, and `--yes` skips it. Without names it removes
+asks `Delete the data of <project>'s shared services? [y/N]` after a plan that
+lists the volumes by name, and `--yes` skips the question but still prints the
+plan on stderr, as a record of what goes. Without names it removes
 every volume of the shared stack, mounted or not. With names it removes only
 the volumes a selected container mounts, so a stopped sibling's data is kept;
 anonymous volumes (Compose's `/data` without a name) go too, but only those of

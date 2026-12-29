@@ -235,7 +235,7 @@ uses that name.) The usage line shows the three forms as `(--release X.Y.Z |
 the full `--file` triple does not fit the 80-column usage line.
 
 There is no `unpin`: deleting `<control home>/teardown/` does it. `--yes` is
-"skip the confirmation phrase", as on `worktree remove`.
+"skip the confirmation question", as on `remove`.
 
 ### Sources
 
@@ -477,11 +477,14 @@ timeout reads `10 minutes`.
 
 ### Approval
 
-`pin` reuses `confirm` (prompt.go): the plan on stderr, then `Type this exact
-phrase to continue:` with the phrase `pin teardown binary`. Without a terminal it
-refuses with `Interactive confirmation required: "pin teardown binary".`; a wrong
-answer gives `Confirmation did not match; operation cancelled.` Values from the
-network or the file system go through `text.Printable`.
+`pin` reuses `confirm` (prompt.go): the plan on stderr, then `Pin this build for
+worktree removal? [y/N]`; only `y` or `yes` followed by Enter pins. Without a
+terminal it refuses with `Cannot ask for confirmation without a terminal. Pass
+--yes to pin this build for worktree removal.`, and with `CI` set it refuses
+with `Cannot ask for confirmation: CI is set. Pass --yes to ...`; any other
+answer gives `Cancelled; nothing changed.` and exit 1.
+`--yes` skips the question and still prints the plan. Values from the network or
+the file system go through `text.Printable`.
 
 A release pin's plan:
 

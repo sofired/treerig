@@ -161,7 +161,7 @@ the machine (`treerig list --all` prints the same list).
 **5. Clean up when you're done:**
 
 ```bash
-treerig worktree remove   # asks you to type the hostname, then removes what the worktree created
+treerig remove   # asks "Remove <hostname>? [y/N]", then removes what the worktree created
 cd - && git worktree remove ../myapp.feature-x
 ```
 

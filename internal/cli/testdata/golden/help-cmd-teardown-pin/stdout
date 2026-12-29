@@ -15,7 +15,7 @@ bytes are stored in the control home. With --file, no signature is checked and
 cosign is not run; --release is then a label for the pin. Nothing is run from
 the pinned binary. There is one pin per control home, and pinning again replaces
 it, or adds this platform to it when it is the same release. The command shows
-what it will pin and asks you to type a phrase, unless you pass --yes.
+what it will pin and asks you to confirm with y or yes, unless you pass --yes.
 
 Usage:
   treerig teardown pin (--release X.Y.Z | --latest | --file PATH) [flags]
@@ -30,7 +30,7 @@ Flags:
                          pin instead
       --sha256 string    with --file: the sha256 of that file itself, from a
                          source you trust
-      --yes              skip the confirmation phrase
+      --yes              skip the confirmation question
 
 Global Flags:
       --progress mode   'plain' prints one line per change and never redraws

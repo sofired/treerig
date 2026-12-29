@@ -1,5 +1,9 @@
 Running the pinned teardown binary FIXTURE/control/teardown/DIGEST (release golden-pin) to remove this worktree.
 Running as the pinned teardown binary (version 0.0.0-dev).
+This will permanently remove feature-login.acme.localhost:
+  1 container, 1 volume
+  its home directory under the control home
+  its registration
 Stopping feature-login.acme.localhost.
 Removing feature-login.acme.localhost.
 Removed volume v1.

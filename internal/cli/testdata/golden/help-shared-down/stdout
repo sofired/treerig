@@ -15,7 +15,7 @@ Flags:
                                  no usable treerig.toml to say it
       --volumes                  also delete the data volumes and release the
                                  pinned ports
-      --yes                      skip the confirmation phrase
+      --yes                      skip the confirmation question
 
 Global Flags:
       --progress mode   'plain' prints one line per change and never redraws
