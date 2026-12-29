@@ -176,7 +176,9 @@ jobs:
   # so loopback is the runner's, ::1 included; and with --init, so the
   # processes the tests orphan are reaped. Updating the image is an edit to
   # GIT_IMAGE, tag and digest together. A package whose tests run a real Git
-  # joins the list in the test step.
+  # joins the list in the test step. Raising the floor moves gitMinimum, the
+  # docs that state it, and this job: GIT_IMAGE, the version the test step
+  # checks for, and the job's name and id, which `ci` and CONTRIBUTING.md name.
   git-2-36:
     name: go ubuntu-latest (Git 2.36)
     needs: changes
