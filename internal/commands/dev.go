@@ -133,7 +133,7 @@ func followLogs(ctx context.Context, cctx *CommandContext, runtime *backend.Comp
 		defer watching.Done()
 		watchContainers(watchCtx, cctx, runtime, ref, host, &noContainers)
 	}()
-	result, err := runtime.Logs(ctx, ref)
+	result, err := runtime.Logs(ctx, ref, backend.LogsOptions{Follow: true, Tail: backend.LogTail})
 	stopWatching()
 	watching.Wait()
 

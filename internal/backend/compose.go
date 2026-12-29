@@ -381,18 +381,47 @@ func (c *Compose) leftover(ctx context.Context, ref worktree.Ref) (Leftover, err
 	return left, nil
 }
 
-// LogTail is how many lines of each container's history Logs shows before it
-// follows: enough to see how the services just came up, not a long-running
-// project's whole past.
+// LogTail is how many lines of each container's history a follower shows
+// before it follows: enough to see how the services just came up, not a
+// long-running project's whole past. A follower asks for it with
+// LogsOptions.Tail.
 const LogTail = 100
 
-// Logs follows the logs of every container of the worktree's project:
-// `docker compose logs --follow --tail 100`, through the project name alone,
-// as Down does. The follower is run Interactive: output goes straight to
-// this process's own streams, nothing is captured (a follow has no end to
-// bound a capture by), and the follower gets its own process group, which
-// the runner drains whenever Logs returns, so nothing it started outlives the
-// call.
+// LogsOptions is what Logs asks of `docker compose logs`: which services,
+// how much of their history, and whether to follow them or to capture what
+// they said.
+type LogsOptions struct {
+	// Services limits the call to these services; none means every service of
+	// the project. The names go on the command line after the flags as they
+	// are, so the caller passes only names the project's Compose model has.
+	Services []string
+	// Follow keeps the call running and shows lines as the containers write
+	// them (`--follow`).
+	Follow bool
+	// Tail is how many lines from the end of each container's log to show
+	// (`--tail`). 0 or less leaves the flag off, so all of it shows, which is
+	// Compose's own default; Compose's `--tail 0`, no history, cannot be
+	// asked for.
+	Tail int
+	// NoLogPrefix leaves the service name off each line (`--no-log-prefix`).
+	NoLogPrefix bool
+	// Capture returns the output in the Result and shows none of it on this
+	// process's streams. Compose writes what the containers said, their stdout
+	// and stderr alike, to its own stdout, so Result.Stdout holds all of it and
+	// Result.Stderr only Compose's own complaints. Each stream is bounded by
+	// run.OutputLimit. The call must end on its own, so Capture needs a Tail and
+	// cannot be combined with Follow.
+	Capture bool
+}
+
+// Logs shows the logs of the worktree's project: `docker compose logs` with
+// the flags options names, through the project name alone, as Down does.
+//
+// Without Capture the call is run Interactive: Compose writes straight to this
+// process's own streams, what the containers said on its stdout, and the call
+// gets its own process group, which the runner drains whenever Logs returns,
+// so nothing it started outlives the call. With Capture the output comes back
+// in the Result and nothing is shown.
 //
 // Whether Compose's follower ends when the project's containers go away
 // varies: on Compose 5.5.0 it has been seen to keep waiting for new
@@ -400,12 +429,38 @@ const LogTail = 100
 // depends on where in the restart cycle the containers were removed), and
 // otherwise to exit 0 once they are gone; Compose 2.38.2 always exits. So the
 // caller cannot count on it ending, or on it staying. The Result is
-// returned whatever the follower's exit, for the caller to judge: Logs knows
-// nothing of what ending means. A follower this process cancelled by a signal
-// comes back as that cancellation's error, with no Result.
-func (c *Compose) Logs(ctx context.Context, ref worktree.Ref) (run.Result, error) {
-	args := []string{"logs", "--follow", "--tail", strconv.Itoa(LogTail)}
-	return c.compose(ctx, ref, args, nil, run.Spec{AllowFailure: true, Output: run.Interactive, Label: "log follower"})
+// returned whatever Compose's exit, for the caller to judge: Logs knows
+// nothing of what ending means. Two cases differ: a captured Docker complaint
+// comes back as docker.Run's error, and a capture past run.OutputLimit as a
+// Result with OutputOverflow set. A call whose ctx ends first (a signal, or the
+// caller's deadline) comes back as ctx's cause, with no Result and none of the
+// output read so far.
+func (c *Compose) Logs(ctx context.Context, ref worktree.Ref, opts LogsOptions) (run.Result, error) {
+	if opts.Capture && opts.Follow {
+		return run.Result{}, errors.New("backend: a log follower cannot be captured, it has no end to bound the capture by")
+	}
+	if opts.Capture && opts.Tail <= 0 {
+		return run.Result{}, errors.New("backend: a capture of logs needs a Tail, or it reads every container's whole history")
+	}
+	args := []string{"logs"}
+	if opts.Follow {
+		args = append(args, "--follow")
+	}
+	if opts.Tail > 0 {
+		args = append(args, "--tail", strconv.Itoa(opts.Tail))
+	}
+	if opts.NoLogPrefix {
+		args = append(args, "--no-log-prefix")
+	}
+	args = append(args, opts.Services...)
+	spec := run.Spec{AllowFailure: true, Output: run.Interactive, Label: "log reader"}
+	if opts.Follow {
+		spec.Label = "log follower"
+	}
+	if opts.Capture {
+		spec.Output = run.Capture
+	}
+	return c.compose(ctx, ref, args, nil, spec)
 }
 
 // HasContainers reports whether the worktree's project has any container at
