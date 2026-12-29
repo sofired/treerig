@@ -198,15 +198,15 @@ build refuses. Otherwise:
   `treerig`). A copy that answers a higher number is refused as newer than this
   treerig (update treerig, or pin a release this build knows), and so is one that
   does not answer in time or answers something treerig does not recognise (pin it
-  again). Such a copy does not take `--domain` or `--label-namespace`: with one
-  of them treerig refuses before running it, since the copy reads the worktree's
-  label namespace from its registration (name the worktree by its UUID or host
-  instead). A 0.1.x copy, which answers the probe with an error, is given
+  again). Such a copy does not take `--domain`: with it treerig refuses before
+  running it (name the worktree by its UUID or host instead). A 0.1.x copy,
+  which answers the probe with an error, is given
   `worktree remove <uuid>` instead, from the main worktree of the repository
   of the worktree you named (or the one you are in), with that worktree's
   `treerig.toml` as `--config` (or the one you gave), `--yes` only if you passed
-  it (otherwise the pin asks as before) and `--label-namespace` if you gave one;
-  `-v` and `--progress` are never passed, and `--domain` is used to find a
+  it (otherwise the pin asks as before); it finds the label namespace itself,
+  from the registration, the index card and that `treerig.toml`; `-v` and
+  `--progress` are never passed, and `--domain` is used to find a
   registered worktree and passed on only for an unregistered one: see below.
   Your environment passes through, without the `LD_*`, `DYLD_*`, `GODEBUG` and
   `GOFLAGS` variables, which change what a
@@ -226,8 +226,8 @@ build refuses. Otherwise:
   or treerig cannot find the main worktree, it refuses before it runs the pin
   and removes nothing: pass `--config <file>`, or pin a newer release. A
   worktree this machine has not registered is named to the pin by the text you
-  gave, with your `--domain`, `--config`, `--yes` and `--label-namespace`, from
-  where you ran it; the pin reports its own error, `not registered` or
+  gave, with your `--domain`, `--config` and `--yes`, from where you ran it;
+  the pin reports its own error, `not registered` or
   `No treerig.toml found`, and removes nothing. A relative `TREERIG_HOME` or
   `TREERIG_CONTROL_HOME` is made absolute for the pin, which runs from another
   directory.

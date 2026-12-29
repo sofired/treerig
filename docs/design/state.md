@@ -19,7 +19,7 @@ is a constant there, pinned by its tests.
    it declares and routed, and the directory it saw, which the state words
    read, never a state in itself). A card of the previous version is read as a
    card until the next `up` rewrites it; a card of any other version reads as no
-   card.
+   card, except for `labelNamespace` (see "Index card").
 3. **State with no version, or one this build never wrote, is not state treerig
    wrote.** It is malformed or foreign, and each store reacts as it does to any
    other file it cannot read (see "Missing or unknown version"). A version is
@@ -104,6 +104,13 @@ refused with the cause and the next step. A card of version 1, which lists only
 the routed services, is read as a card, its services judged as they were, and
 keeps its version when a rename writes it back; the next `up` writes version 2.
 A card of any other version reads as no card.
+
+`remove`, `status`, `list` and `rename` read one more field from the card,
+`labelNamespace`, from a card of any version, once it passes
+`brand.LabelNamespacePattern` and its length bound (253 bytes). The
+registration's namespace comes first. The field only chooses the label key:
+`remove` still matches the managed, repository and worktree labels in full,
+and verifies each resource, before it deletes anything.
 
 **Removal marker.** `worktree remove` writes it when it starts tearing a worktree
 down, before it deletes anything, so that an interrupted removal can be told from

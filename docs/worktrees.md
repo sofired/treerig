@@ -124,14 +124,14 @@ it](configuration.md#where-treerig-finds-it)).
   name.
 - **`remove <worktree>`** finds the worktree the same way and takes
   the Docker label namespace of its resources from its registration, then from
-  its index card, and never from the resources it is about to delete. When
-  neither records it, and no `treerig.toml` can say, it stops with nothing
-  removed and tells you to run `treerig remove <slug>` from inside the
-  repository that created the worktree, or to pass `--label-namespace`. With no
-  name it removes the worktree you are in; outside a Git worktree it says so
-  and asks for a name. Run from outside the repository, it leaves the
-  worktree's identity marker in its directory, which `remove` run from
-  inside the repository would remove.
+  its index card, then, when you run it from inside the repository that
+  created the worktree, from its `treerig.toml`, and never from the resources
+  it is about to delete. When none of them has it, it stops with nothing
+  removed and tells you to run `treerig remove <slug>` from inside that
+  repository. With no name it removes the worktree
+  you are in; outside a Git worktree it says so and asks for a name. Run from
+  outside the repository, it leaves the worktree's identity marker in its
+  directory, which `remove` run from inside the repository would remove.
 - **A `treerig.toml` that does not parse** is set aside with a warning
   (`Ignoring treerig.toml for this command: <path> is not valid TOML: …`)
   rather than stopping these commands: removing a worktree whose branch broke
@@ -163,8 +163,7 @@ chosen so that an interrupted removal can simply be run again: Docker
 resources, the home directory, the registration, the identity marker.
 `treerig remove <worktree>` removes another worktree, including one
 whose directory is already gone, and needs no `treerig.toml`
-([below](#running-without-a-treerigtoml)); `--label-namespace` supplies the
-Docker label namespace of its resources when nothing on disk records it.
+([below](#running-without-a-treerigtoml)).
 
 When it starts tearing the worktree down, before it deletes anything, it writes
 a removal marker beside the registration (`<id>.removing` in the control home's

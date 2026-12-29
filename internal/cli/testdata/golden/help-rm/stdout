@@ -11,15 +11,11 @@ Aliases:
   remove, rm
 
 Flags:
-      --config string            path to treerig.toml (default: nearest in the
-                                 repository, if any)
-      --domain string            narrow a slug registered under more than one
-                                 domain
-  -h, --help                     Show help
-      --label-namespace string   supply the Docker label namespace when nothing
-                                 on disk records it (a worktree of another
-                                 repository, or run without a treerig.toml)
-      --yes                      skip the confirmation question
+      --config string   path to treerig.toml (default: nearest in the
+                        repository, if any)
+      --domain string   narrow a slug registered under more than one domain
+  -h, --help            Show help
+      --yes             skip the confirmation question
 
 Global Flags:
       --progress mode   'plain' prints one line per change and never redraws

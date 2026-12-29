@@ -616,16 +616,9 @@ func outputCases() []outputCase {
 		{name: "worktree remove without --yes, not a terminal", args: []string{"remove"}},
 		{name: "worktree remove --yes, refusing a decoy", args: []string{"remove", "--yes"}, decoy: true},
 		{name: "worktree remove of an unknown slug", args: []string{"remove", "--yes", "nope"}},
-		// A contract-1 pin takes neither of the flags #211 removes, so the gate
-		// refuses them before it runs the pin (one case each: the two refusals
-		// differ in their reason and their next step). The same flags reach
-		// the removal's own validation only where this build removes with
-		// itself, which these cases do with --dev-teardown: its two messages
-		// stay frozen here.
+		// A contract-1 pin takes no --domain, so the gate refuses it before it
+		// runs the pin.
 		{name: "worktree remove --domain, refused by a contract-1 pin", args: []string{"remove", "--yes", "--domain", "acme.localhost"}},
-		{name: "worktree remove --label-namespace, refused by a contract-1 pin", args: []string{"remove", "--yes", "--label-namespace", "dev.wrong"}},
-		{name: "worktree remove --dev-teardown --label-namespace that disagrees", args: []string{"remove", "--yes", "--dev-teardown", "--label-namespace", "dev.wrong"}},
-		{name: "worktree remove --dev-teardown --label-namespace that is not one", args: []string{"remove", "--yes", "--dev-teardown", "--label-namespace", "Not One"}},
 		// worktree unlock: only the refusals that never reach a lock (an
 		// unregistered identifier, or a worktree nothing has locked at all);
 		// what a lock's holder says depends on live processes, so those cases

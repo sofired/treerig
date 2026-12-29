@@ -455,8 +455,8 @@ func removedCommand(commandName, path, replacement string) *cobra.Command {
 // newTeardownRunCommand is the hidden `teardown run` (#210): `remove`'s
 // removal behind the form a pinned binary is asked for. It is in no help
 // screen and no completion, so its flags are hidden too: cobra completes a
-// hidden command's visible flags when asked for them by path. --domain and
-// --label-namespace are not declared, as the contract has none.
+// hidden command's visible flags when asked for them by path. --domain is not
+// declared, as the contract has none.
 func newTeardownRunCommand(p *program, version string) *cobra.Command {
 	run := &cobra.Command{
 		Use:    "run [worktree]",
@@ -981,21 +981,18 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 				return err
 			}
 			domain, _ := cmd.Flags().GetString("domain")
-			labelNamespace, _ := cmd.Flags().GetString("label-namespace")
 			yes, _ := cmd.Flags().GetBool("yes")
 			devTeardown, _ := cmd.Flags().GetBool("dev-teardown")
 			return commands.Remove(cmd.Context(), env, commands.RemoveOptions{
-				Identifier:     arg0(args),
-				Domain:         domain,
-				LabelNamespace: labelNamespace,
-				Yes:            yes,
-				DevTeardown:    devTeardown,
-				Version:        version,
+				Identifier:  arg0(args),
+				Domain:      domain,
+				Yes:         yes,
+				DevTeardown: devTeardown,
+				Version:     version,
 			})
 		},
 	}
 	removeCmd.Flags().String("domain", "", "narrow a slug registered under more than one domain")
-	removeCmd.Flags().String("label-namespace", "", "supply the Docker label namespace when nothing on disk records it (a worktree of another repository, or run without a treerig.toml)")
 	removeCmd.Flags().Bool("yes", false, "skip the confirmation question")
 	removeCmd.Flags().Bool("dev-teardown", false, "remove with this build's own code, not a pinned teardown binary")
 	// Still accepted, but not advertised: it is a developer's escape hatch,

@@ -279,6 +279,7 @@ var goldenCases = []goldenCase{
 	{"err-unknown-option-short", []string{"-x"}},
 	{"err-unknown-option-short-nested", []string{"list", "-x"}},
 	{"err-unknown-option-short-remove", []string{"remove", "-x"}},
+	{"err-unknown-option-remove-label-namespace", []string{"rm", "--label-namespace", "dev.example"}},
 	// "-hx": pflag reads a clustered short flag left to right, so "-h"
 	// itself is recognised before "x" is found not to be — the shorthand
 	// cluster fails on "x", not on the flag as a whole.
@@ -287,7 +288,6 @@ var goldenCases = []goldenCase{
 	// --- missing option argument ---
 	{"err-missing-option-arg-config", []string{"status", "--config"}},
 	{"err-missing-option-arg-remove-domain", []string{"remove", "--domain"}},
-	{"err-missing-option-arg-remove-label-namespace", []string{"rm", "--label-namespace"}},
 
 	// --- run: anything but the name before "--" is refused, however it is
 	// spelled; the arguments after "--" are the command's own ---

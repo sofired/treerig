@@ -105,12 +105,12 @@ Alias: `ls`. Lists this repository's worktrees with their state, the URL of the 
 ## `remove`
 
 ```text
-treerig remove [worktree] [--config <path>] [--domain <domain>] [--label-namespace <namespace>] [--yes]
+treerig remove [worktree] [--config <path>] [--domain <domain>] [--yes]
 ```
 
 Alias: `rm`. Removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory. It proves each resource belongs to the worktree before it removes it, and asks `Remove <hostname>? [y/N]` unless you pass `--yes`. Only `y` or `yes` followed by Enter goes ahead; anything else prints `Cancelled; nothing changed.` and exits 1. Without a terminal, or with `CI` set, it refuses to ask and says to pass `--yes`. With a teardown pin the pinned build asks: a 0.1.x pin still asks for the typed hostname and ignores `CI`.
 
-- **Flags:** `--domain` narrows a slug registered under more than one domain; `--label-namespace` supplies the Docker label namespace when nothing on disk records it; `--yes` skips the question, and the plan is still printed. Every build also accepts `--dev-teardown`, which `--help` does not list: it removes with the invoked build instead of the pinned binary, and warns on every run (see [Teardown pin](teardown-pin.md)).
+- **Flags:** `--domain` narrows a slug registered under more than one domain; `--yes` skips the question, and the plan is still printed. Every build also accepts `--dev-teardown`, which `--help` does not list: it removes with the invoked build instead of the pinned binary, and warns on every run (see [Teardown pin](teardown-pin.md)).
 - **Stdout:** nothing.
 - **Stderr:** the plan, the question, progress, and any refusal. When a pin is used, two lines naming the pinned binary.
 - **Exit:** 0; 1 on a refusal or failure, including a development build with no pinned teardown binary; a signal after the removal started ends it with that signal and leaves the worktree reading `removing`.

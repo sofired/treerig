@@ -176,9 +176,8 @@ type OutputOptions struct {
 // RemoveOptions are `remove`'s argument and flags.
 type RemoveOptions struct {
 	// Identifier is a slug or worktree UUID; empty means this checkout.
-	Identifier     string
-	Domain         string
-	LabelNamespace string
+	Identifier string
+	Domain     string
 	// Yes skips the confirmation question; the plan is still printed.
 	Yes bool
 	// DevTeardown is --dev-teardown: remove with this build's own code
