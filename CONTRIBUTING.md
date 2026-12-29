@@ -424,7 +424,8 @@ you rename or remove it in the schema.
   never from `os.Environ()`. Every package whose tests start processes has an
   untagged `TestMain` ending with `os.Exit(testenv.Run(m))`, and a helper
   process dispatches from an `init` function, before it. A CI switch a test
-  reads is named `TREERIG_TEST_*`.
+  reads is named `TREERIG_TEST_*`: `testenv.Run` strips every other `TREERIG_*`
+  variable but `TREERIG_SNAPSHOT_*` and `TREERIG_REQUIRE_COSIGN`.
 - A helper process that must stay alive parks with a `for { time.Sleep(...) }`
   loop, never `select {}` — with nothing else runnable, Go's deadlock
   detector exits a process blocked in `select {}` unless cgo is linked, which

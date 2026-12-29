@@ -3,10 +3,12 @@ package style
 import (
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -223,7 +225,13 @@ func TestOnlyTheEntryPointReadsTheEnvironment(t *testing.T) {
 				packages[dir] = &testPackage{}
 			}
 			packages[dir].starts = packages[dir].starts || startsProcesses(parsed)
-			packages[dir].stripped = packages[dir].stripped || untaggedTestMainRunsTestenv(parsed)
+			if untaggedTestMainRunsTestenv(parsed) {
+				everywhere, err := buildsOnEveryPlatform(file)
+				if err != nil {
+					return err
+				}
+				packages[dir].stripped = packages[dir].stripped || everywhere
+			}
 			for _, use := range unfilteredEnvironmentUses(parsed) {
 				key := rel + ":" + use.name
 				if _, ok := environmentAllowList[key]; ok {
@@ -361,6 +369,27 @@ func startsProcesses(file *ast.File) bool {
 	return false
 }
 
+// supportedPlatforms are the GOOS/GOARCH pairs treerig is built for, on each of
+// which a package's scrubbing TestMain has to build.
+var supportedPlatforms = [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}}
+
+// buildsOnEveryPlatform reports whether the Go file at file builds, with no
+// extra tags, on every supported platform. A `_linux` or `_arm64` suffix in a
+// file's name constrains it as a build line would, without one, so the file
+// name is judged as go/build judges it, not only the file's comments.
+func buildsOnEveryPlatform(file string) (bool, error) {
+	dir, name := filepath.Split(file)
+	for _, platform := range supportedPlatforms {
+		ctx := build.Default
+		ctx.GOOS, ctx.GOARCH, ctx.BuildTags = platform[0], platform[1], nil
+		ok, err := ctx.MatchFile(dir, name)
+		if err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // untaggedTestMainRunsTestenv reports whether file has no build constraint and
 // declares a TestMain that calls Run of internal/testenv, however the package
 // is named in the file, or, in internal/testenv's own tests, plain Run.
@@ -416,6 +445,33 @@ func untaggedTestMainRunsTestenv(file *ast.File) bool {
 }
 
 // TestUntaggedTestMainDetector proves the rule below sees what it looks for.
+func TestBuildsOnEveryPlatform(t *testing.T) {
+	const src = "package x\n"
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name string
+		src  string
+		want bool
+	}{
+		{"main_test.go", src, true},
+		{"main_linux_test.go", src, false},
+		{"main_darwin_arm64_test.go", src, false},
+		{"main_amd64_test.go", src, false},
+		{"tagged_test.go", "//go:build integration\n\n" + src, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(dir, tc.name)
+			if err := os.WriteFile(file, []byte(tc.src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := buildsOnEveryPlatform(file)
+			if err != nil || got != tc.want {
+				t.Errorf("buildsOnEveryPlatform(%s) = %v, %v; want %v", tc.name, got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestUntaggedTestMainDetector(t *testing.T) {
 	const header = "package x\nimport (\"os\"; \"testing\"; \"github.com/sofired/treerig/internal/testenv\")\n"
 	const body = "func TestMain(m *testing.M) { os.Exit(testenv.Run(m)) }\n"
