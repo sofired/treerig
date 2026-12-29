@@ -12,8 +12,9 @@ func stdinIsTTY() bool {
 	return err == nil
 }
 
-// stderrIsTTY reports whether the real stderr (fd 2) is a terminal, which is
-// where the confirmation prompt's colour goes.
+// stderrIsTTY reports whether the real stderr (fd 2) is a terminal, which, with
+// stdin, decides whether the confirmation question is asked, and where its bold
+// goes.
 func stderrIsTTY() bool {
 	_, err := unix.IoctlGetTermios(2, unix.TIOCGETA)
 	return err == nil

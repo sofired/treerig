@@ -153,7 +153,7 @@ func teardownPinRelease(ctx context.Context, env *Env, options TeardownPinOption
 		cosignRow += " -> " + text.Printable(cosign.Canonical)
 	}
 	cosignRow += "  (" + text.Printable(cosign.Version) + ")"
-	return installPin(env, options, binary, release, platform, func(now time.Time) teardown.Pin {
+	return installPin(ctx, env, options, binary, release, platform, func(now time.Time) teardown.Pin {
 		return teardown.ReleasePin(release, base, policy.Signer(), checksumsDigest, digests, platform, binaryDigest, now)
 	}, func(existing teardown.Pin, found bool, outcome teardown.Outcome) string {
 		return pinPlan(env.CommandName, existing, found, outcome, platform, binaryDigest, [][2]string{

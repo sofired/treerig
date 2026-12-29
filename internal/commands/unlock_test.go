@@ -43,10 +43,15 @@ func mutateRecord(t *testing.T, scope lock.Scope, edit func(rec map[string]any))
 }
 
 // mutateRecordMachineID rewrites a lock's sidecar holder record to name
-// another machine, so its holder cannot be checked from this one.
+// another machine and another boot, so its holder cannot be checked from this
+// one, whether or not this machine has a machine ID of its own (a container
+// may have none, and then the boot ID decides).
 func mutateRecordMachineID(t *testing.T, scope lock.Scope, machineID string) {
 	t.Helper()
-	mutateRecord(t, scope, func(rec map[string]any) { rec["machineId"] = machineID })
+	mutateRecord(t, scope, func(rec map[string]any) {
+		rec["machineId"] = machineID
+		rec["bootId"] = "another-boot"
+	})
 }
 
 // deadPID is a PID no test system running this suite is expected to have.

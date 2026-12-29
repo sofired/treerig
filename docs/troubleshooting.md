@@ -20,6 +20,7 @@ Jump to:
 - [`remove` cannot delete a directory](#remove-cannot-delete-a-directory)
 - [`doctor` reports a failure](#doctor-reports-a-failure)
 - [Rootless or remote Docker is refused](#rootless-or-remote-docker-is-refused)
+- [Git is too old](#git-is-too-old)
 - [Docker Compose is too old](#docker-compose-is-too-old)
 - [A pinned port is held](#a-pinned-port-is-held)
 - [`up` prints no Docker Compose output](#up-prints-no-docker-compose-output)
@@ -313,6 +314,18 @@ A remote daemon is refused too, with `treerig routes through a proxy that reache
 **Fix:** use a rootful Docker Engine on this machine, Docker Desktop or OrbStack. For a remote daemon, unset `DOCKER_HOST` or switch `docker context` to a local socket. See [Platform notes](platforms.md#rootless-docker).
 
 **Why:** the router reaches your services over this machine's loopback, which a rootless or remote daemon does not share with you.
+
+## Git is too old
+
+`list` warns `Git could not list the worktrees of …`, quoting Git's own refusal, ``error: unknown switch `z'``, and shows those worktrees' states as `unknown`. Other commands that need the worktree list, such as `remove`, stop with that error. `treerig doctor` shows a failing line for Git:
+
+```text
+  fail  Git  2.34.1; 2.36 or newer is needed
+```
+
+**Fix:** update Git; `git --version` shows what you have. Ubuntu 22.04's own Git is 2.34: [Git version](platforms.md#git-version) says how to get a newer one. If the `doctor` line says `could not read a version from …` instead, Git answered with output treerig could not parse; run `git --version` to see it.
+
+**Why:** treerig finds a repository's worktrees with `git worktree list --porcelain -z`, and Git added `-z` in 2.36. An older Git refuses it.
 
 ## Docker Compose is too old
 

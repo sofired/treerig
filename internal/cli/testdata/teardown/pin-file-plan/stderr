@@ -4,9 +4,4 @@ Pin the teardown binary
   signer    none (digest supplied by you); no signature was checked
   platform  PLATFORM  sha256 DIGEST
   `treerig remove` will run this binary instead of the build you invoke.
-
-Type this exact phrase to continue:
-
-  pin teardown binary
-
-> Pinned the teardown binary: release my-build (PLATFORM), stored at BASE/treerig-home/control-home/teardown/DIGEST.
+Pin this build for worktree removal? [y/N] Pinned the teardown binary: release my-build (PLATFORM), stored at BASE/treerig-home/control-home/teardown/DIGEST.

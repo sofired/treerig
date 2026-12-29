@@ -103,11 +103,18 @@ type Env struct {
 	NoExec func(path string) (bool, error)
 	// Lifecycle is the process's signal handling; mutations hold their locks through it.
 	Lifecycle *lifecycle.Lifecycle
-	// Stdin, Stderr, StdinIsTTY and StderrIsTTY serve the confirmation prompt.
+	// Stdin, Stderr, StdinIsTTY and StderrIsTTY serve the confirmation prompt:
+	// it asks only when both streams are terminals.
 	Stdin       io.Reader
 	Stderr      io.Writer
 	StdinIsTTY  bool
 	StderrIsTTY bool
+	// DiscardInput throws away what was typed on Stdin and not yet read, which
+	// the prompt does just before it asks, so keystrokes that were queued
+	// earlier never answer it. internal/cli wires it to the terminal flush on
+	// Stdin's descriptor when Stdin is a file; nil, for any other reader and in
+	// hand-built Envs, has nothing to discard.
+	DiscardInput func() error
 	// Executable is this process's own running binary; os.Executable, but
 	// only from cli.MainProcess — cmd/treerig's own entry point, the one
 	// caller allowed to let `remove` run its teardown gate (#146)
@@ -172,7 +179,7 @@ type RemoveOptions struct {
 	Identifier     string
 	Domain         string
 	LabelNamespace string
-	// Yes skips the confirmation phrase.
+	// Yes skips the confirmation question; the plan is still printed.
 	Yes bool
 	// DevTeardown is --dev-teardown: remove with this build's own code
 	// instead of the pinned teardown binary, for work on removal itself. It

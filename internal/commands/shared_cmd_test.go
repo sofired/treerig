@@ -512,15 +512,19 @@ func TestSharedDown(t *testing.T) {
 		store := tc.Registry.Store(result.Registration.RepositoryID)
 
 		err := w.sharedDown(tc, commands.SharedDownOptions{Volumes: true})
-		if err == nil || !strings.Contains(err.Error(), `Interactive confirmation required: "remove acme shared services"`) {
+		if err == nil || err.Error() != "Cannot ask for confirmation without a terminal. Pass --yes to delete the data of acme's shared services." {
 			t.Fatalf("without --yes: %v", err)
 		}
 		if len(w.sharedResources()["container"]) != 1 {
 			t.Fatal("it removed something before being confirmed")
 		}
 
-		if err := w.sharedDown(tc, commands.SharedDownOptions{Volumes: true, Yes: true}); err != nil {
-			t.Fatalf("shared down --volumes: %v", err)
+		env, shown := confirming("n", nil)
+		if err := commands.SharedDownWithContext(context.Background(), tc.CommandContext, env, commands.SharedDownOptions{Volumes: true, Yes: true}); err != nil {
+			t.Fatalf("shared down --volumes --yes: %v", err)
+		}
+		if got := shown.String(); !strings.HasPrefix(got, "This will permanently remove acme shared services, including their data:\n") || strings.Contains(got, "[y/N]") {
+			t.Fatalf("--yes shows %q, want the plan and no question", got)
 		}
 		for kind, ids := range w.sharedResources() {
 			if len(ids) != 0 {
@@ -956,7 +960,7 @@ func TestUnlockShared(t *testing.T) {
 		_ = lk.Release()
 		mutateRecord(t, scope, func(rec map[string]any) {
 			rec["pid"] = deadPID
-			rec["machineId"] = "another-machine"
+			rec["machineId"], rec["bootId"] = "another-machine", "another-boot"
 			delete(rec, "releasedAt")
 		})
 		if _, err := unlockShared(tc, commands.UnlockOptions{}); err == nil {

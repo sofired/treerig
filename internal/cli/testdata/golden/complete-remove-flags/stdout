@@ -4,5 +4,5 @@
 --domain	narrow a slug registered under more than one domain
 --help	Show help
 --label-namespace	supply the Docker label namespace when nothing on disk records it (a worktree of another repository, or run without a treerig.toml)
---yes	skip the confirmation phrase
+--yes	skip the confirmation question
 :4

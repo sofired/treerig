@@ -23,7 +23,7 @@ line for each pull request that changed what you see.
 | `treerig worktree list` | `treerig list` |
 | `treerig worktree list --all` | `treerig list --all` |
 | `treerig worktree list --json` | `treerig list --json` |
-| `treerig worktree remove` | `treerig remove` (alias `rm`), with the same flags, prompt and exit codes; it keeps the worktree's directory |
+| `treerig worktree remove` | `treerig remove` (alias `rm`), with the same flags and exit codes, and a `[y/N]` question in place of the typed hostname ([Confirmations](#confirmations); a 0.1.x teardown pin still asks for the hostname); it keeps the worktree's directory |
 | `treerig index` | `treerig list --all`; add `--refresh` to rebuild the overview page (0.1.0's index page) |
 | `treerig index --json` | `treerig list --all --json`; add `--refresh` to rebuild the overview page, as `index --json` did |
 | `treerig urls` | `treerig status` |
@@ -108,6 +108,35 @@ script:
   `unknown` line, where the missing-worktrees check failed as a whole.
 - `status --json` gains a top-level `state` and `hint`, and each of its
   `services` has the `url` `urls --json` printed, while it would load.
+
+## Confirmations
+
+`remove`, `shared down --volumes` and `teardown pin` no longer ask you to type a
+hostname or a phrase. They print the plan and ask one question whose default is
+no, such as `Remove feature-login.acme.localhost? [y/N]`.
+
+- Only `y` or `yes`, in any case, followed by Enter goes ahead. Anything else,
+  an empty answer or the end of input included, prints
+  `Cancelled; nothing changed.` and exits 1, where a wrong phrase printed
+  `[treerig] ERROR: Confirmation did not match; operation cancelled.`. Ctrl-C at
+  the question ends the command by SIGINT, as anywhere else (130 in a shell),
+  and prints no notice.
+- What you typed before the question appeared never answers it: treerig
+  discards unread terminal input first.
+- A question needs stdin and stderr to be terminals and `CI` to be unset: any
+  non-empty value, `false` and `0` included, counts as set (as for
+  `--progress`), an empty one as unset. Otherwise the command refuses and says
+  what to pass:
+  `Cannot ask for confirmation without a terminal. Pass --yes to remove
+  feature-login.acme.localhost.` replaces `Interactive confirmation required:
+  "feature-login.acme.localhost".`, and `Cannot ask for confirmation: CI is
+  set. Pass --yes to …` is new, so a script that ran on a terminal with `CI`
+  set passes `--yes`. Piping `y` into the command never confirms.
+- `--yes` still skips the question and now prints the plan on stderr first, as a
+  record, so a script's stderr gains those lines.
+- With a [teardown pin](#teardown-pin), the pinned build asks. A 0.1.x pin still
+  asks for the typed hostname, ignores `CI` and prints no plan under `--yes`:
+  pin a current release, or pass `--yes`.
 
 ## Exit codes
 
@@ -213,6 +242,10 @@ by the text you gave, with your `--domain`, `--config`, `--yes` and
 need a `treerig.toml`" sentence is gone.
 
 ## Git
+
+treerig needs Git 2.36 or newer, as 0.1.0 did, and `doctor` checks it: treerig
+reads `git worktree list --porcelain -z`, and Git added `-z` in 2.36. Ubuntu 22.04's own Git is 2.34:
+[Git version](platforms.md#git-version) says how to get a newer one.
 
 treerig's own Git reads no longer inherit `GIT_DIR`, `GIT_WORK_TREE` or the
 other `GIT_*` variables, except those that say where your Git configuration

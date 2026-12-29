@@ -81,6 +81,9 @@ func newTeardownFixture(t *testing.T) *teardownFixture {
 				return f.home, true
 			case "TREERIG_HOME":
 				return treerigHome, true
+			case "NO_COLOR":
+				// A question written to the pretend terminal below has no escape codes.
+				return "1", true
 			}
 			return "", false
 		},
@@ -104,7 +107,7 @@ func (f *teardownFixture) pin(options commands.TeardownPinOptions) error {
 
 // terminal gives f's Env a terminal that types answer.
 func (f *teardownFixture) terminal(answer string) {
-	f.env.StdinIsTTY = true
+	f.env.StdinIsTTY, f.env.StderrIsTTY = true, true
 	f.env.Stdin = strings.NewReader(answer)
 }
 
@@ -258,12 +261,12 @@ func TestTeardownPinFile(t *testing.T) {
 		f := newTeardownFixture(t)
 		// The file changes while the prompt is up: what was hashed is still
 		// what is installed, and the pin names that hash.
-		f.env.StdinIsTTY = true
+		f.env.StdinIsTTY, f.env.StderrIsTTY = true, true
 		f.env.Stdin = readerFunc(func() string {
 			if err := os.WriteFile(f.file, []byte("swapped after the hash"), 0o755); err != nil {
 				t.Error(err)
 			}
-			return "pin teardown binary\n"
+			return "y\n"
 		})
 		options := f.pinOptions()
 		options.Yes = false
@@ -396,10 +399,10 @@ func TestTeardownPinFile(t *testing.T) {
 	t.Run("stamps pinned_at with the clock read after the confirmation", func(t *testing.T) {
 		f := newTeardownFixture(t)
 		clock := teardownTime
-		f.env.StdinIsTTY = true
+		f.env.StdinIsTTY, f.env.StderrIsTTY = true, true
 		f.env.Stdin = readerFunc(func() string {
 			clock = clock.Add(5 * time.Minute) // the prompt is up for a while
-			return "pin teardown binary\n"
+			return "y\n"
 		})
 		options := f.pinOptions()
 		options.Yes = false
@@ -421,7 +424,7 @@ func TestTeardownPinFile(t *testing.T) {
 	t.Run("replaces an existing pin, naming the release it replaces in the plan", func(t *testing.T) {
 		f := newTeardownFixture(t)
 		f.releasePin(t, "1.1.0", "an older release")
-		f.terminal("pin teardown binary\n")
+		f.terminal("y\n")
 		options := f.pinOptions()
 		options.Yes = false
 		if err := f.pin(options); err != nil {
@@ -479,9 +482,9 @@ func (r readerFunc) Read(p []byte) (int, error) {
 }
 
 func TestTeardownPinConfirmation(t *testing.T) {
-	t.Run("shows the plan on stderr and the phrase to type, then pins on the right answer", func(t *testing.T) {
+	t.Run("shows the plan and the [y/N] question on stderr, then pins on y", func(t *testing.T) {
 		f := newTeardownFixture(t)
-		f.terminal("pin teardown binary\n")
+		f.terminal("y\n")
 		options := f.pinOptions()
 		options.Yes = false
 		if err := f.pin(options); err != nil {
@@ -492,8 +495,8 @@ func TestTeardownPinConfirmation(t *testing.T) {
 			"  source    file:" + f.file + "\n" +
 			"  signer    none (digest supplied by you); no signature was checked\n" +
 			"  platform  linux_amd64  sha256 " + f.digest + "\n" +
-			"  `treerig remove` will run this binary instead of the build you invoke.\n\n" +
-			"Type this exact phrase to continue:\n\n  pin teardown binary\n\n> "
+			"  `treerig remove` will run this binary instead of the build you invoke.\n" +
+			"Pin this build for worktree removal? [y/N] "
 		if f.stderr.String() != want {
 			t.Fatalf("stderr =\n%s\nwant\n%s", f.stderr.String(), want)
 		}
@@ -504,37 +507,61 @@ func TestTeardownPinConfirmation(t *testing.T) {
 		f := newTeardownFixture(t)
 		options := f.pinOptions()
 		options.Yes = false
-		wantRefusal(t, f.pin(options), `Interactive confirmation required: "pin teardown binary".`)
+		wantRefusal(t, f.pin(options), "Cannot ask for confirmation without a terminal. Pass --yes to pin this build for worktree removal.")
 		if _, err := os.Lstat(f.control.PinPath); !os.IsNotExist(err) {
 			t.Fatalf("pin.json: %v", err)
 		}
 	})
 
-	t.Run("cancels on a wrong answer, and pins nothing", func(t *testing.T) {
+	t.Run("cancels on any answer but y or yes, and pins nothing", func(t *testing.T) {
 		f := newTeardownFixture(t)
-		f.terminal("yes\n")
+		f.terminal("pin teardown binary\n")
 		options := f.pinOptions()
 		options.Yes = false
-		wantRefusal(t, f.pin(options), "Confirmation did not match; operation cancelled.")
+		wantRefusal(t, f.pin(options), "Cancelled; nothing changed.")
 		if _, err := os.Lstat(f.control.PinPath); !os.IsNotExist(err) {
 			t.Fatalf("pin.json: %v", err)
 		}
 	})
 
-	t.Run("--yes skips the phrase and the plan", func(t *testing.T) {
+	t.Run("--yes skips the question and still prints the plan", func(t *testing.T) {
 		f := newTeardownFixture(t)
 		f.terminal("")
 		if err := f.pin(f.pinOptions()); err != nil {
 			t.Fatal(err)
 		}
-		if f.stderr.String() != "" {
-			t.Fatalf("stderr = %q, want no prompt", f.stderr.String())
+		want := "Pin the teardown binary\n" +
+			"  release   my-build  (current pin: none)\n" +
+			"  source    file:" + f.file + "\n" +
+			"  signer    none (digest supplied by you); no signature was checked\n" +
+			"  platform  linux_amd64  sha256 " + f.digest + "\n" +
+			"  `treerig remove` will run this binary instead of the build you invoke.\n"
+		if f.stderr.String() != want {
+			t.Fatalf("stderr = %q, want the plan and no question", f.stderr.String())
+		}
+	})
+
+	t.Run("refuses under CI, and says to pass --yes", func(t *testing.T) {
+		f := newTeardownFixture(t)
+		f.terminal("y\n")
+		inner := f.env.Getenv
+		f.env.Getenv = func(key string) (string, bool) {
+			if key == "CI" {
+				return "true", true
+			}
+			return inner(key)
+		}
+		options := f.pinOptions()
+		options.Yes = false
+		wantRefusal(t, f.pin(options), "Cannot ask for confirmation: CI is set. Pass --yes to pin this build for worktree removal.")
+		if _, err := os.Lstat(f.control.PinPath); !os.IsNotExist(err) {
+			t.Fatalf("pin.json: %v", err)
 		}
 	})
 
 	t.Run("reads the pin again after the confirmation, so a pin that became newer meanwhile is not overwritten", func(t *testing.T) {
 		f := newTeardownFixture(t)
-		f.env.StdinIsTTY = true
+		f.env.StdinIsTTY, f.env.StderrIsTTY = true, true
 		f.env.Stdin = readerFunc(func() string {
 			if err := os.MkdirAll(f.control.TeardownDir, 0o700); err != nil {
 				t.Error(err)
@@ -542,7 +569,7 @@ func TestTeardownPinConfirmation(t *testing.T) {
 			if err := os.WriteFile(f.control.PinPath, []byte(`{"version": 99}`), 0o600); err != nil {
 				t.Error(err)
 			}
-			return "pin teardown binary\n"
+			return "y\n"
 		})
 		options := f.pinOptions()
 		options.Yes = false

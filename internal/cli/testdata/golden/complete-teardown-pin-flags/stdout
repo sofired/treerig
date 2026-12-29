@@ -5,5 +5,5 @@
 --latest	download the newest release that is not a pre-release
 --release	the release to download and verify, such as 1.2.3 or 0.1.0-rc.1 (no leading v); with --file, a label for the pin instead
 --sha256	with --file: the sha256 of that file itself, from a source you trust
---yes	skip the confirmation phrase
+--yes	skip the confirmation question
 :4

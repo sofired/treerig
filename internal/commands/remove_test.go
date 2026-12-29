@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sofired/treerig/internal/brand"
+	"github.com/sofired/treerig/internal/clierr"
 	"github.com/sofired/treerig/internal/commands"
 	"github.com/sofired/treerig/internal/commands/commandstest"
 	"github.com/sofired/treerig/internal/config"
@@ -416,18 +417,65 @@ func TestWorktreeRemove(t *testing.T) {
 		}
 	})
 
-	t.Run("requires the hostname as a confirmation phrase and touches nothing without it", func(t *testing.T) {
+	t.Run("cannot ask without a terminal, says to pass --yes, and touches nothing", func(t *testing.T) {
 		w := commandstest.New(t, "feature/login", acme)
 		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
 		tc := w.Context("", acme, nil)
 
 		_, err := remove(t, tc, commands.RemoveOptions{})
-		wantErr(t, err, regexp.QuoteMeta(`Interactive confirmation required: "feature-login.acme.localhost".`))
+		wantErr(t, err, regexp.QuoteMeta(`Cannot ask for confirmation without a terminal. Pass --yes to remove feature-login.acme.localhost.`))
 		if left := w.Docker.Owned(ref, brand.LabelNamespace); len(left) != 2 {
 			t.Fatalf("owned = %v", left)
 		}
 		if current, _ := tc.Registry.Current(ctx); current == nil || current.Slug != "feature-login" {
 			t.Fatalf("current = %+v", current)
+		}
+	})
+
+	t.Run("shows the plan, asks Remove <host>? [y/N] on a terminal, and removes on y", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		tc := w.Context("", acme, nil)
+		env, question := confirming("y", nil)
+
+		if _, err := commands.RemoveWithContext(ctx, tc.CommandContext, env, commands.RemoveOptions{}); err != nil {
+			t.Fatalf("RemoveWithContext: %v", err)
+		}
+		if left := w.Docker.Owned(ref, brand.LabelNamespace); len(left) != 0 {
+			t.Fatalf("left behind: %v", left)
+		}
+		if got := question.String(); !strings.HasPrefix(got, "This will permanently remove feature-login.acme.localhost:\n") || !strings.HasSuffix(got, "\nRemove feature-login.acme.localhost? [y/N] ") {
+			t.Fatalf("shown %q", got)
+		}
+	})
+
+	t.Run("an answer that is not y or yes ends with the notice and touches nothing", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		ref := w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		tc := w.Context("", acme, nil)
+		env, _ := confirming("feature-login.acme.localhost", nil)
+
+		_, err := commands.RemoveWithContext(ctx, tc.CommandContext, env, commands.RemoveOptions{})
+		var ended *clierr.Error
+		if !errors.As(err, &ended) || !ended.Notice || ended.ExitCode != 1 || ended.Message != "Cancelled; nothing changed." {
+			t.Fatalf("err = %#v, want the notice with exit 1", err)
+		}
+		if left := w.Docker.Owned(ref, brand.LabelNamespace); len(left) != 2 {
+			t.Fatalf("owned = %v", left)
+		}
+	})
+
+	t.Run("--yes still prints the plan, and asks nothing", func(t *testing.T) {
+		w := commandstest.New(t, "feature/login", acme)
+		w.Register("", acme, "feature-login", brand.LabelNamespace, "api")
+		tc := w.Context("", acme, nil)
+		env, shown := confirming("n", nil)
+
+		if _, err := commands.RemoveWithContext(ctx, tc.CommandContext, env, commands.RemoveOptions{Yes: true}); err != nil {
+			t.Fatalf("RemoveWithContext: %v", err)
+		}
+		if got := shown.String(); !strings.HasPrefix(got, "This will permanently remove feature-login.acme.localhost:\n") || strings.Contains(got, "[y/N]") {
+			t.Fatalf("shown %q", got)
 		}
 	})
 

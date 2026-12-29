@@ -108,11 +108,11 @@ Alias: `ls`. Lists this repository's worktrees with their state, the URL of the 
 treerig remove [worktree] [--config <path>] [--domain <domain>] [--label-namespace <namespace>] [--yes]
 ```
 
-Alias: `rm`. Removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory. It proves each resource belongs to the worktree before it removes it, and asks you to type the hostname unless you pass `--yes`.
+Alias: `rm`. Removes a worktree's environment: containers, volumes, networks, images, home and registration. It keeps the worktree's directory. It proves each resource belongs to the worktree before it removes it, and asks `Remove <hostname>? [y/N]` unless you pass `--yes`. Only `y` or `yes` followed by Enter goes ahead; anything else prints `Cancelled; nothing changed.` and exits 1. Without a terminal, or with `CI` set, it refuses to ask and says to pass `--yes`. With a teardown pin the pinned build asks: a 0.1.x pin still asks for the typed hostname and ignores `CI`.
 
-- **Flags:** `--domain` narrows a slug registered under more than one domain; `--label-namespace` supplies the Docker label namespace when nothing on disk records it; `--yes` skips the confirmation phrase. Every build also accepts `--dev-teardown`, which `--help` does not list: it removes with the invoked build instead of the pinned binary, and warns on every run (see [Teardown pin](teardown-pin.md)).
+- **Flags:** `--domain` narrows a slug registered under more than one domain; `--label-namespace` supplies the Docker label namespace when nothing on disk records it; `--yes` skips the question, and the plan is still printed. Every build also accepts `--dev-teardown`, which `--help` does not list: it removes with the invoked build instead of the pinned binary, and warns on every run (see [Teardown pin](teardown-pin.md)).
 - **Stdout:** nothing.
-- **Stderr:** the plan, the confirmation prompt, progress, and any refusal. When a pin is used, two lines naming the pinned binary.
+- **Stderr:** the plan, the question, progress, and any refusal. When a pin is used, two lines naming the pinned binary.
 - **Exit:** 0; 1 on a refusal or failure, including a development build with no pinned teardown binary; a signal after the removal started ends it with that signal and leaves the worktree reading `removing`.
 - **Example:** `treerig remove feature-x --yes`
 - **Detail:** [Removing a worktree](worktrees.md#removing-a-worktree), [Teardown pin](teardown-pin.md).
@@ -413,12 +413,12 @@ Starts the named shared services, or all of them, and reconnects every worktree 
 treerig shared down [name...] [--config <path>] [--label-namespace <namespace>] [--volumes] [--yes]
 ```
 
-Stops and removes the named shared services' containers, or all of them. Their data and pinned ports are kept unless you pass `--volumes`, which asks you to confirm.
+Stops and removes the named shared services' containers, or all of them. Their data and pinned ports are kept unless you pass `--volumes`, which asks `Delete the data of <project>'s shared services? [y/N]`.
 
-- **Flags:** `--volumes` also deletes the data volumes and releases the pinned ports; `--yes` skips the confirmation phrase; `--label-namespace` supplies the Docker label namespace when there is no usable `treerig.toml`.
+- **Flags:** `--volumes` also deletes the data volumes and releases the pinned ports; `--yes` skips the `--volumes` question, and its plan is still printed; `--label-namespace` supplies the Docker label namespace when there is no usable `treerig.toml`.
 - **Stdout:** nothing.
-- **Stderr:** progress, the `--volumes` prompt and any warning.
-- **Exit:** 0, including when there is nothing to stop; 1 on a refusal or failure.
+- **Stderr:** progress, the `--volumes` plan and question, and any warning.
+- **Exit:** 0, including when there is nothing to stop; 1 on a refusal or failure, and on an answer to the `--volumes` question other than `y` or `yes`.
 - **Example:** `treerig shared down --volumes mailpit`
 - **Detail:** [Shared services](shared-services.md#commands).
 
@@ -453,12 +453,12 @@ The pinned teardown binary is the build of treerig that `remove` runs in place o
 treerig teardown pin (--release <X.Y.Z> | --latest | --file <path> --sha256 <hex> --release <label>) [--yes]
 ```
 
-Pins a treerig release, downloaded and verified with cosign, or a binary you have verified yourself, as the teardown binary. It shows the plan and asks you to type a phrase first.
+Pins a treerig release, downloaded and verified with cosign, or a binary you have verified yourself, as the teardown binary. It shows the plan and asks `Pin this build for worktree removal? [y/N]` first.
 
-- **Flags:** `--release` names the release to download (no leading `v`), or with `--file` a label for the pin; `--latest` takes the newest release that is not a pre-release; `--file` pins a local binary, and needs `--sha256` and `--release`; `--yes` skips the confirmation phrase.
+- **Flags:** `--release` names the release to download (no leading `v`), or with `--file` a label for the pin; `--latest` takes the newest release that is not a pre-release; `--file` pins a local binary, and needs `--sha256` and `--release`; `--yes` skips the question, and the plan is still printed.
 - **Stdout:** nothing.
-- **Stderr:** the plan it will pin, the confirmation prompt, and `Pinned the teardown binary: release <release> (<platform>), stored at <path>.`
-- **Exit:** 0; 1 on a refusal or failure.
+- **Stderr:** the plan it will pin, the question, and `Pinned the teardown binary: release <release> (<platform>), stored at <path>.`
+- **Exit:** 0; 1 on a refusal or failure, and on an answer other than `y` or `yes`.
 - **Example:** `treerig teardown pin --latest`
 - **Detail:** [Teardown pin](teardown-pin.md#getting-a-pin).
 

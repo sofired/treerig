@@ -13,8 +13,8 @@ name: Go
 #   schedule       everything, nightly, as a net for what a trimmed run missed
 #
 # The one check a ruleset requires is the `ci` job at the end. It passes only
-# when every job the change calls for succeeded: go, docker, the Compose 2.24
-# leg, docker-old-pin and release snapshot for a code change,
+# when every job the change calls for succeeded: go, the Git 2.36 leg, docker,
+# the Compose 2.24 leg, docker-old-pin and release snapshot for a code change,
 # docs for a Markdown-only one. The other set is skipped.
 on:
   push:
@@ -160,6 +160,83 @@ jobs:
           CGO_ENABLED: '0'
           TREERIG_TEST_SKIP_DOCKER: '1'
         run: go test -count=1 -tags integration ./...
+
+  # The tests that use a real Git, on Git 2.36, the oldest Git treerig supports
+  # (gitMinimum in internal/commands/doctor.go; docs/platforms.md, "Git
+  # version"). The runner's own Git is far newer, so without this leg the floor
+  # would be untested. The packages that run Git run whole, with the integration
+  # build and TREERIG_TEST_SKIP_DOCKER=1, as the go job runs them.
+  #
+  # They run in a container from the alpine/git 2.36.3 image, pinned by digest,
+  # with this runner's Go toolchain, module cache and build cache mounted in.
+  # The Go toolchain is statically linked and the tests build without cgo, so
+  # neither needs anything from the image but Git, and the tests' own `go build`
+  # works there too. The container runs as the runner's user, with its passwd
+  # entry, so what the tests write stays the runner's; on the runner's network,
+  # so loopback is the runner's, ::1 included; and with --init, so the
+  # processes the tests orphan are reaped. Updating the image is an edit to
+  # GIT_IMAGE, tag and digest together. A package whose tests run a real Git
+  # joins the list in the test step. Raising the floor moves gitMinimum, the
+  # docs that state it, and this job: GIT_IMAGE, the version the test step
+  # checks for, and the job's name and id, which `ci` and CONTRIBUTING.md name.
+  git-2-36:
+    name: go ubuntu-latest (Git 2.36)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 30
+    env:
+      GIT_IMAGE: alpine/git:2.36.3@sha256:66b210a97bc07bfd4019826bcd13a488b371a6cbe2630a4b37d23275658bd3f2
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-go
+
+      - name: Download modules
+        run: |
+          go mod download
+          mkdir -p "$(go env GOCACHE)"
+
+      # Pulled on its own, with retries, so a Docker Hub refusal reads as one
+      # and not as a failing test.
+      - name: Pull the Git 2.36 image
+        run: |
+          docker version
+          for attempt in 1 2 3; do
+            docker pull "$GIT_IMAGE" && exit 0
+            echo "pull attempt $attempt failed"
+            sleep $((attempt * 10))
+          done
+          echo "::error::could not pull $GIT_IMAGE"
+          exit 1
+
+      # The leg's reason to exist: a Git that is not 2.36 is a failure, not a
+      # different run. The check runs in the container the tests run in, just
+      # before them.
+      - name: Real-Git tests on Git 2.36
+        run: |
+          docker run --rm --init --network host \
+            --user "$(id -u):$(id -g)" \
+            -v /etc/passwd:/etc/passwd:ro -v /etc/group:/etc/group:ro \
+            -v "$PWD:/src" -w /src \
+            -v "$(go env GOROOT):/opt/go:ro" \
+            -v "$(go env GOMODCACHE):/opt/gomodcache" \
+            -v "$(go env GOCACHE):/opt/gocache" \
+            -e PATH=/opt/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            -e HOME=/tmp/home -e GOMODCACHE=/opt/gomodcache -e GOCACHE=/opt/gocache \
+            -e GOTOOLCHAIN=local -e CGO_ENABLED=0 -e TREERIG_TEST_SKIP_DOCKER=1 \
+            --entrypoint sh "$GIT_IMAGE" -c '
+              set -e
+              mkdir -p "$HOME"
+              version=$(git --version)
+              case $version in
+                "git version 2.36."*) echo "$version" ;;
+                *) echo "::error::git --version in the container is '\''$version'\'', not 2.36"; exit 1 ;;
+              esac
+              go version
+              go test -count=1 -tags integration ./internal/registry/ ./internal/worktreestate/ ./internal/commands/ ./internal/cli/
+              echo "on $(git --version)"
+            '
 
   # The integration suite against the runner's real Docker daemon, in its own
   # job so it runs in parallel with the rest. It runs the whole suite, not a
@@ -775,7 +852,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, docs, go, docker, docker-compose-2-24, docker-old-pin, release-snapshot]
+    needs: [changes, docs, go, git-2-36, docker, docker-compose-2-24, docker-old-pin, release-snapshot]
     runs-on: avrea-ubuntu-latest-2-vcpu
     timeout-minutes: 5
     steps:
@@ -784,15 +861,16 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           DOCS: ${{ needs.docs.result }}
           GO: ${{ needs.go.result }}
+          GIT236: ${{ needs.git-2-36.result }}
           DOCKER: ${{ needs.docker.result }}
           COMPOSE224: ${{ needs.docker-compose-2-24.result }}
           OLDPIN: ${{ needs.docker-old-pin.result }}
           SNAPSHOT: ${{ needs.release-snapshot.result }}
         run: |
-          echo "changes=$CHANGES code=$CODE docs=$DOCS go=$GO docker=$DOCKER docker-compose-2-24=$COMPOSE224 docker-old-pin=$OLDPIN release-snapshot=$SNAPSHOT"
+          echo "changes=$CHANGES code=$CODE docs=$DOCS go=$GO git-2-36=$GIT236 docker=$DOCKER docker-compose-2-24=$COMPOSE224 docker-old-pin=$OLDPIN release-snapshot=$SNAPSHOT"
           [ "$CHANGES" = success ] || { echo "::error::the changes job ended $CHANGES"; exit 1; }
           case $CODE in
-            true) want="$GO $DOCKER $COMPOSE224 $OLDPIN $SNAPSHOT" ;;
+            true) want="$GO $GIT236 $DOCKER $COMPOSE224 $OLDPIN $SNAPSHOT" ;;
             false) want=$DOCS ;;
             *) echo "::error::the changes job answered code='$CODE', neither true nor false"; exit 1 ;;
           esac

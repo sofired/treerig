@@ -128,8 +128,10 @@ when the digest comes from a second trusted source, such as your own build; a
 digest taken from the file you are about to pin proves nothing more than that
 you meant to pin it. `--release` is a label for the pin: letters, digits, `.`,
 `_`, `+` and `-`, starting with a letter or digit, at most 64 characters. The
-command shows what it will pin and asks you to type `pin teardown binary`;
-`--yes` skips the phrase, and without a terminal it refuses to ask. A file pin
+command shows what it will pin and asks `Pin this build for worktree removal?
+[y/N]`; only `y` or `yes` followed by Enter pins it, and `--yes` skips the
+question but still prints what it pins. Without a terminal, or with `CI` set, it
+refuses to ask and says to pass `--yes`, as a script must. A file pin
 records only this machine's platform, so another platform pins its own binary.
 Pinning again replaces the pin, a downgrade included. There is no unpin: delete
 `<control home>/teardown/`.

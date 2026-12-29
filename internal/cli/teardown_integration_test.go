@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run/ptytest"
@@ -47,6 +49,46 @@ func scratchTeardownRoot(t *testing.T) string {
 	return dir
 }
 
+// pinCommand is `teardown pin --file` of binary, as a label-only pin named
+// my-build, run in dir's scratch treerig root with only the environment it
+// needs, plus extra.
+func pinCommand(binary, dir, digest string, extra ...string) *exec.Cmd {
+	cmd := exec.Command(binary, "teardown", "pin", "--file", binary, "--sha256", digest, "--release", "my-build")
+	cmd.Dir = dir
+	cmd.Env = append([]string{"TREERIG_HOME=" + filepath.Join(dir, "control-home"), "PATH=" + os.Getenv("PATH"), "HOME=" + dir}, extra...)
+	return cmd
+}
+
+// readPinPlan reads the plan `teardown pin --file` of binary shows before its
+// question, line by line, from the terminal's master side.
+func readPinPlan(t *testing.T, ptmx *os.File, binary, digest string) {
+	t.Helper()
+	ptytest.ReadUntil(t, ptmx, "Pin the teardown binary")
+	ptytest.ReadUntil(t, ptmx, "  release   my-build  (current pin: none)")
+	ptytest.ReadUntil(t, ptmx, "  source    file:"+binary)
+	ptytest.ReadUntil(t, ptmx, "  signer    none (digest supplied by you); no signature was checked")
+	ptytest.ReadUntil(t, ptmx, "sha256 "+digest)
+	ptytest.ReadUntil(t, ptmx, "  `treerig remove` will run this binary instead of the build you invoke.")
+}
+
+// waitExitCode waits for cmd, started under a terminal, and returns its exit
+// code; a process a signal ended has none and fails the test.
+func waitExitCode(t *testing.T, cmd *exec.Cmd) int {
+	t.Helper()
+	err := cmd.Wait()
+	if err == nil {
+		return 0
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		t.Fatal(err)
+	}
+	if exitErr.ExitCode() < 0 {
+		t.Fatalf("ended by a signal: %v", err)
+	}
+	return exitErr.ExitCode()
+}
+
 // buildVersioned builds the CLI stamped with version, as a release build is.
 func buildVersioned(t *testing.T, version string) string {
 	t.Helper()
@@ -68,7 +110,7 @@ func TestTeardownPinAndStatus(t *testing.T) {
 	t.Run("pins the running binary, leaves stdout empty, and status finds it intact and the running build to be the pin", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		pinned := runTreerig(t, binary, dir, []string{"teardown", "pin", "--file", binary, "--sha256", digest, "--release", "my-build", "--yes"}, treerigOptions{})
-		if pinned.Code != 0 || pinned.Stdout != "" || !strings.HasPrefix(pinned.Stderr, "Pinned the teardown binary: release my-build (") {
+		if pinned.Code != 0 || pinned.Stdout != "" || !strings.HasPrefix(pinned.Stderr, "Pin the teardown binary\n") || !strings.Contains(pinned.Stderr, "\nPinned the teardown binary: release my-build (") {
 			t.Fatalf("pin = %+v", pinned)
 		}
 		teardownDir := filepath.Join(dir, "control-home", "control-home", "teardown")
@@ -123,10 +165,21 @@ func TestTeardownPinAndStatus(t *testing.T) {
 		}
 	})
 
-	t.Run("without a terminal it refuses to ask, names the phrase, and pins nothing", func(t *testing.T) {
+	t.Run("without a terminal it refuses to ask, says to pass --yes, and pins nothing", func(t *testing.T) {
 		dir := scratchTeardownRoot(t)
 		result := runTreerig(t, binary, dir, []string{"teardown", "pin", "--file", binary, "--sha256", digest, "--release", "my-build"}, treerigOptions{})
-		if result.Code != 1 || result.Stdout != "" || result.Stderr != "[treerig] ERROR: Interactive confirmation required: \"pin teardown binary\".\n" {
+		if result.Code != 1 || result.Stdout != "" || result.Stderr != "[treerig] ERROR: Cannot ask for confirmation without a terminal. Pass --yes to pin this build for worktree removal.\n" {
+			t.Fatalf("pin = %+v", result)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "teardown")); !os.IsNotExist(err) {
+			t.Fatalf("teardown directory: %v", err)
+		}
+	})
+
+	t.Run("a y piped to stdin never confirms", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		result := runTreerig(t, binary, dir, []string{"teardown", "pin", "--file", binary, "--sha256", digest, "--release", "my-build"}, treerigOptions{stdin: "y\n"})
+		if result.Code != 1 || result.Stdout != "" || result.Stderr != "[treerig] ERROR: Cannot ask for confirmation without a terminal. Pass --yes to pin this build for worktree removal.\n" {
 			t.Fatalf("pin = %+v", result)
 		}
 		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "teardown")); !os.IsNotExist(err) {
@@ -147,50 +200,123 @@ func TestTeardownPinAndStatus(t *testing.T) {
 		}
 	})
 
-	t.Run("on a terminal it shows the plan, takes the phrase and pins; another answer cancels", func(t *testing.T) {
+	t.Run("on a terminal it shows the plan, asks [y/N], and pins on y or yes; any other answer cancels", func(t *testing.T) {
 		for _, tc := range []struct {
 			answer   string
 			wantCode int
 			wantText string
 		}{
-			{"pin teardown binary\n", 0, "Pinned the teardown binary"},
-			{"yes\n", 1, "Confirmation did not match; operation cancelled."},
+			{"y\n", 0, "Pinned the teardown binary"},
+			{"YES\n", 0, "Pinned the teardown binary"},
+			{"n\n", 1, "Cancelled; nothing changed."},
+			{"\n", 1, "Cancelled; nothing changed."},
+			{"pin teardown binary\n", 1, "Cancelled; nothing changed."},
 		} {
 			dir := scratchTeardownRoot(t)
-			cmd := exec.Command(binary, "teardown", "pin", "--file", binary, "--sha256", digest, "--release", "my-build")
-			cmd.Dir = dir
-			cmd.Env = []string{"TREERIG_HOME=" + filepath.Join(dir, "control-home"), "PATH=" + os.Getenv("PATH"), "HOME=" + dir}
+			cmd := pinCommand(binary, dir, digest)
 			ptmx, err := pty.Start(cmd)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = ptmx.Close() })
-			ptytest.ReadUntil(t, ptmx, "Pin the teardown binary")
-			ptytest.ReadUntil(t, ptmx, "  release   my-build  (current pin: none)")
-			ptytest.ReadUntil(t, ptmx, "  source    file:"+binary)
-			ptytest.ReadUntil(t, ptmx, "  signer    none (digest supplied by you); no signature was checked")
-			ptytest.ReadUntil(t, ptmx, "sha256 "+digest)
-			ptytest.ReadUntil(t, ptmx, "  `treerig remove` will run this binary instead of the build you invoke.")
-			ptytest.ReadUntil(t, ptmx, "Type this exact phrase to continue:")
-			ptytest.ReadUntil(t, ptmx, "> ")
+			readPinPlan(t, ptmx, binary, digest)
+			ptytest.ReadUntil(t, ptmx, "Pin this build for worktree removal? [y/N] ")
 			if _, err := ptmx.WriteString(tc.answer); err != nil {
 				t.Fatal(err)
 			}
-			err = cmd.Wait()
-			code := 0
-			if exitErr, ok := err.(*exec.ExitError); ok {
-				code = exitErr.ExitCode()
-			} else if err != nil {
-				t.Fatal(err)
-			}
+			code := waitExitCode(t, cmd)
 			transcript := ptytest.Transcript(ptmx)
 			if code != tc.wantCode || !strings.Contains(transcript, tc.wantText) {
 				t.Fatalf("answer %q: exit %d, want %d; transcript %q", tc.answer, code, tc.wantCode, transcript)
+			}
+			if strings.Contains(transcript, "ERROR") {
+				t.Fatalf("answer %q: a cancelled question is a notice, not an error; transcript %q", tc.answer, transcript)
 			}
 			_, statErr := os.Lstat(filepath.Join(dir, "control-home", "control-home", "teardown", "pin.json"))
 			if (statErr == nil) != (tc.wantCode == 0) {
 				t.Fatalf("answer %q: pin.json: %v", tc.answer, statErr)
 			}
+		}
+	})
+
+	t.Run("a y typed before the question never answers it", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		cmd := pinCommand(binary, dir, digest)
+		// The y is in the terminal's input queue before the process exists.
+		ptmx, err := ptytest.StartQueued(cmd, "y\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ptmx.Close() })
+		ptytest.ReadUntil(t, ptmx, "Pin this build for worktree removal? [y/N] ")
+		// Still asking: a y that got through would have pinned already. An empty answer says no.
+		if _, err := ptmx.WriteString("\n"); err != nil {
+			t.Fatal(err)
+		}
+		code := waitExitCode(t, cmd)
+		transcript := ptytest.Transcript(ptmx)
+		if code != 1 || !strings.Contains(transcript, "Cancelled; nothing changed.") {
+			t.Fatalf("exit %d, want 1 and the cancellation; transcript %q", code, transcript)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "teardown", "pin.json")); !os.IsNotExist(err) {
+			t.Fatalf("the queued y pinned: %v", err)
+		}
+	})
+
+	t.Run("a redirected stdout still asks, on stderr", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		cmd := pinCommand(binary, dir, digest)
+		var stdout strings.Builder
+		cmd.Stdout = &stdout
+		ptmx, err := pty.Start(cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ptmx.Close() })
+		ptytest.ReadUntil(t, ptmx, "Pin this build for worktree removal? [y/N] ")
+		if _, err := ptmx.WriteString("y\n"); err != nil {
+			t.Fatal(err)
+		}
+		if code := waitExitCode(t, cmd); code != 0 || stdout.String() != "" {
+			t.Fatalf("exit %d, stdout %q; transcript %q", code, stdout.String(), ptytest.Transcript(ptmx))
+		}
+	})
+
+	t.Run("on a terminal with CI set it refuses to ask, says to pass --yes, and pins nothing", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		cmd := pinCommand(binary, dir, digest, "CI=true")
+		ptmx, err := ptytest.StartQueued(cmd, "y\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ptmx.Close() })
+		// Read the refusal before waiting: an unread master can keep the child's last close from finishing on macOS.
+		ptytest.ReadUntil(t, ptmx, "Pass --yes to pin this build for worktree removal.")
+		code := waitExitCode(t, cmd)
+		transcript := ptytest.Transcript(ptmx)
+		if code != 1 || !strings.Contains(transcript, "[treerig] ERROR: Cannot ask for confirmation: CI is set. Pass --yes to pin this build for worktree removal.") {
+			t.Fatalf("exit %d; transcript %q", code, transcript)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "teardown")); !os.IsNotExist(err) {
+			t.Fatalf("teardown directory: %v", err)
+		}
+	})
+
+	t.Run("Ctrl-C at the question ends the command by SIGINT, and pins nothing", func(t *testing.T) {
+		dir := scratchTeardownRoot(t)
+		cmd := pinCommand(binary, dir, digest)
+		ptmx, err := pty.Start(cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ptmx.Close() })
+		ptytest.ReadUntil(t, ptmx, "Pin this build for worktree removal? [y/N] ")
+		status := ptytest.SendTerminalSignal(t, ptmx, cmd.Process.Pid, 0x03) // Ctrl-C
+		if !status.Signaled() || status.Signal() != unix.SIGINT {
+			t.Fatalf("status = %v, want death by SIGINT; transcript %q", status, ptytest.Transcript(ptmx))
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "control-home", "control-home", "teardown", "pin.json")); !os.IsNotExist(err) {
+			t.Fatalf("pin.json: %v", err)
 		}
 	})
 
