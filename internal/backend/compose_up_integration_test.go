@@ -24,6 +24,7 @@ import (
 	"github.com/sofired/treerig/internal/layout"
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -146,8 +147,8 @@ func TestComposeRuntimeAgainstARealDaemon(t *testing.T) {
 	runtime := NewCompose(Options{
 		ComposeFile: composeFile, ProjectRoot: fixture, ConfigFile: filepath.Join(fixture, "treerig.toml"),
 		ProjectName: "treerig-test", Domain: "test.localhost", ControlHome: controlHome,
-		LabelNamespace: composeNamespace, Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
-		WaitTimeoutSeconds: intPtr(60), Environ: os.Environ(),
+		LabelNamespace: composeNamespace, Runner: osrun.NewWithEnviron(testenv.DockerEnviron()), Logger: logger.Silent{},
+		WaitTimeoutSeconds: intPtr(60), Environ: testenv.DockerEnviron(),
 	})
 	ctx := context.Background()
 

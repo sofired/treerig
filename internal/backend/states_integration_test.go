@@ -18,6 +18,7 @@ import (
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/worktree"
 	"github.com/sofired/treerig/internal/worktreestate"
 )
@@ -78,8 +79,8 @@ func TestServiceStatesAgreeOnARealDaemon(t *testing.T) {
 	runtime := NewCompose(Options{
 		ComposeFile: composeFile, ProjectRoot: dir, ConfigFile: filepath.Join(dir, "treerig.toml"),
 		ProjectName: "treerig-test", Domain: "test.localhost", ControlHome: controlHome,
-		LabelNamespace: statesNamespace, Runner: osrun.NewWithEnviron(os.Environ()), Logger: logger.Silent{},
-		WaitTimeoutSeconds: intPtr(60), Environ: os.Environ(),
+		LabelNamespace: statesNamespace, Runner: osrun.NewWithEnviron(testenv.DockerEnviron()), Logger: logger.Silent{},
+		WaitTimeoutSeconds: intPtr(60), Environ: testenv.DockerEnviron(),
 	})
 	ctx := context.Background()
 	want := map[string]string{
@@ -100,7 +101,7 @@ func TestServiceStatesAgreeOnARealDaemon(t *testing.T) {
 	}
 	// docker ps's view, the one worktree list and the overview use.
 	fromDockerPs := func() map[string]string {
-		inventory, err := worktreestate.New(worktreestate.Options{Runner: osrun.NewWithEnviron(os.Environ())}).Inventory(ctx, []string{statesNamespace})
+		inventory, err := worktreestate.New(worktreestate.Options{Runner: osrun.NewWithEnviron(testenv.DockerEnviron())}).Inventory(ctx, []string{statesNamespace})
 		if err != nil || !inventory.Answered {
 			t.Fatalf("Inventory = %+v, %v", inventory, err)
 		}

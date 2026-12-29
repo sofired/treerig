@@ -16,6 +16,7 @@ import (
 	"github.com/sofired/treerig/internal/hooks"
 	"github.com/sofired/treerig/internal/run/fakerun"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // timeouts is a [hooks.timeout] table with the given hooks limited.
@@ -174,7 +175,7 @@ func TestRunHookTimeoutOverARealSubprocess(t *testing.T) {
 		t.Fatal(err)
 	}
 	command := script
-	hctx := newContext(osrun.NewWithEnviron(os.Environ()), config.Hooks{Seed: &command, Timeout: &config.HookTimeouts{Seed: str("2s")}})
+	hctx := newContext(osrun.NewWithEnviron(testenv.Environ()), config.Hooks{Seed: &command, Timeout: &config.HookTimeouts{Seed: str("2s")}})
 	hctx.Source.ProjectRoot = dir
 
 	start := time.Now()

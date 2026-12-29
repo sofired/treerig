@@ -23,6 +23,7 @@ import (
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 func TestSignalDuringHeldAction(t *testing.T) {
@@ -30,7 +31,7 @@ func TestSignalDuringHeldAction(t *testing.T) {
 	op := lock.Scope{Target: filepath.Join(dir, "op"), Description: "worktree main"}
 	ready := filepath.Join(dir, "child.ready")
 
-	runner := osrun.NewWithEnviron(os.Environ())
+	runner := osrun.NewWithEnviron(testenv.Environ())
 	fakeos := newFakeOS()
 	l := NewLifecycle(fakeos, logger.Silent{})
 	l.Start()

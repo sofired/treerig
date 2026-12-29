@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // trackedFiles lists the files git tracks under root, as slash-separated
@@ -18,7 +20,11 @@ func trackedFiles(t *testing.T, root string) []string {
 	if err != nil {
 		t.Fatalf("git is not on PATH, so the tracked files cannot be listed: %v", err)
 	}
-	out, err := exec.Command(git, "-C", root, "ls-files", "-z").Output()
+	// testenv.Environ keeps HOME, so the developer's safe.directory entries
+	// still apply, and passes on no GIT_DIR or GIT_INDEX_FILE of the caller's.
+	list := exec.Command(git, "-C", root, "ls-files", "-z")
+	list.Env = testenv.Environ()
+	out, err := list.Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

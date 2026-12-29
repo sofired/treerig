@@ -33,6 +33,7 @@ import (
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/router"
 	"github.com/sofired/treerig/internal/stateformat"
+	"github.com/sofired/treerig/internal/testenv"
 	"golang.org/x/sys/unix"
 )
 
@@ -179,11 +180,12 @@ func newUpFixture(t *testing.T) upFixture {
 	write(filepath.Join(bin, "docker"), fmt.Sprintf(upFakeDocker, f.state), 0o755)
 	git := exec.Command("git", "init", "--initial-branch=feature/login", ".")
 	git.Dir = f.checkout
+	git.Env = testenv.GitEnviron()
 	if output, err := git.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, output)
 	}
 
-	f.env = append(os.Environ(),
+	f.env = testenv.Environ(
 		// TREERIG_HOME still isolates the router's own state under this
 		// test's own temp directory (f.controlHome/router) rather than the
 		// machine's real one; TREERIG_CONTROL_HOME (#80) points the binary

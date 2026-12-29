@@ -25,6 +25,7 @@ import (
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 	"golang.org/x/sys/unix"
 )
 
@@ -183,11 +184,12 @@ func TestInterruptedMutation(t *testing.T) {
 				}
 				git := exec.Command("git", "init", "--initial-branch=feature/login", ".")
 				git.Dir = checkout
+				git.Env = testenv.GitEnviron()
 				if output, err := git.CombinedOutput(); err != nil {
 					t.Fatalf("git init: %v\n%s", err, output)
 				}
 				// Registered as `up` would have: markers, a complete record, a home.
-				identity, err := registry.NewIdentityService(checkout, osrun.NewWithEnviron(os.Environ()), os.Environ()).Ensure(context.Background(), checkout)
+				identity, err := registry.NewIdentityService(checkout, osrun.NewWithEnviron(testenv.Environ()), testenv.Environ()).Ensure(context.Background(), checkout)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -222,7 +224,7 @@ func TestInterruptedMutation(t *testing.T) {
 				}
 				registrytest.RequireIsolatedRouterState(t, getenv)
 
-				env := append(os.Environ(),
+				env := testenv.Environ(
 					"TREERIG_HOME="+controlHome, "TREERIG_CONTROL_HOME="+controlHome,
 					"TREERIG_ROUTER_PORT="+strconv.Itoa(routerPort),
 					"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))

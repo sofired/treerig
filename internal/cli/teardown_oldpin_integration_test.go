@@ -27,6 +27,7 @@ import (
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // oldPinStub is a program that answers `teardown run --contract` the way
@@ -67,29 +68,14 @@ type oldPinRun struct {
 }
 
 // oldPinGit runs git in dir against the scratch repositories only: the
-// developer's own configuration, configuration passed in the environment, and
-// every variable that says where a repository is (a hook's GIT_DIR, say) are
-// left out.
+// environment is testenv.GitEnviron, which passes on no GIT_* variable of the
+// caller's (a hook's GIT_DIR, GIT_CONFIG_COUNT) and turns the developer's own
+// global and system configuration off with its own GIT_CONFIG_* entries.
 func oldPinGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	for _, entry := range os.Environ() {
-		name, _, _ := strings.Cut(entry, "=")
-		switch name {
-		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX",
-			"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS":
-			continue
-		}
-		// Command-scope configuration (GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n)
-		// would outlive the global and system files being off.
-		if strings.HasPrefix(name, "GIT_CONFIG_KEY_") || strings.HasPrefix(name, "GIT_CONFIG_VALUE_") {
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = testenv.GitEnviron()
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, output)
 	}
@@ -106,7 +92,7 @@ func buildOldPinStub(t *testing.T) string {
 	stub := filepath.Join(scratch, "old-pin")
 	build := exec.Command("go", "build", "-o", stub, source)
 	build.Dir = scratch
-	build.Env = append(os.Environ(), "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
+	build.Env = testenv.GoEnviron("GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("building the stand-in: %v\n%s", err, output)
 	}
@@ -175,7 +161,7 @@ func TestTeardownGateOldPinThroughProcesses(t *testing.T) {
 		}
 
 		controlHome := filepath.Join(w.dir, "control-home", "control-home")
-		identities := registry.NewIdentityService(w.worktree, osrun.NewWithEnviron(os.Environ()), []string{"PATH=" + os.Getenv("PATH")})
+		identities := registry.NewIdentityService(w.worktree, osrun.NewWithEnviron(testenv.Environ()), []string{"PATH=" + os.Getenv("PATH")})
 		identity, err := registrytest.Register(context.Background(), controlHome, identities, w.worktree, "acme.localhost", "feature-login", nil, "complete")
 		if err != nil {
 			t.Fatal(err)

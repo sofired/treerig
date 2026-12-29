@@ -74,7 +74,8 @@ break them are not merged.
   names, the working directory and environment values as parameters.
   `internal/style`'s `TestOnlyTheEntryPointReadsTheEnvironment` fails on the
   environment readers it lists, outside `cmd/treerig` and test files, unless
-  its allow-list names the use and says why.
+  its allow-list names the use and says why. In a test file it fails on
+  `os.Environ` and `syscall.Environ`: use `internal/testenv`.
 - **No new "checkout".** Write *worktree*, *directory* or *environment*
   instead, and remove an existing "checkout" from code or text you are
   rewriting anyway. Git's own `git checkout` and `actions/checkout` stay.

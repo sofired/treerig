@@ -34,6 +34,7 @@ import (
 	"github.com/sofired/treerig/internal/overview/card"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/stateformat"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // corpusDirectories are the corpus's version directories, one per treerig
@@ -83,6 +84,10 @@ func corpusFormatOf(t *testing.T, path string) int {
 // markers, a treerig root, a fake Docker on PATH and a scratch HOME.
 type corpusRoot struct {
 	base, worktree, treerigHome, backup, fakeState string
+	// environ is the KEY=VALUE form of what newCorpusRoot set for the fake
+	// Docker and the build: the children of an in-process run get these and
+	// the allow-list, not this process's whole environment.
+	environ []string
 }
 
 // newCorpusRoot copies the corpus directory dir (a path under testdata) into a
@@ -120,7 +125,7 @@ func newCorpusRoot(t *testing.T, dir string) corpusRoot {
 	// worktree/git-treerig, and they go back where v0.1.0 wrote them.
 	git := exec.Command("git", "init", "-q", "--initial-branch=feature/login", ".")
 	git.Dir = root.worktree
-	git.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	git.Env = testenv.GitEnviron()
 	if output, err := git.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, output)
 	}
@@ -160,7 +165,9 @@ func newCorpusRoot(t *testing.T, dir string) corpusRoot {
 	})
 	for key, value := range env {
 		t.Setenv(key, value)
+		root.environ = append(root.environ, key+"="+value)
 	}
+	slices.Sort(root.environ)
 	// The control home is TREERIG_HOME's, as in v0.1.0, and the router is the
 	// fake one on its default port.
 	for _, key := range []string{"TREERIG_CONTROL_HOME", "TREERIG_ROUTER_PORT", "TREERIG_DEBUG"} {
@@ -235,9 +242,9 @@ type corpusRun struct {
 // run runs the build's own command line, in process, in the corpus root as
 // newCorpusRoot left it, and reads the fake daemon's record of what it was
 // asked.
-func (corpusRoot) run(args ...string) corpusRun {
+func (r corpusRoot) run(args ...string) corpusRun {
 	var stdout, stderr bytes.Buffer
-	exit := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, os.LookupEnv, os.Environ())
+	exit := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, os.LookupEnv, testenv.Environ(r.environ...))
 	return corpusRun{stdout: stdout.String(), stderr: stderr.String(), exit: exit}
 }
 

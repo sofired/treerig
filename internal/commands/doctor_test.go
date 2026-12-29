@@ -21,6 +21,7 @@ import (
 	"github.com/sofired/treerig/internal/procid"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run"
+	"github.com/sofired/treerig/internal/testenv"
 	"github.com/sofired/treerig/internal/worktree"
 )
 
@@ -406,7 +407,7 @@ func TestDoctorInACheckout(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bin, "verify-hook-fail"), []byte("#!/bin/sh\nexit 7\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		env.Environ = append([]string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, os.Environ()...)
+		env.Environ = testenv.Environ("PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"))
 
 		code, report, _ := runDoctor(t, env)
 		wantLine(t, report, "ok", "verify hook file", "resolves to "+filepath.Join(bin, "verify-hook-fail"))
@@ -434,7 +435,7 @@ func TestDoctorInACheckout(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bin, "verify-hook-hang"), []byte("#!/bin/sh\nsleep 1000\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		env.Environ = append([]string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, os.Environ()...)
+		env.Environ = testenv.Environ("PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"))
 
 		code, report, _ := runDoctor(t, env)
 		wantLine(t, report, "fail", "verify hook", "The verify hook timed out after 1m30s and was terminated.")
@@ -690,7 +691,7 @@ func TestDoctorJSON(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bin, "verify-hook-fail"), []byte("#!/bin/sh\nexit 7\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		env.Environ = append([]string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, os.Environ()...)
+		env.Environ = testenv.Environ("PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"))
 
 		code, report, _ := runJSON(t, env)
 		if code != 7 || report.ExitCode != 7 || report.OK {

@@ -23,6 +23,7 @@ import (
 	"github.com/sofired/treerig/internal/commands/commandstest"
 	"github.com/sofired/treerig/internal/logger"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // The helper's environment: where to run, where to say it is ready, what to
@@ -35,12 +36,12 @@ const (
 	helperReport = "TREERIG_TEST_HELPER_REPORT"
 )
 
-// TestMain runs the suite, or, when the helper variable is set, one `up`.
-func TestMain(m *testing.M) {
+// init runs one `up` and exits when the helper variable is set, before
+// TestMain and testenv.Run, which would strip the helper's TREERIG_* variables.
+func init() {
 	if os.Getenv(helperMode) == "1" {
 		os.Exit(runUpHelper())
 	}
-	os.Exit(m.Run())
 }
 
 // runUpHelper reports ready, waits for the go file, runs `up` in the working
@@ -67,8 +68,8 @@ func runUpHelper() int {
 	}
 	log := &logger.Recording{}
 	env := &commands.Env{
-		CommandName: "treerig", Invocation: "treerig up", Logger: log, Environ: os.Environ(),
-		Getenv: os.LookupEnv, Cwd: os.Getenv(helperCwd), Runner: osrun.NewWithEnviron(os.Environ()),
+		CommandName: "treerig", Invocation: "treerig up", Logger: log, Environ: testenv.DockerEnviron(),
+		Getenv: os.LookupEnv, Cwd: os.Getenv(helperCwd), Runner: osrun.NewWithEnviron(testenv.DockerEnviron()),
 	}
 	cctx, err := commands.Context(env)
 	code := 0
@@ -82,19 +83,6 @@ func runUpHelper() int {
 	lines, _ := log.Snapshot()
 	_ = os.WriteFile(os.Getenv(helperReport), []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 	return code
-}
-
-// helperEnvironment is this process's environment without any TREERIG_ variable
-// or HOME of the person running the suite, plus extra: the helper must see
-// the scratch treerig root and nothing of a real one.
-func helperEnvironment(extra ...string) []string {
-	var environment []string
-	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "TREERIG_") && !strings.HasPrefix(entry, "HOME=") {
-			environment = append(environment, entry)
-		}
-	}
-	return append(environment, extra...)
 }
 
 func TestConcurrentFirstUpsStartOneSharedServiceAcrossProcesses(t *testing.T) {
@@ -114,7 +102,7 @@ func TestConcurrentFirstUpsStartOneSharedServiceAcrossProcesses(t *testing.T) {
 		cmd := exec.Command(os.Args[0], "-test.run=^$")
 		home, _ := w.env.Getenv("HOME")
 		router, _ := w.env.Getenv("TREERIG_ROUTER_PORT")
-		cmd.Env = helperEnvironment(
+		cmd.Env = testenv.DockerEnviron(
 			helperMode+"=1", helperCwd+"="+checkout, helperGo+"="+goFile, helperReady+"="+ready, helperReport+"="+report,
 			"TREERIG_CONTROL_HOME="+w.controlHome, "HOME="+home, "TREERIG_ROUTER_PORT="+router)
 		output := &strings.Builder{}

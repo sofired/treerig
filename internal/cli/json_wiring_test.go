@@ -13,6 +13,7 @@ import (
 	"github.com/sofired/treerig/internal/cli"
 	"github.com/sofired/treerig/internal/commands"
 	"github.com/sofired/treerig/internal/registry/registrytest"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // jsonWiringFixture puts the process in an unregistered git checkout whose
@@ -41,13 +42,11 @@ func jsonWiringFixture(t *testing.T) func(string) (string, bool) {
 	}
 	git := exec.Command("git", "init", "--initial-branch=main", ".")
 	git.Dir = checkout
+	git.Env = testenv.GitEnviron()
 	if output, err := git.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, output)
 	}
 	t.Setenv("PATH", bin)
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Chdir(checkout)
 	home := filepath.Join(root, "treerig-home")
 	values := map[string]string{"HOME": root, "TREERIG_HOME": home, "TREERIG_CONTROL_HOME": filepath.Join(home, "control")}
@@ -77,7 +76,7 @@ func TestJSONOutputThroughTheProgram(t *testing.T) {
 	getenv := jsonWiringFixture(t)
 	run := func(args ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
-		code := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, getenv, os.Environ())
+		code := cli.Main(append([]string{"treerig"}, args...), strings.NewReader(""), &stdout, &stderr, getenv, testenv.GitEnviron())
 		return code, stdout.String(), stderr.String()
 	}
 

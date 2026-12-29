@@ -65,6 +65,7 @@ import (
 	"testing"
 
 	"github.com/sofired/treerig/internal/cli"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // update, when passed as -update to `go test`, writes each case's observed
@@ -401,7 +402,7 @@ func TestGolden(t *testing.T) {
 
 			var stdout, stderr bytes.Buffer
 			args := append([]string{"treerig"}, tc.args...)
-			code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, emptyGetenv, os.Environ())
+			code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, emptyGetenv, testenv.Environ())
 
 			if *update {
 				writeFixture(t, dir, stdout.String(), stderr.String(), code)

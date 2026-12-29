@@ -23,6 +23,7 @@ import (
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/registry/registrytest"
 	"github.com/sofired/treerig/internal/run"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // execRunner is a minimal real-process run.Runner for this integration
@@ -70,7 +71,7 @@ const integrationDomain = "acme.localhost"
 func git(t *testing.T, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
-	cmd.Env = append(os.Environ(),
+	cmd.Env = testenv.GitEnviron(
 		"GIT_AUTHOR_NAME=Registry Tests", "GIT_AUTHOR_EMAIL=tests@example.invalid",
 		"GIT_COMMITTER_NAME=Registry Tests", "GIT_COMMITTER_EMAIL=tests@example.invalid",
 	)

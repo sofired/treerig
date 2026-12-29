@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sofired/treerig/internal/cli"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // TestConfigSchemaPrintsTheCommittedSchema runs `config schema` through
@@ -19,7 +20,7 @@ func TestConfigSchemaPrintsTheCommittedSchema(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	args := []string{"treerig", "config", "schema"}
-	if code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, emptyGetenv, os.Environ()); code != 0 {
+	if code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, emptyGetenv, testenv.Environ()); code != 0 {
 		t.Fatalf("exit code = %d, stderr:\n%s", code, stderr.String())
 	}
 	if stdout.String() != string(want) {

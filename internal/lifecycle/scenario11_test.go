@@ -31,6 +31,7 @@ import (
 	"github.com/sofired/treerig/internal/procid"
 	"github.com/sofired/treerig/internal/run"
 	"github.com/sofired/treerig/internal/run/osrun"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 const (
@@ -52,11 +53,13 @@ func park() {
 	}
 }
 
-func TestMain(m *testing.M) {
+// init runs this test binary as scenario 11's helper role, if one is named,
+// and exits, before TestMain and testenv.Run, which would strip the helper's
+// TREERIG_* variables.
+func init() {
 	if role := os.Getenv(helperRoleEnv); role != "" {
 		os.Exit(runScenario11Helper(role))
 	}
-	os.Exit(m.Run())
 }
 
 // alwaysFailQuiescer is the seam scenario 11 forces failure through: Hold's
@@ -89,10 +92,9 @@ func runScenario11Helper(role string) int {
 				if err != nil {
 					return err
 				}
-				childEnv := filterHelperEnv(os.Environ())
-				childEnv = append(childEnv, helperRoleEnv+"=child-hold-fd", helperChildReadyEnv+"="+os.Getenv(helperChildReadyEnv))
+				childEnv := testenv.Environ(helperRoleEnv+"=child-hold-fd", helperChildReadyEnv+"="+os.Getenv(helperChildReadyEnv))
 				go func() {
-					_, _ = osrun.NewWithEnviron(os.Environ()).Run(ctx, run.Spec{
+					_, _ = osrun.NewWithEnviron(testenv.Environ()).Run(ctx, run.Spec{
 						Command: self, Env: childEnv, InheritLocks: true, AllowFailure: true,
 					})
 				}()
@@ -133,23 +135,6 @@ func runScenario11Helper(role string) int {
 	return 0 // not reached: a role that parks is only ever killed from outside
 }
 
-// filterHelperEnv strips this test's own role/target/ready-file variables
-// out of env, so a spawned helper's own role selection isn't confused by
-// its parent's.
-func filterHelperEnv(env []string) []string {
-	out := make([]string, 0, len(env))
-next:
-	for _, entry := range env {
-		for _, key := range []string{helperRoleEnv, helperTargetEnv, helperChildReadyEnv} {
-			if strings.HasPrefix(entry, key+"=") {
-				continue next
-			}
-		}
-		out = append(out, entry)
-	}
-	return out
-}
-
 // writeReadyFile records pid at path so the parent test can tell the child
 // helper is running and holding the lock; it writes to a temp file first and
 // renames into place so the parent never observes a partial write.
@@ -172,7 +157,7 @@ func TestNotQuiescentAbandonsAndKeepsChildHolding(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 	cmd := exec.Command(self)
-	cmd.Env = append(os.Environ(),
+	cmd.Env = testenv.Environ(
 		helperRoleEnv+"=not-quiescent", helperTargetEnv+"="+target, helperChildReadyEnv+"="+childReady)
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {

@@ -27,6 +27,7 @@ import (
 	"github.com/sofired/treerig/internal/overview/card"
 	"github.com/sofired/treerig/internal/registry"
 	"github.com/sofired/treerig/internal/registry/registrytest"
+	"github.com/sofired/treerig/internal/testenv"
 )
 
 // completionFixture is one hermetic, read-only world for the completion
@@ -521,7 +522,7 @@ func TestGoldenCompletion(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 			args := append([]string{"treerig"}, tc.args...)
-			code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, getenv, os.Environ())
+			code := cli.Main(args, strings.NewReader(""), &stdout, &stderr, getenv, testenv.Environ())
 
 			if *update {
 				writeFixture(t, dir, stdout.String(), stderr.String(), code)
