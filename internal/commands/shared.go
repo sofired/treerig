@@ -497,7 +497,7 @@ type SharedDownOptions struct {
 	// the volumes the named services' containers mount; without, every
 	// volume of the stack.
 	Volumes bool
-	// Yes skips the confirmation phrase.
+	// Yes skips the question --volumes asks; its plan is still printed.
 	Yes bool
 	// LabelNamespace names the Docker label namespace when there is no usable
 	// treerig.toml to say it.
@@ -603,12 +603,18 @@ func SharedDownWithContext(ctx context.Context, cctx *CommandContext, env *Env, 
 		cctx.Logger.Info(empty)
 		return nil
 	}
-	label := stack.Project()
+	// label names the stack in the plan, and whose in the question.
+	label, whose := stack.Project(), "the shared services of "+stack.Project()
 	if cctx.Loaded != nil {
 		label = cctx.Loaded.Config.Project.Name + " shared services"
+		whose = cctx.Loaded.Config.Project.Name + "'s shared services"
 	}
 	if options.Volumes {
-		if err := confirm(env, confirmed.describe(label), "remove "+label, options.Yes); err != nil {
+		if err := confirm(ctx, env, confirmation{
+			plan:     confirmed.describe(label),
+			question: "Delete the data of " + whose + "?",
+			action:   "delete the data of " + whose,
+		}, options.Yes); err != nil {
 			return err
 		}
 	}

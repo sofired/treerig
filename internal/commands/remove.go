@@ -162,7 +162,11 @@ func RemoveWithContext(ctx context.Context, cctx *CommandContext, env *Env, opti
 	if err != nil {
 		return nil, err
 	}
-	if err := confirm(env, DescribePlan(host, planned, hasHome, countBackups(paths.BackupsDir)), host, options.Yes); err != nil {
+	if err := confirm(ctx, env, confirmation{
+		plan:     DescribePlan(host, planned, hasHome, countBackups(paths.BackupsDir)),
+		question: "Remove " + host + "?",
+		action:   "remove " + host,
+	}, options.Yes); err != nil {
 		return nil, err
 	}
 

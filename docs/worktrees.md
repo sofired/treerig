@@ -156,8 +156,9 @@ runs the pin and removes nothing: pass `--config <file>` (see
 `remove` (alias `rm`) is the only destructive verb. It keeps the worktree's
 directory. It inventories everything the worktree owns, verifies the full
 [ownership tuple](concepts.md#ownership-labels) on every resource, and
-refuses the whole operation if a single one fails — before it asks you to
-type the hostname to confirm (`--yes` skips the prompt). Then, in an order
+refuses the whole operation if a single one fails — before it asks `Remove
+<hostname>? [y/N]`; only `y` or `yes` followed by Enter goes ahead, and `--yes`
+skips the question but still prints the plan on stderr. Then, in an order
 chosen so that an interrupted removal can simply be run again: Docker
 resources, the home directory, the registration, the identity marker.
 `treerig remove <worktree>` removes another worktree, including one

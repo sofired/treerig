@@ -77,7 +77,7 @@ func decideProgress(requested commands.ProgressMode, getenv layout.Getenv, stder
 		return commands.ProgressPlain
 	}
 	if getenv != nil {
-		if ci, _ := getenv("CI"); ci != "" {
+		if commands.CIIsSet(getenv) {
 			return commands.ProgressPlain
 		}
 		if term, _ := getenv("TERM"); term == "dumb" {
@@ -508,7 +508,7 @@ func newTeardownRunCommand(p *program, version string) *cobra.Command {
 		writeHelp(cmd, cmd.OutOrStdout(), false)
 	})
 	run.Flags().Bool("contract", false, "print the removal contract this build speaks, and nothing else")
-	run.Flags().Bool("yes", false, "skip the confirmation phrase")
+	run.Flags().Bool("yes", false, "skip the confirmation question")
 	run.Flags().Bool("keep-directory", false, "remove the environment and keep the directory (not available yet)")
 	run.Flags().Bool("gone", false, "remove the worktrees whose directory Git says is gone (not available yet)")
 	run.Flags().Bool("all", false, "with --gone: every repository (not available yet)")
@@ -996,7 +996,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	}
 	removeCmd.Flags().String("domain", "", "narrow a slug registered under more than one domain")
 	removeCmd.Flags().String("label-namespace", "", "supply the Docker label namespace when nothing on disk records it (a worktree of another repository, or run without a treerig.toml)")
-	removeCmd.Flags().Bool("yes", false, "skip the confirmation phrase")
+	removeCmd.Flags().Bool("yes", false, "skip the confirmation question")
 	removeCmd.Flags().Bool("dev-teardown", false, "remove with this build's own code, not a pinned teardown binary")
 	// Still accepted, but not advertised: it is a developer's escape hatch,
 	// and the refusal on a development build names it.
@@ -1268,7 +1268,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 		},
 	}
 	sharedDown.Flags().BoolVar(&sharedVolumes, "volumes", false, "also delete the data volumes and release the pinned ports")
-	sharedDown.Flags().BoolVar(&sharedYes, "yes", false, "skip the confirmation phrase")
+	sharedDown.Flags().BoolVar(&sharedYes, "yes", false, "skip the confirmation question")
 	sharedDown.Flags().StringVar(&sharedNamespace, "label-namespace", "", "supply the Docker label namespace when there is no usable "+brand.ConfigFile+" to say it")
 	sharedDown.ValidArgsFunction = sharedCompletionFunc(p)
 	sharedGroup.AddCommand(sharedDown)
@@ -1390,7 +1390,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 			"With --file, no signature is checked and cosign is not run; --release is then a label for the pin. " +
 			"Nothing is run from the pinned binary. There is one pin per control home, and pinning again replaces it, " +
 			"or adds this platform to it when it is the same release. " +
-			"The command shows what it will pin and asks you to type a phrase, unless you pass --yes.",
+			"The command shows what it will pin and asks you to confirm with y or yes, unless you pass --yes.",
 		Args: maxArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := p.env(cmd)
@@ -1404,7 +1404,7 @@ func buildProgram(commandName, version string, p *program, stdout, stderr io.Wri
 	pin.Flags().StringVar(&pinSHA256, "sha256", "", "with --file: the sha256 of that file itself, from a source you trust")
 	pin.Flags().StringVar(&pinRelease, "release", "", "the release to download and verify, such as 1.2.3 or 0.1.0-rc.1 (no leading v); with --file, a label for the pin instead")
 	pin.Flags().BoolVar(&pinLatest, "latest", false, "download the newest release that is not a pre-release")
-	pin.Flags().BoolVar(&pinYes, "yes", false, "skip the confirmation phrase")
+	pin.Flags().BoolVar(&pinYes, "yes", false, "skip the confirmation question")
 	// The one flag that names a file in this tree besides --config; addCompletion
 	// gives every other string flag no completions at all.
 	_ = pin.RegisterFlagCompletionFunc("file", func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {

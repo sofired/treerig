@@ -31,8 +31,12 @@ import (
 	"github.com/sofired/treerig/internal/text"
 )
 
-// teardownPhrase is what `teardown pin` makes the user type.
-const teardownPhrase = "pin teardown binary"
+// pinQuestion is what `teardown pin` asks, and pinAction what --yes goes
+// ahead with, for the sentence that names it when the command cannot ask.
+const (
+	pinQuestion = "Pin this build for worktree removal?"
+	pinAction   = "pin this build for worktree removal"
+)
 
 // maxTeardownBinary is the largest binary a pin accepts, 200 MiB
 // (docs/design/teardown.md, "Sources"). A variable only so a test can lower it.
@@ -58,7 +62,7 @@ type TeardownPinOptions struct {
 	// Latest is --latest: download the newest release that is not a
 	// pre-release. It excludes Release and File.
 	Latest bool
-	// Yes skips the confirmation phrase.
+	// Yes skips the confirmation question; the plan is still printed.
 	Yes bool
 	// Now is the clock for pinned_at and the sweep; nil means time.Now.
 	Now func() time.Time
@@ -198,7 +202,7 @@ func TeardownPin(ctx context.Context, env *Env, options TeardownPinOptions) erro
 	if err := teardown.CheckExecutable(binary, platform); err != nil {
 		return clierr.Newf("Refusing to pin %s: %s is not a %s executable (%s). Nothing was pinned. Pin the treerig binary built for this machine.", release, text.Printable(path), platform, err)
 	}
-	return installPin(env, options, binary, release, platform, func(now time.Time) teardown.Pin {
+	return installPin(ctx, env, options, binary, release, platform, func(now time.Time) teardown.Pin {
 		return teardown.FilePin(path, release, platform, want, now)
 	}, func(existing teardown.Pin, found bool, outcome teardown.Outcome) string {
 		return pinPlan(env.CommandName, existing, found, outcome, platform, want, [][2]string{{"signer", noSignerText + "; no signature was checked"}})
@@ -209,7 +213,7 @@ func TeardownPin(ctx context.Context, env *Env, options TeardownPinOptions) erro
 // one refuses here), show the plan and ask, read the pin again, and call
 // teardown.Update and teardown.Save with the bytes already verified. build
 // builds the pin to write for a given time; plan draws the confirmation screen.
-func installPin(env *Env, options TeardownPinOptions, binary []byte, release, platform string, build func(time.Time) teardown.Pin, plan func(teardown.Pin, bool, teardown.Outcome) string) error {
+func installPin(ctx context.Context, env *Env, options TeardownPinOptions, binary []byte, release, platform string, build func(time.Time) teardown.Pin, plan func(teardown.Pin, bool, teardown.Outcome) string) error {
 	control, userHome, err := teardownControl(env)
 	if err != nil {
 		return err
@@ -224,7 +228,7 @@ func installPin(env *Env, options TeardownPinOptions, binary []byte, release, pl
 	}
 	// The plan does not show the time, so the pin it is drawn from carries none.
 	outcome := teardown.Update(existing, found, build(time.Time{}))
-	if err := confirm(env, plan(existing, found, outcome), teardownPhrase, options.Yes); err != nil {
+	if err := confirm(ctx, env, confirmation{plan: plan(existing, found, outcome), question: pinQuestion, action: pinAction}, options.Yes); err != nil {
 		return err
 	}
 

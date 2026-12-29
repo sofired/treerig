@@ -14,3 +14,11 @@ func stdinIsTerminal() bool {
 	_, err := unix.IoctlGetTermios(0, unix.TCGETS)
 	return err == nil
 }
+
+// DiscardInput throws away what was typed on the terminal at fd and not yet
+// read, which TCFLSH with TCIFLUSH does to the terminal's input queue. The
+// confirmation prompt calls it just before it asks, so a keystroke typed
+// ahead cannot answer it. It fails, with ENOTTY, when fd is not a terminal.
+func DiscardInput(fd int) error {
+	return unix.IoctlSetInt(fd, unix.TCFLSH, unix.TCIFLUSH)
+}

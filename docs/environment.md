@@ -14,7 +14,8 @@ treerig reads few environment variables. The `TREERIG_*` names do not follow the
 | `TREERIG_DEBUG` | every command | `1`, `true`, `yes` or `on` (any case) prints the chain of causes behind a failure, after its message. Without it, an unexpected failure ends with the hint `(set TREERIG_DEBUG=1 to see the stack trace)`. See [Output and exit codes](output-and-exit-codes.md). |
 | `HOME` | every command | Where the default treerig root, `~/.treerig`, lives. If `HOME` is unset or empty, treerig asks the system's password database for your home directory instead. That directory is also what a treerig root or control home may not be, nor contain. |
 | `DOCKER_HOST` | every command that starts the router | Not a `TREERIG_` variable, but it matters: a Docker host that is not a local socket is refused. See [Platform notes](platforms.md#remote-docker-daemons). |
-| `FORCE_COLOR`, `NO_COLOR`, `NODE_DISABLE_COLORS`, `TERM` | confirmation prompts | Colour in the prompt that asks you to type a phrase. `FORCE_COLOR` (empty, `1`, `2`, `3` or `true`) turns it on and (`0` or `false`) off; `NO_COLOR` or `NODE_DISABLE_COLORS`, set to anything, or `TERM=dumb`, turn it off; otherwise it is on when stderr is a terminal. |
+| `CI` | confirmation prompts, `--progress` | Any non-empty value, `false` and `0` included, makes a confirmation prompt refuse and say to pass `--yes`, and makes `--progress` plain. An empty value counts as unset. |
+| `FORCE_COLOR`, `NO_COLOR`, `NODE_DISABLE_COLORS`, `TERM` | confirmation prompts | Whether the `[y/N]` question is bold. `FORCE_COLOR` (empty, `1`, `2`, `3` or `true`) turns it on and (`0` or `false`) off; `NO_COLOR` or `NODE_DISABLE_COLORS`, set to anything, or `TERM=dumb`, turn it off; otherwise it is on when stderr is a terminal. |
 
 `PATH` matters too: a hook or `[commands]` entry whose command names no path is looked up on it (see [Resolution](hooks.md#resolution)).
 
